@@ -204,11 +204,10 @@ their effect on containment — is [docs/manual.md](docs/manual.md) (pt-BR). Qui
 | `--min-radius` | `1.5` | minimum corner radius (no 90° corners / spikes) |
 | `--faithful` | off | faithful outline (bbox = object) instead of the fit pocket |
 | `--simplify` | `2.0` | anchor density in faithful mode |
-| `--clearance` / `--c-fit` | `0.0` | clearance baked into the SVG — normally applied downstream instead |
+| `--clearance` | `0.0` | clearance baked into the SVG — normally applied downstream instead |
 | `--inkscape` | off | also emit the editable SVG overlay (§5b) |
 | `--edit` | off | open the built-in node editor before saving (§5) |
 | `--polyline` | off | raw `L` polyline instead of Bézier `C` curves |
-| `--tol-fit` / `--fit-tol` / `--guide` | off | tolerance-based fit (rarely needed) |
 | `--debug-dir` | off | dump intermediate stages for diagnosis |
 
 ## 5. Adjust nodes in the built-in editor (`--edit`)

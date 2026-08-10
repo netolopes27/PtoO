@@ -34,7 +34,7 @@ trabalho de um exportador externo.
   Parâmetros novos nascem com *default* (os testes chamam sem os args novos).
 - **Sem pip global:** `numpy` + `opencv-python` vivem **só** no venv `./.venv/`; o resto é stdlib.
   **Sempre** rode a tool e os testes com o Python do venv.
-- **Caminhos fixos:** `photo_to_outline.py`, `calibration_target.py`,
+- **Caminhos fixos:** `photo_to_outline.py`, `geom.py`, `calibration_target.py`,
   `make_calibration_target.py`, `outline_editor.py` e `thermpro.jpg` ficam na **raiz**; os testes
   em `tests/`. Não mova — os testes resolvem paths relativos.
 - **Imagens dos itens → `images/`:** as **fotos de entrada** dos itens mapeados e suas **saídas**
@@ -67,14 +67,19 @@ python -m venv .venv
 
 ## Arquitetura e limites de camada
 
-Quatro módulos na raiz (detalhe em [docs/design.md](docs/design.md)):
+Cinco módulos na raiz (detalhe em [docs/design.md](docs/design.md)):
 
 - **`calibration_target.py`** — layout do alvo, **PURO (sem OpenCV)**, fonte única do layout.
   `homography_correspondences()` é o **contrato consumido** por `photo_to_outline.py`. Mudar o
   layout aqui muda tanto o que se imprime quanto o que o detector assume — mantenha-os casados.
 - **`make_calibration_target.py`** — CLI que renderiza o layout num `base.svg` impressível.
+- **`geom.py`** — geometria **PURA (sem OpenCV, sem disco)**: polígono em mm, escala/homografia
+  e ajuste de Béziers (Schneider). É o nível A da suíte. `photo_to_outline.py` **reexporta**
+  tudo daqui, então `P.chaikin(...)` segue valendo — não importe `geom` direto no resto do
+  código, e **não** faça `geom` depender de nada de cima (viraria import circular).
 - **`photo_to_outline.py`** — a tool: todo o pipeline de visão **e** o CLI. Constantes-chave no
-  topo do arquivo (documentadas em [docs/design.md](docs/design.md) §Constantes).
+  topo do arquivo (documentadas em [docs/design.md](docs/design.md) §Constantes); as três da
+  geometria pura moram em `geom.py`.
 - **`outline_editor.py`** — editor de nós opcional (`--edit`), em **duas camadas**: **núcleo puro**
   (geometria, testável) + **view tkinter** (glue fino, **não** unit-testada — a view não é
   instanciada no runner headless). WYSIWYG: Finalize grava exatamente a curva exibida.
@@ -107,6 +112,14 @@ que gitignored, são **preservados no disco** como registro visual do item — n
 (nós reposicionados = pontos fixos que corrigem a segmentação, v0.15) — fica num sidecar
 `images/<name>.adjust.json` (**versionado** — é calibração da foto, como o `.svg`) e é
 **reaplicado automaticamente** em toda execução da CLI sobre a mesma foto.
+
+**Rascunhos:** `scratch/` é área de trabalho **ignorada pelo git** — scripts de uma vez, recortes,
+experimentos. Nada de lá é fonte; se virar código de verdade, promova p/ a raiz ou `tests/`.
+
+**Mensagem de commit:** assunto no imperativo dizendo *o que muda* (em pt-BR, como os docs), e
+corpo com o **porquê** — a evidência que motivou (medição, comando A/B, teste que falhava).
+`git log` é a primeira coisa que se lê ao voltar a um trecho: um assunto como "Update" joga esse
+custo para quem vem depois, e este repo já mantém o *como* em `docs/`.
 
 ## Gotchas
 

@@ -159,9 +159,6 @@ MIN_RADIUS_MM = 1.5
 SMOOTH_MM = 8.0             # janela do low-pass que remove o serrilhado (≪ features reais)
 CLEARANCE_MM = 0.0          # ETAPA 1 SEM GANHO: contorno no tamanho REAL; a folga é aplicada
                             # depois (a jusante no OpenSCAD/gridfinity, ou escalando à mão).
-FIT_TOL_MM = 0.2            # tolerância do ajuste de Bézier (Schneider): passa pela média
-BEZIER_GUIDE_MM = 0.5      # folga do guia p/ o ajuste (contém a peça; bbox depois é fixada ao objeto)
-CORNER_ANGLE_DEG = 40.0    # ângulo p/ marcar um canto (nó cusp entre curvas suaves)
 ANCHOR_SIMPLIFY_MM = 2.0   # RDP do fecho convexo: MAIOR = menos âncoras/nós (mais "hull"),
                             # MENOR = mais âncoras = contorno mais justo (porém mais nós)
 ANCHOR_EPS_MM = 0.08       # penetração máx. (mm) tolerada no piso ao ajustar cada trecho (modo fiel)
@@ -172,10 +169,6 @@ ANCHOR_OUT_CAP_MM = 0.25   # estufamento máx. (mm) PARA FORA tolerado por trech
 POCKET_EPS_MM = 0.5        # penetração tolerada (mm) no modo POCKET de encaixe: a curva pode
                             # TOCAR/cortar de leve a peça em vez de estufar p/ fora a span inteira
                             # por ruído sub-mm → pocket bem mais justo, ainda contendo ~0.998
-ANCHOR_HANDLE_CAP = 0.40   # teto do comprimento de cada handle = fração da corda do trecho. Acima
-                           # da "regra de 1/3" (0.333), folgado p/ não engessar a curvatura útil,
-                           # mas abaixo do ponto onde um handle longo demais faz a cúbica laçar
-                           # sozinha (auto-cruzamento). Ver _cap_handles / _one_cubic_contained.
 ANCHOR_MIN_DIST_MM = 10.0  # distância mínima (mm) entre âncoras DO MESMO QUADRANTE — a ÚNICA
                             # alavanca de densidade do pocket: cada quadrante recebe TODAS as
                             # extremidades a ≥ este valor umas das outras (sem teto de nós).
@@ -295,239 +288,25 @@ def warn(msg):
 
 
 # =============================================================================
-# FUNÇÕES PURAS DE POLÍGONO  (pts = list[(x,y)] ou ndarray Nx2, em mm)
+# GEOMETRIA PURA — reexportada de geom.py
+# -----------------------------------------------------------------------------
+# Polígono (área/orientação/bbox, Douglas-Peucker, Chaikin, low-pass, reamostragem,
+# raio de canto), escala px↔mm/homografia e o ajuste de Béziers (Schneider) vivem
+# em `geom.py`: é a matemática sem OpenCV e sem disco. Reexportados AQUI para que
+# `import photo_to_outline as P; P.chaikin(...)` continue valendo — os chamadores
+# (testes, outline_editor) não precisam saber de qual módulo a função veio.
 # =============================================================================
-def _xy(pts):
-    """Normaliza para lista de tuplas float."""
-    return [(float(p[0]), float(p[1])) for p in pts]
-
-
-def signed_area(pts):
-    """Área com sinal (shoelace): >0 = CCW (eixo Y para cima)."""
-    p = _xy(pts)
-    n = len(p)
-    a = 0.0
-    for i in range(n):
-        x0, y0 = p[i]
-        x1, y1 = p[(i + 1) % n]
-        a += x0 * y1 - x1 * y0
-    return a / 2.0
-
-
-def polygon_area(pts):
-    return abs(signed_area(pts))
-
-
-def ensure_ccw(pts):
-    p = _xy(pts)
-    return p if signed_area(p) >= 0 else list(reversed(p))
-
-
-def bbox(pts):
-    p = _xy(pts)
-    xs = [q[0] for q in p]
-    ys = [q[1] for q in p]
-    return (min(xs), min(ys), max(xs), max(ys))
-
-
-def size(pts):
-    min_x, min_y, max_x, max_y = bbox(pts)
-    return (max_x - min_x, max_y - min_y)
-
-
-def is_closed(pts, tol=1e-6):
-    p = _xy(pts)
-    if len(p) < 2:
-        return False
-    return abs(p[0][0] - p[-1][0]) < tol and abs(p[0][1] - p[-1][1]) < tol
-
-
-def dedup_closing_point(pts, tol=1e-6):
-    p = _xy(pts)
-    return p[:-1] if (len(p) >= 2 and is_closed(p, tol)) else p
-
-
-def close_polygon(pts):
-    p = _xy(pts)
-    return p if is_closed(p) else p + [p[0]]
-
-
-def _dist_point_seg(p, a, b):
-    ax, ay = a
-    bx, by = b
-    px, py = p
-    dx, dy = bx - ax, by - ay
-    dd = dx * dx + dy * dy
-    if dd == 0:
-        return math.hypot(px - ax, py - ay)
-    t = ((px - ax) * dx + (py - ay) * dy) / dd
-    t = max(0.0, min(1.0, t))
-    cx, cy = ax + t * dx, ay + t * dy
-    return math.hypot(px - cx, py - cy)
-
-
-def douglas_peucker(pts, eps):
-    """Ramer–Douglas–Peucker numa polilinha ABERTA (mantém extremos)."""
-    p = _xy(pts)
-    if len(p) < 3:
-        return p
-    dmax, idx = 0.0, 0
-    for i in range(1, len(p) - 1):
-        d = _dist_point_seg(p[i], p[0], p[-1])
-        if d > dmax:
-            dmax, idx = d, i
-    if dmax > eps:
-        left = douglas_peucker(p[:idx + 1], eps)
-        right = douglas_peucker(p[idx:], eps)
-        return left[:-1] + right
-    return [p[0], p[-1]]
-
-
-def chaikin(pts, iterations, closed=True):
-    """Corner-cutting de Chaikin (suaviza/arredonda cantos)."""
-    p = _xy(pts)
-    for _ in range(max(0, int(iterations))):
-        out = []
-        n = len(p)
-        rng = range(n) if closed else range(n - 1)
-        for i in rng:
-            a = p[i]
-            b = p[(i + 1) % n]
-            q = (0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1])
-            r = (0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1])
-            out.extend((q, r))
-        if not closed:
-            out = [p[0]] + out + [p[-1]]
-        p = out
-    return p
-
-
-def corner_angles(pts, closed=True):
-    """Ângulo interno (graus) em cada vértice."""
-    p = _xy(pts)
-    n = len(p)
-    out = []
-    rng = range(n) if closed else range(1, n - 1)
-    for i in rng:
-        a = p[(i - 1) % n]
-        b = p[i]
-        c = p[(i + 1) % n]
-        v1 = (a[0] - b[0], a[1] - b[1])
-        v2 = (c[0] - b[0], c[1] - b[1])
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        cross = v1[0] * v2[1] - v1[1] * v2[0]
-        ang = math.degrees(math.atan2(abs(cross), dot))
-        out.append(ang)
-    return out
-
-
-def _circumradius(a, b, c):
-    """Raio do círculo por 3 pontos; colineares → inf."""
-    ax, ay = a
-    bx, by = b
-    cx, cy = c
-    la = math.hypot(bx - cx, by - cy)
-    lb = math.hypot(ax - cx, ay - cy)
-    lc = math.hypot(ax - bx, ay - by)
-    area2 = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay))
-    if area2 < 1e-12:
-        return float("inf")
-    return (la * lb * lc) / (2.0 * area2)
-
-
-def corner_radii(pts, closed=True):
-    """Raio osculador (círculo por vizinhos imediatos) em cada vértice."""
-    p = _xy(pts)
-    n = len(p)
-    out = []
-    rng = range(n) if closed else range(1, n - 1)
-    for i in rng:
-        out.append(_circumradius(p[(i - 1) % n], p[i], p[(i + 1) % n]))
-    return out
-
-
-def lowpass_closed(pts, win_mm, step=0.15):
-    """Low-pass de um contorno fechado: reamostra uniforme e convolui x(s)/y(s)
-    com janela de Hann (circular) de largura ~win_mm. Remove ripple de
-    rasterização (sub-mm) preservando a curvatura macro."""
-    rp = resample_uniform(pts, step, closed=True)
-    n = len(rp)
-    if n < 5 or win_mm <= step:
-        return rp
-    half = max(1, int(round((win_mm / step) / 2.0)))
-    w = np.hanning(2 * half + 1)
-    w = w / w.sum()
-    xs = np.array([p[0] for p in rp])
-    ys = np.array([p[1] for p in rp])
-    xe = np.concatenate([xs[-half:], xs, xs[:half]])   # padding circular
-    ye = np.concatenate([ys[-half:], ys, ys[:half]])
-    xf = np.convolve(xe, w, mode="same")[half:half + n]
-    yf = np.convolve(ye, w, mode="same")[half:half + n]
-    return list(zip(xf.tolist(), yf.tolist()))
-
-
-def _perimeter(pts, closed=True):
-    p = _xy(pts)
-    n = len(p)
-    rng = range(n) if closed else range(n - 1)
-    return sum(math.hypot(p[(i + 1) % n][0] - p[i][0], p[(i + 1) % n][1] - p[i][1]) for i in rng)
-
-
-def resample_uniform(pts, step, closed=True):
-    """Reamostra a poligonal em passos ~iguais de comprimento `step`."""
-    p = _xy(pts)
-    if len(p) < 2 or step <= 0:
-        return p
-    pts_loop = p + [p[0]] if closed else p
-    out = [pts_loop[0]]
-    acc = 0.0
-    for i in range(len(pts_loop) - 1):
-        a = pts_loop[i]
-        b = pts_loop[i + 1]
-        seg = math.hypot(b[0] - a[0], b[1] - a[1])
-        if seg == 0:
-            continue
-        while acc + seg >= step:
-            t = (step - acc) / seg
-            nx = a[0] + t * (b[0] - a[0])
-            ny = a[1] + t * (b[1] - a[1])
-            out.append((nx, ny))
-            a = (nx, ny)
-            seg = math.hypot(b[0] - a[0], b[1] - a[1])
-            acc = 0.0
-        acc += seg
-    if closed and len(out) > 1:
-        # remove ponto final coincidente com o inicial
-        if math.hypot(out[-1][0] - out[0][0], out[-1][1] - out[0][1]) < step * 0.5:
-            out.pop()
-    return out
-
-
-def min_corner_radius(pts, closed=True, sample_step=0.2, window=0.8):
-    """Menor raio de curvatura ao longo do contorno, robusto e sem viés.
-
-    Reamostra a passos uniformes (`sample_step` mm) e mede o circunraio com
-    vizinhos afastados ~`window` mm (não os imediatos): 3 pontos sobre um arco de
-    raio R dão circunraio R exato, mas o afastamento `window` evita o viés de
-    subestimação do estimador de 3 pontos vizinhos sobre um contorno discretizado.
-    """
-    rp = resample_uniform(pts, sample_step, closed=closed)
-    n = len(rp)
-    if n < 5:
-        return float("inf")
-    k = max(1, int(round(window / (2.0 * sample_step))))
-    best = float("inf")
-    rng = range(n) if closed else range(k, n - k)
-    for i in rng:
-        a = rp[(i - k) % n]
-        b = rp[i]
-        c = rp[(i + k) % n]
-        r = _circumradius(a, b, c)
-        if r < best:
-            best = r
-    return best
-
-
+from geom import (                                                   # noqa: E402
+    ANCHOR_HANDLE_CAP, CORNER_ANGLE_DEG, FIT_TOL_MM,
+    _bernstein3, _cap_handles, _chord_params, _circumradius, _corner_indices,
+    _cubic_is_simple, _dist_point_seg, _fit_cubic_recursive, _fit_one_cubic,
+    _max_error, _perimeter, _segments_cross, _shrink_handles, _unit, _xy,
+    apply_homography, bbox, bezier_point, chaikin, close_polygon, corner_angles,
+    corner_radii, dedup_closing_point, douglas_peucker, ensure_ccw,
+    fit_closed_beziers, flatten_beziers, is_closed, lowpass_closed,
+    min_corner_radius, mm_per_px, polygon_area, px_per_mm, resample_uniform,
+    signed_area, size,
+)
 # --- filete por morfologia raster: arredonda TODO canto ao raio mínimo --------
 def _polys_to_mask(polys_px, w, h):
     mask = np.zeros((h, w), np.uint8)
@@ -578,28 +357,12 @@ def enforce_min_radius(pts, r_min, closed=True, clearance=0.0, ppm=RASTER_PPM):
 # =============================================================================
 # ESCALA / HOMOGRAFIA / DETECÇÃO DOS MARCADORES ArUco
 # =============================================================================
-def px_per_mm(spacing_px, mm):
-    """Utilitário de escala: px por mm dado um comprimento de `mm` em `spacing_px`."""
-    return spacing_px / mm
-
-
-def mm_per_px(spacing_px, mm):
-    return mm / spacing_px
-
-
 def homography_from_corners(src4, dst4):
     s = np.array(src4, np.float32)
     d = np.array(dst4, np.float32)
     return cv2.getPerspectiveTransform(s, d)
 
 
-def apply_homography(H, pts):
-    H = np.asarray(H, np.float64)
-    out = []
-    for x, y in _xy(pts):
-        v = H @ np.array([x, y, 1.0])
-        out.append((v[0] / v[2], v[1] / v[2]))
-    return out
 
 
 def detect_markers(gray, dict_name=DICT_NAME):
@@ -1571,223 +1334,6 @@ def process_for_print(pts_mm, min_radius=MIN_RADIUS_MM, smooth_mm=SMOOTH_MM, cle
     return ensure_ccw(p)
 
 
-# =============================================================================
-# AJUSTE DE BÉZIERS CÚBICAS (Schneider) — polyline → poucas curvas suaves
-# -----------------------------------------------------------------------------
-# Substitui o polyline denso/facetado por curvas de Bézier cúbicas com poucos
-# nós, que PASSAM PELA MÉDIA do traço (mínimos quadrados): remove o serrilhado
-# residual (menos inflexões de curvatura) e economiza pontos. É a matemática do
-# "Simplify" do Inkscape — o que o usuário aplicou à mão nas curvas da lâmina.
-# Cada Bézier = (p0, c1, c2, p3) em mm.
-# =============================================================================
-def _bernstein3(t):
-    u = 1.0 - t
-    return (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
-
-
-def bezier_point(bez, t):
-    b0, b1, b2, b3 = bez
-    c0, c1, c2, c3 = _bernstein3(t)
-    return (c0 * b0[0] + c1 * b1[0] + c2 * b2[0] + c3 * b3[0],
-            c0 * b0[1] + c1 * b1[1] + c2 * b2[1] + c3 * b3[1])
-
-
-def _segments_cross(p1, p2, p3, p4):
-    """True se os segmentos abertos p1p2 e p3p4 se cruzam ESTRITAMENTE (sem contar
-    toque nas pontas) — usado p/ detectar auto-sobreposição de polilinhas/cúbicas."""
-    d = (p2[0] - p1[0]) * (p4[1] - p3[1]) - (p2[1] - p1[1]) * (p4[0] - p3[0])
-    if abs(d) < 1e-12:
-        return False
-    t = ((p3[0] - p1[0]) * (p4[1] - p3[1]) - (p3[1] - p1[1]) * (p4[0] - p3[0])) / d
-    u = ((p3[0] - p1[0]) * (p2[1] - p1[1]) - (p3[1] - p1[1]) * (p2[0] - p1[0])) / d
-    return 1e-6 < t < 1 - 1e-6 and 1e-6 < u < 1 - 1e-6
-
-
-def _cubic_is_simple(bez, nsamp=16):
-    """True se a cúbica NÃO se auto-cruza (sem laço/cusp) em t∈(0,1). Amostra a curva e
-    testa cruzamento de cordas não adjacentes — handles longos demais (estufamento p/
-    conter) ou tangentes que discordam da corda criam um laço; aqui ele é rejeitado.
-    O par de pontas compartilhadas (1ª×última corda) é ignorado: tocam-se só nos nós."""
-    pts = [bezier_point(bez, k / nsamp) for k in range(nsamp + 1)]
-    for i in range(len(pts) - 1):
-        for j in range(i + 2, len(pts) - 1):
-            if i == 0 and j == len(pts) - 2:
-                continue
-            if _segments_cross(pts[i], pts[i + 1], pts[j], pts[j + 1]):
-                return False
-    return True
-
-
-def _shrink_handles(bez, factor):
-    """Puxa os DOIS handles em direção à corda (alpha·factor), mantendo a DIREÇÃO das
-    tangentes (preserva G1) — só encurta, então a curva anda p/ DENTRO, nunca expõe a
-    peça. `factor=1` é a cúbica original; `factor→0` tende à reta da corda."""
-    p0, c1, c2, p3 = bez
-    return (p0,
-            (p0[0] + (c1[0] - p0[0]) * factor, p0[1] + (c1[1] - p0[1]) * factor),
-            (p3[0] + (c2[0] - p3[0]) * factor, p3[1] + (c2[1] - p3[1]) * factor),
-            p3)
-
-
-def _cap_handles(bez, cap=None):
-    """Limita o comprimento de cada handle a `cap`·corda (regra de 1/3 folgada): um handle
-    longo demais p/ a corda já produz laço antes mesmo do estufamento. Só ENCURTA handles
-    que excedem o teto, mantendo a direção das tangentes (G1)."""
-    cap = ANCHOR_HANDLE_CAP if cap is None else cap
-    p0, c1, c2, p3 = bez
-    L = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
-    if L < 1e-9:
-        return bez
-
-    def clamp(anchor, ctrl):
-        vx, vy = ctrl[0] - anchor[0], ctrl[1] - anchor[1]
-        d = math.hypot(vx, vy)
-        if d > cap * L and d > 1e-9:
-            s = cap * L / d
-            return (anchor[0] + vx * s, anchor[1] + vy * s)
-        return ctrl
-
-    return (p0, clamp(p0, c1), clamp(p3, c2), p3)
-
-
-def _unit(v):
-    n = math.hypot(v[0], v[1])
-    return (v[0] / n, v[1] / n) if n > 1e-12 else (0.0, 0.0)
-
-
-def _chord_params(pts):
-    """Parametrização por comprimento de corda, normalizada em [0,1]."""
-    d = [0.0]
-    for i in range(1, len(pts)):
-        d.append(d[-1] + math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
-    total = d[-1] or 1.0
-    return [x / total for x in d]
-
-
-def _fit_one_cubic(pts, t, that1, that2):
-    """Mínimos quadrados de UMA cúbica com tangentes fixas nas pontas (Schneider)."""
-    p0, p3 = pts[0], pts[-1]
-    c00 = c01 = c11 = x0 = x1 = 0.0
-    for i in range(len(pts)):
-        b0, b1, b2, b3 = _bernstein3(t[i])
-        a1 = (that1[0] * b1, that1[1] * b1)
-        a2 = (that2[0] * b2, that2[1] * b2)
-        c00 += a1[0] * a1[0] + a1[1] * a1[1]
-        c01 += a1[0] * a2[0] + a1[1] * a2[1]
-        c11 += a2[0] * a2[0] + a2[1] * a2[1]
-        tmp = (pts[i][0] - (p0[0] * (b0 + b1) + p3[0] * (b2 + b3)),
-               pts[i][1] - (p0[1] * (b0 + b1) + p3[1] * (b2 + b3)))
-        x0 += a1[0] * tmp[0] + a1[1] * tmp[1]
-        x1 += a2[0] * tmp[0] + a2[1] * tmp[1]
-    det = c00 * c11 - c01 * c01
-    seg = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
-    if abs(det) < 1e-12:
-        alpha1 = alpha2 = seg / 3.0
-    else:
-        alpha1 = (x0 * c11 - c01 * x1) / det
-        alpha2 = (c00 * x1 - x0 * c01) / det
-    if alpha1 < 1e-6 or alpha2 < 1e-6:
-        alpha1 = alpha2 = seg / 3.0
-    return (p0,
-            (p0[0] + that1[0] * alpha1, p0[1] + that1[1] * alpha1),
-            (p3[0] + that2[0] * alpha2, p3[1] + that2[1] * alpha2),
-            p3)
-
-
-def _max_error(pts, t, bez):
-    dmax, idx = 0.0, len(pts) // 2
-    for i in range(len(pts)):
-        bp = bezier_point(bez, t[i])
-        d = math.hypot(bp[0] - pts[i][0], bp[1] - pts[i][1])
-        if d > dmax:
-            dmax, idx = d, i
-    return dmax, idx
-
-
-def _fit_cubic_recursive(pts, that1, that2, tol, out, depth=0):
-    if len(pts) < 2:
-        return
-    if len(pts) == 2:
-        seg = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) / 3.0
-        out.append((pts[0],
-                    (pts[0][0] + that1[0] * seg, pts[0][1] + that1[1] * seg),
-                    (pts[1][0] + that2[0] * seg, pts[1][1] + that2[1] * seg),
-                    pts[1]))
-        return
-    t = _chord_params(pts)
-    bez = _fit_one_cubic(pts, t, that1, that2)
-    err, idx = _max_error(pts, t, bez)
-    if err < tol or depth > 16 or idx <= 0 or idx >= len(pts) - 1:
-        out.append(bez)
-        return
-    tc = _unit((pts[idx + 1][0] - pts[idx - 1][0], pts[idx + 1][1] - pts[idx - 1][1]))
-    _fit_cubic_recursive(pts[:idx + 1], that1, (-tc[0], -tc[1]), tol, out, depth + 1)
-    _fit_cubic_recursive(pts[idx:], tc, that2, tol, out, depth + 1)
-
-
-def _corner_indices(rp, angle_thresh, win):
-    """Índices de cantos (cusp) por ângulo de virada acumulado numa janela ±win."""
-    n = len(rp)
-    flags = [False] * n
-    for i in range(n):
-        a, b, c = rp[(i - win) % n], rp[i], rp[(i + win) % n]
-        v1 = (b[0] - a[0], b[1] - a[1])
-        v2 = (c[0] - b[0], c[1] - b[1])
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        cr = v1[0] * v2[1] - v1[1] * v2[0]
-        if math.degrees(math.atan2(abs(cr), dot)) >= angle_thresh:
-            flags[i] = True
-    if all(flags):                            # degenerado (todo o contorno "vira")
-        return [0]
-    # NMS circular: ancora num ponto FORA de canto p/ não partir um grupo na emenda.
-    start = flags.index(False)
-    order = list(range(start, n)) + list(range(0, start))
-    corners, i = [], 0
-    while i < n:
-        if flags[order[i]]:
-            grp = [order[i]]
-            i += 1
-            while i < n and flags[order[i]]:
-                grp.append(order[i])
-                i += 1
-            corners.append(grp[len(grp) // 2])
-        else:
-            i += 1
-    return sorted(corners)
-
-
-def fit_closed_beziers(poly, tol=FIT_TOL_MM, corner_angle=CORNER_ANGLE_DEG, step=0.4):
-    """Ajusta o contorno fechado por Béziers cúbicas: corta em cantos (cusp) e fita
-    cada trecho por mínimos quadrados recursivos. Devolve lista de (p0,c1,c2,p3)."""
-    rp = resample_uniform(poly, step, closed=True)
-    n = len(rp)
-    if n < 4:
-        return []
-    corners = _corner_indices(rp, corner_angle, max(1, int(round(1.2 / step))))
-    if len(corners) < 2:                      # contorno liso: fecha em 2 pontos opostos
-        corners = [0, n // 2]
-    cubics = []
-    m = len(corners)
-    for k in range(m):
-        i0, i1 = corners[k], corners[(k + 1) % m]
-        seg = rp[i0:i1 + 1] if i1 > i0 else rp[i0:] + rp[:i1 + 1]
-        if len(seg) < 2:
-            continue
-        t1 = _unit((seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]))
-        t2 = _unit((seg[-2][0] - seg[-1][0], seg[-2][1] - seg[-1][1]))
-        _fit_cubic_recursive(seg, t1, t2, tol, cubics)
-    return cubics
-
-
-def flatten_beziers(cubics, seg=16):
-    """Achata uma lista de cúbicas numa polilinha fechada (p/ métricas/checagem)."""
-    out = []
-    for bez in cubics:
-        for i in range(seg):
-            out.append(bezier_point(bez, i / seg))
-    return out
-
-
 # -----------------------------------------------------------------------------
 # Ajuste de Béziers com RESTRIÇÃO DE CONTENÇÃO (one-sided): o MÍNIMO de curvas tal
 # que o contorno nunca invade a ferramenta (a peça cabe). A recursão divide um
@@ -2691,10 +2237,6 @@ def _fit_anchored(rp, field, eps, min_dist_mm=ANCHOR_MIN_DIST_MM,
 
 _BEZIER_ARC_K = 0.5522847498307936   # kappa: handle da cúbica que aproxima um arco de 90°
 
-_SHAPE_LAST = None                   # relato do último _fit_shape_rect que RODOU (r, inflação);
-                                     # None = não rodou ou caiu no fallback. O main anexa às métricas.
-
-
 def _fit_shape_rect(sil, r_mm, pocket_eps=0.0):
     """Modelo paramétrico do `--shape rect` (v0.13): a peça foi DECLARADA um retângulo
     de cantos arredondados (campo --describe da skill /ptoo) → o pocket é CONSTRUÍDO
@@ -2703,14 +2245,14 @@ def _fit_shape_rect(sil, r_mm, pocket_eps=0.0):
     (piso MIN_RADIUS_MM — canto vivo declarado vira filete imprimível), tangentes em
     todo nó (G1), emitidos como cúbicas (kappa). W/H inflam UNIFORMEMENTE o mínimo p/
     conter a silhueta com penetração ≤ `pocket_eps` (SDF analítico do retângulo
-    arredondado). Devolve as 8 cúbicas em CCW — ou None (com WARNING → o chamador cai
-    no caminho genérico) quando a descrição não bate com a peça: inflação >
-    SHAPE_INFL_MAX_MM ou vão modelo→peça > SHAPE_GAP_MM."""
-    global _SHAPE_LAST
-    _SHAPE_LAST = None
+    arredondado). Devolve `(8 cúbicas em CCW, relato)` — ou `(None, None)` (com WARNING →
+    o chamador cai no caminho genérico) quando a descrição não bate com a peça: inflação >
+    SHAPE_INFL_MAX_MM ou vão modelo→peça > SHAPE_GAP_MM. O `relato` (raio usado, inflação
+    aplicada) sobe pelo RETORNO até as métricas do CLI: quem ajusta descreve o próprio
+    ajuste, sem estado global de módulo."""
     pts = np.asarray([(float(x), float(y)) for (x, y) in _xy(sil)], np.float64)
     if len(pts) < 8:
-        return None
+        return None, None
     (rcx, rcy), (w, h), ang = cv2.minAreaRect(pts.astype(np.float32).reshape(-1, 1, 2))
     th = math.radians(ang)
     c, s = math.cos(th), math.sin(th)
@@ -2730,7 +2272,7 @@ def _fit_shape_rect(sil, r_mm, pocket_eps=0.0):
     if d > SHAPE_INFL_MAX_MM:                    # TODO sdf positivo em ≥ d → 1 passo basta
         warn(f"--shape rect: precisaria inflar {d:.1f} mm p/ conter a peça (teto "
              f"{SHAPE_INFL_MAX_MM}) — a descrição não bate; usando o caminho genérico")
-        return None
+        return None, None
     hw, hh = hw + d, hh + d
 
     k = _BEZIER_ARC_K * r
@@ -2765,9 +2307,8 @@ def _fit_shape_rect(sil, r_mm, pocket_eps=0.0):
         warn(f"--shape rect: vão de {gap:.1f} mm entre o modelo e a peça (teto "
              f"{SHAPE_GAP_MM}) — a peça não parece o retângulo descrito; usando o "
              f"caminho genérico")
-        return None
-    _SHAPE_LAST = {"shape": "rect", "r": r, "infl": d}
-    return cubs
+        return None, None
+    return cubs, {"shape": "rect", "r": r, "infl": d}
 
 
 def _self_intersecting_indices(cubics, window=8, nsamp=20):
@@ -2828,9 +2369,13 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
                                 min_dist_mm=ANCHOR_MIN_DIST_MM,
                                 pocket_eps=POCKET_EPS_MM, symmetry='none',
                                 line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
-                                shape="off", corner_radius_mm=CORNER_RADIUS_MM):
+                                shape="off", corner_radius_mm=CORNER_RADIUS_MM,
+                                return_report=False):
     """Ajuste com TODOS os nós SUAVES (G1), contendo a peça. Devolve lista de
     (p0,c1,c2,p3) no referencial da silhueta; o snap de bbox (depois) fixa a dimensão real.
+    `return_report=True` anexa o RELATO do ajuste — hoje `{"shape": …|None}`, o modelo
+    declarado que de fato rodou (ver _fit_shape_rect), `None` quando não houve modelo ou
+    ele caiu no fallback. O relato sobe pelo retorno até as métricas do CLI.
 
     v0.13 (priors do --describe): `corner_radius_mm` > 0 cola os arcos detectados no
     raio MEDIDO pelo usuário (ver _arc_check); `shape='rect'` constrói o pocket como
@@ -2852,11 +2397,12 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
                                         span_mm=min_dist_mm))
     rp = resample_uniform(clean, step, closed=True)
     n = len(rp)
+    report = {"shape": None}
     if n < 4:
-        return []
+        return ([], report) if return_report else []
     modeled = None
     if shape == "rect" and not faithful:         # forma DECLARADA: modelo exato (v0.13)
-        modeled = _fit_shape_rect(clean, corner_radius_mm, pocket_eps)
+        modeled, report["shape"] = _fit_shape_rect(clean, corner_radius_mm, pocket_eps)
     if modeled is not None:
         cubics = modeled
     elif not faithful:                           # POCKET de encaixe (âncoras por quadrante)
@@ -2891,7 +2437,7 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
     # do pocket (dentro/fora bem definido p/ o boolean a jusante). Roda após a simetria p/
     # também limpar cruzamentos na emenda das metades espelhadas.
     cubics = _repair_self_intersections(cubics)
-    return cubics
+    return (cubics, report) if return_report else cubics
 
 
 def _scale_cubics_to_bbox(cubics, target_w, target_h):
@@ -2928,8 +2474,12 @@ _ANCHORED_CACHE = {}
 def fit_anchored_cached(sil, smooth_mm=SMOOTH_MM, simplify_mm=ANCHOR_SIMPLIFY_MM,
                         faithful=False, min_dist_mm=ANCHOR_MIN_DIST_MM, pocket_eps=POCKET_EPS_MM,
                         symmetry='none', line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
-                        shape="off", corner_radius_mm=CORNER_RADIUS_MM):
-    """Wrapper memoizado de `fit_closed_beziers_anchored` (mesma assinatura/retorno)."""
+                        shape="off", corner_radius_mm=CORNER_RADIUS_MM,
+                        return_report=False):
+    """Wrapper memoizado de `fit_closed_beziers_anchored` (mesma assinatura/retorno). O
+    RELATO do ajuste é memoizado JUNTO com as cúbicas: um consumidor que chega pelo cache
+    recebe o mesmo relato do que rodou o ajuste — se ficasse fora, o 2º chamador veria
+    `None` e o CLI reportaria fallback num modelo que funcionou."""
     key = (tuple(map(tuple, sil)), round(smooth_mm, 6), round(simplify_mm, 6),
            bool(faithful), round(min_dist_mm, 6), round(pocket_eps, 6), symmetry,
            round(line_tol_mm, 6), round(arc_tol_mm, 6),
@@ -2940,33 +2490,38 @@ def fit_anchored_cached(sil, smooth_mm=SMOOTH_MM, simplify_mm=ANCHOR_SIMPLIFY_MM
                                              faithful=faithful, min_dist_mm=min_dist_mm,
                                              pocket_eps=pocket_eps, symmetry=symmetry,
                                              line_tol_mm=line_tol_mm, arc_tol_mm=arc_tol_mm,
-                                             shape=shape, corner_radius_mm=corner_radius_mm)
+                                             shape=shape, corner_radius_mm=corner_radius_mm,
+                                             return_report=True)
         _ANCHORED_CACHE.clear()
         _ANCHORED_CACHE[key] = cached
-    return cached
+    cub, report = cached
+    return (cub, report) if return_report else cub
 
 
 def _fit_for_output(sil, smooth_mm=SMOOTH_MM, simplify_mm=ANCHOR_SIMPLIFY_MM,
                     faithful=False, min_dist_mm=ANCHOR_MIN_DIST_MM,
                     pocket_eps=POCKET_EPS_MM, symmetry="none",
                     line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
-                    shape="off", corner_radius_mm=CORNER_RADIUS_MM, segments=()):
+                    shape="off", corner_radius_mm=CORNER_RADIUS_MM, segments=(),
+                    return_report=False):
     """Cúbicas PRONTAS p/ emissão — fonte ÚNICA dos três consumidores (.svg final, overlay
     Inkscape e métricas do CLI), garantindo que todos usem os MESMOS parâmetros (inclusive
     `symmetry`) e a mesma chave do cache: ajuste ancorado memoizado + snap de bbox no modo
     FIEL. No POCKET não há snap (o pocket fica ≥ objeto p/ conter a peça). `segments`
     (v0.18) = trechos FIXOS do sidecar: aplicados POR ÚLTIMO (splice_fixed_cubics), depois
-    de tudo que deforma — a geometria salva sai literal, nenhum estágio a toca."""
-    cub = fit_anchored_cached(sil, smooth_mm=smooth_mm, simplify_mm=simplify_mm,
-                              faithful=faithful, min_dist_mm=min_dist_mm,
-                              pocket_eps=pocket_eps, symmetry=symmetry,
-                              line_tol_mm=line_tol_mm, arc_tol_mm=arc_tol_mm,
-                              shape=shape, corner_radius_mm=corner_radius_mm)
+    de tudo que deforma — a geometria salva sai literal, nenhum estágio a toca.
+    `return_report=True` anexa o relato do ajuste (ver fit_closed_beziers_anchored)."""
+    cub, report = fit_anchored_cached(sil, smooth_mm=smooth_mm, simplify_mm=simplify_mm,
+                                      faithful=faithful, min_dist_mm=min_dist_mm,
+                                      pocket_eps=pocket_eps, symmetry=symmetry,
+                                      line_tol_mm=line_tol_mm, arc_tol_mm=arc_tol_mm,
+                                      shape=shape, corner_radius_mm=corner_radius_mm,
+                                      return_report=True)
     if cub and faithful:
         cub = _scale_cubics_to_bbox(cub, *size(sil))
     if cub and segments:
         cub = splice_fixed_cubics(cub, segments)
-    return cub
+    return (cub, report) if return_report else cub
 
 
 def polygon_to_svg(pts_mm, name="outline", curves=True, tol=FIT_TOL_MM,
@@ -2974,7 +2529,8 @@ def polygon_to_svg(pts_mm, name="outline", curves=True, tol=FIT_TOL_MM,
                    smooth_mm=SMOOTH_MM, simplify_mm=ANCHOR_SIMPLIFY_MM, faithful=False,
                    min_dist_mm=ANCHOR_MIN_DIST_MM, pocket_eps=POCKET_EPS_MM, symmetry='none',
                    line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
-                   shape="off", corner_radius_mm=CORNER_RADIUS_MM, segments=()):
+                   shape="off", corner_radius_mm=CORNER_RADIUS_MM, segments=(),
+                   return_fit=False):
     """Estágio 5: SVG em mm — contorno + PREENCHIMENTO translúcido (`OUTLINE_COLOR` a
     `OUTLINE_FILL_OPACITY`, cor destacada quase transparente p/ sobrepor o objeto e
     conferir cobertura), feito SÓ de curvas de Bézier cúbicas (`C`). Com `silhouette`:
@@ -2984,9 +2540,16 @@ def polygon_to_svg(pts_mm, name="outline", curves=True, tol=FIT_TOL_MM,
     No modo ENCAIXE (anchored e não `faithful`) NÃO se faz o snap de bbox: o pocket fica no
     tamanho métrico real e ≥ objeto (contém a peça; folga mínima do encaixe). Nos demais
     modos a bbox é fixada na dimensão real medida pela grade. Sem silhueta, ajusta por
-    tolerância `tol`. `curves=False` emite o polyline cru (`L`)."""
+    tolerância `tol`. `curves=False` emite o polyline cru (`L`).
+
+    `return_fit=True` devolve `(svg, cubics, report)` com as cúbicas EMITIDAS — as de
+    dentro do SVG, já com o snap de bbox aplicado — e o relato do ajuste. É o que fecha o
+    laço da métrica: o CLI mede o `contém`/`encaixe` NESTA curva em vez de re-derivar a
+    sua. Regressão que motivou: no caminho por contenção o CLI media ANTES do snap e
+    gravava DEPOIS, reportando `encaixe 1.0000` p/ um SVG cuja curva real dava ~0.94."""
     p = dedup_closing_point(pts_mm)
     f = CT.fmt_mm
+    report = {"shape": None}
 
     if not curves:
         cubics = []
@@ -2994,13 +2557,13 @@ def polygon_to_svg(pts_mm, name="outline", curves=True, tol=FIT_TOL_MM,
         if anchored:
             # _fit_for_output faz o snap de bbox SÓ no modo fiel (no ENCAIXE o pocket
             # fica ≥ objeto, sem snap) — mesma geometria do overlay e das métricas.
-            cubics = _fit_for_output(silhouette, smooth_mm=smooth_mm,
-                                     simplify_mm=simplify_mm, faithful=faithful,
-                                     min_dist_mm=min_dist_mm, pocket_eps=pocket_eps,
-                                     symmetry=symmetry, line_tol_mm=line_tol_mm,
-                                     arc_tol_mm=arc_tol_mm, shape=shape,
-                                     corner_radius_mm=corner_radius_mm,
-                                     segments=segments)
+            cubics, report = _fit_for_output(silhouette, smooth_mm=smooth_mm,
+                                             simplify_mm=simplify_mm, faithful=faithful,
+                                             min_dist_mm=min_dist_mm, pocket_eps=pocket_eps,
+                                             symmetry=symmetry, line_tol_mm=line_tol_mm,
+                                             arc_tol_mm=arc_tol_mm, shape=shape,
+                                             corner_radius_mm=corner_radius_mm,
+                                             segments=segments, return_report=True)
         else:
             cubics = fit_closed_beziers_contained(p, silhouette, c_fit=c_fit)
             if cubics:                            # snap p/ a dimensão real medida pela grade
@@ -3009,13 +2572,15 @@ def polygon_to_svg(pts_mm, name="outline", curves=True, tol=FIT_TOL_MM,
         cubics = fit_closed_beziers(p, tol=tol)
 
     if cubics:                                # caminho normal: emite as cúbicas ajustadas
-        return _svg_from_cubics(cubics, name)
-    # polyline cru (--polyline): bbox da própria poligonal, sem curvas.
-    min_x, min_y, max_x, max_y = bbox(p)
-    w, h = max_x - min_x, max_y - min_y
-    pp = [(q[0] - min_x, max_y - q[1]) for q in p]   # mm (Y p/ cima) → SVG (Y p/ baixo)
-    d = "M " + " L ".join(f"{f(x)},{f(y)}" for (x, y) in pp) + " Z"
-    return _svg_envelope(d, w, h, name, len(pp))
+        svg = _svg_from_cubics(cubics, name)
+    else:
+        # polyline cru (--polyline): bbox da própria poligonal, sem curvas.
+        min_x, min_y, max_x, max_y = bbox(p)
+        w, h = max_x - min_x, max_y - min_y
+        pp = [(q[0] - min_x, max_y - q[1]) for q in p]   # mm (Y p/ cima) → SVG (Y p/ baixo)
+        d = "M " + " L ".join(f"{f(x)},{f(y)}" for (x, y) in pp) + " Z"
+        svg = _svg_envelope(d, w, h, name, len(pp))
+    return (svg, cubics, report) if return_fit else svg
 
 
 def _svg_safe_name(name):
@@ -3926,17 +3491,7 @@ def _main(argv=None):
     ap.add_argument("--faithful", dest="faithful", action="store_true",
                     help="modo FIEL: contorno EXATO da peça (bbox = objeto, com snap de dimensão), "
                          "em vez do POCKET de encaixe. Ancora em todas as extremidades do fecho "
-                         "convexo e subdivide por contenção. Substitui o antigo '--max-nodes 0'. "
-                         "Ignorado se --tol-fit (este já escolhe o ajuste por tolerância).")
-    ap.add_argument("--fit-tol", dest="fit_tol", type=float, default=FIT_TOL_MM,
-                    help="tolerância (mm) do ajuste por tolerância (só com --tol-fit)")
-    ap.add_argument("--c-fit", dest="c_fit", type=float, default=0.0,
-                    help="folga embutida no SVG (mm); 0 = traço mínimo encostando na peça "
-                         "(a folga de impressão é adicionada a jusante, no OpenSCAD)")
-    ap.add_argument("--guide", dest="guide", type=float, default=BEZIER_GUIDE_MM,
-                    help="orçamento de suavização (mm): maior = MENOS Béziers, cavidade mais folgada")
-    ap.add_argument("--tol-fit", dest="tol_fit", action="store_true",
-                    help="ajusta por tolerância (mais nós) em vez do mínimo por contenção")
+                         "convexo e subdivide por contenção. Substitui o antigo '--max-nodes 0'.")
     ap.add_argument("--polyline", dest="polyline", action="store_true",
                     help="emite polyline cru (L) em vez de curvas de Bézier (C)")
     ap.add_argument("--inkscape", dest="inkscape", action="store_true",
@@ -3988,24 +3543,16 @@ def _main(argv=None):
                     help="abre o EDITOR de nós (GUI tkinter): a foto retificada de fundo + os nós "
                          "da curva detectada como alças. Mova/inclua/exclua nós, clique 'Re-traçar' "
                          "p/ recompor a curva suave (G1) e 'Finalizar' p/ gravar. A detecção continua "
-                         "automática; você só ajusta os nós. Parte sempre da curva ANCORADA (ignora "
-                         "--polyline/--tol-fit como ponto de partida). PADRÃO off.")
+                         "automática; você só ajusta os nós. Parte sempre da curva ANCORADA "
+                         "(ignora --polyline como ponto de partida). PADRÃO off.")
     ap.add_argument("--name", dest="name")
     ap.add_argument("--debug-dir", dest="debug_dir")
     args = ap.parse_args(argv)
 
-    if args.shape != "off" and (args.faithful or args.tol_fit or args.polyline):
+    if args.shape != "off" and (args.faithful or args.polyline):
         # Modelo declarado é coisa do POCKET (constrói a cavidade, não reproduz a peça).
-        warn(f"--shape {args.shape} ignorado fora do modo pocket "
-             f"(--faithful/--tol-fit/--polyline)")
+        warn(f"--shape {args.shape} ignorado fora do modo pocket (--faithful/--polyline)")
         args.shape = "off"
-    if args.tol_fit and args.humble != "off":
-        # Fora de escopo do fallback (mesma contradição do --faithful, tratado dentro
-        # de generate_outline): avisa só quando o usuário FORÇOU o humilde.
-        if args.humble == "on":
-            warn("--humble on ignorado com --tol-fit (fidelidade e contorno humilde "
-                 "se contradizem)")
-        args.humble = "off"
     if args.in2_path and not os.path.exists(args.in2_path):
         print(f"imagem não encontrada: {args.in2_path}", file=sys.stderr)
         return 2
@@ -4036,62 +3583,41 @@ def _main(argv=None):
         _print_grid_error(e)
         return 3
 
-    anchored = not args.tol_fit                     # ancorado nas extremidades (padrão)
-    floor = None if args.tol_fit else sil
-    # Guia de FORMA só p/ o caminho por contenção (--tol-fit): silhueta suavizada com
-    # orçamento `--guide`. O caminho ancorado não usa guia — parte da silhueta direto.
-    guide = pts
-    if floor is not None and not anchored and not args.polyline:
-        guide = process_for_print(sil, min_radius=args.min_radius, smooth_mm=args.smooth_mm,
-                                  clearance=args.guide)
     adj = load_adjust(args.in_path)                 # calibração do --edit (sidecar)
     adj_segments = (adj or {}).get("segments", [])
-    svg = polygon_to_svg(guide, name=name, curves=not args.polyline, tol=args.fit_tol,
-                         silhouette=floor, c_fit=args.c_fit, anchored=anchored,
-                         smooth_mm=args.smooth_mm, simplify_mm=args.simplify,
-                         faithful=args.faithful, min_dist_mm=args.min_dist,
-                         pocket_eps=args.pocket_eps, symmetry=args.symmetry,
-                         line_tol_mm=args.line_tol, arc_tol_mm=args.arc_tol,
-                         shape=args.shape, corner_radius_mm=args.corner_radius,
-                         segments=adj_segments)
+    # `cub` = as cúbicas que ENTRARAM no SVG (e `frep`, o relato do ajuste). As métricas
+    # abaixo medem NELAS — o CLI não re-deriva a própria curva p/ medir.
+    svg, cub, frep = polygon_to_svg(pts, name=name, curves=not args.polyline,
+                                    silhouette=sil,
+                                    smooth_mm=args.smooth_mm, simplify_mm=args.simplify,
+                                    faithful=args.faithful, min_dist_mm=args.min_dist,
+                                    pocket_eps=args.pocket_eps, symmetry=args.symmetry,
+                                    line_tol_mm=args.line_tol, arc_tol_mm=args.arc_tol,
+                                    shape=args.shape, corner_radius_mm=args.corner_radius,
+                                    segments=adj_segments, return_fit=True)
     with open(out_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(svg)
     # Saída COMPACTA e parseável (a skill /ptoo lê isto a cada passo): uma linha de status,
     # uma de overlays e uma de métricas com as chaves estáveis `obj`/`pocket`/`contém`/`encaixe`.
     ow, oh = size(sil)                              # dimensão REAL medida pelos marcadores
     undercontained = False
-    pocket = anchored and not args.faithful         # modo ENCAIXE (pocket por quadrante)
+    pocket = not args.faithful                      # modo ENCAIXE (pocket por quadrante)
     obj = f"obj {ow:.2f}x{oh:.2f}"
     if args.polyline:
         metrics = f"polyline | {obj}"
-    elif anchored:
-        cub = _fit_for_output(sil, smooth_mm=args.smooth_mm, simplify_mm=args.simplify,
-                              faithful=args.faithful, min_dist_mm=args.min_dist,
-                              pocket_eps=args.pocket_eps, symmetry=args.symmetry,
-                              line_tol_mm=args.line_tol, arc_tol_mm=args.arc_tol,
-                              shape=args.shape,           # mesma geometria do SVG emitido
-                              corner_radius_mm=args.corner_radius,
-                              segments=adj_segments)
+    else:
         cov = coverage(flatten_beziers(cub), sil_ref, tol_mm=CONTAIN_TOL_MM)
         if pocket:
             pw, ph = size(flatten_beziers(cub))     # pocket = ≥ objeto (contém a peça)
             metrics = (f"POCKET {len(cub)} Béziers | {obj} | pocket {pw:.2f}x{ph:.2f} "
                        f"(folga {pw - ow:+.2f}/{ph - oh:+.2f}) | contém {cov:.4f}")
             if args.shape != "off":                 # relato do modelo declarado (v0.13):
-                metrics += (                        # a skill valida r/inflação por aqui
-                    f" | shape {_SHAPE_LAST['shape']} r={_SHAPE_LAST['r']:.2f} "
-                    f"infl +{_SHAPE_LAST['infl']:.2f}" if _SHAPE_LAST
-                    else " | shape FALLBACK")
+                shp = frep["shape"]                 # a skill valida r/inflação por aqui
+                metrics += (f" | shape {shp['shape']} r={shp['r']:.2f} "
+                            f"infl +{shp['infl']:.2f}" if shp else " | shape FALLBACK")
             undercontained = cov < CONTAIN_COVERAGE
         else:
             metrics = f"FIEL {len(cub)} Béziers | {obj} | encaixe {cov:.4f}"
-    elif floor is not None:
-        cub = fit_closed_beziers_contained(dedup_closing_point(guide), sil, c_fit=args.c_fit)
-        metrics = (f"{len(cub)} Béziers (mín. contenção) | {obj} | "
-                   f"encaixe {coverage(flatten_beziers(cub), sil_ref, tol_mm=CONTAIN_TOL_MM):.4f}")
-    else:
-        n = len(fit_closed_beziers(dedup_closing_point(pts), tol=args.fit_tol))
-        metrics = f"{n} Béziers (por tolerância) | {obj}"
     if hrep:                                        # v0.12: fração firme sempre visível;
         metrics += f" | firme {hrep['firm_frac']:.0%}"   # flags só quando existem
         if hrep["flags"]:

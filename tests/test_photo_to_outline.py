@@ -670,6 +670,33 @@ class TestGeometryPriors(unittest.TestCase):
                                           shape="rect", corner_radius_mm=5.0)
         self.assertEqual(a, b)
 
+    def test_shape_report_comes_back_through_the_api(self):
+        # O relato do modelo (raio usado + inflação) que o CLI imprime volta PELO RETORNO
+        # (`return_report=True`), não por estado global do módulo: quem ajusta descreve o
+        # próprio ajuste. Cobre também a passagem pelo cache (2ª chamada = cache hit).
+        piece = rounded_rect(self.W, self.H, 5.0, n=60)
+        cub, rep = P.fit_closed_beziers_anchored(piece, smooth_mm=1.0, shape="rect",
+                                                 corner_radius_mm=5.0, return_report=True)
+        self.assertEqual(len(cub), 8)
+        self.assertEqual(rep["shape"]["shape"], "rect")
+        self.assertAlmostEqual(rep["shape"]["r"], 5.0, delta=0.15)
+        self.assertGreaterEqual(rep["shape"]["infl"], 0.0)
+        for _ in range(2):                           # 1ª = miss, 2ª = hit: mesmo relato
+            cached, crep = P._fit_for_output(piece, smooth_mm=1.0, shape="rect",
+                                             corner_radius_mm=5.0, return_report=True)
+            self.assertEqual(cached, cub)
+            self.assertEqual(crep["shape"], rep["shape"])
+
+    def test_shape_report_is_none_on_fallback(self):
+        # Peça que não bate com a forma declarada: cai no genérico e o relato diz isso
+        # (None) — o CLI imprime "shape FALLBACK" a partir DAQUI, não de um global.
+        piece = regular_polygon(240, 25.0)
+        with contextlib.redirect_stderr(io.StringIO()):
+            _cub, rep = P.fit_closed_beziers_anchored(piece, smooth_mm=1.0, shape="rect",
+                                                      corner_radius_mm=5.0,
+                                                      return_report=True)
+        self.assertIsNone(rep["shape"])
+
     def test_plumbing_kwargs_defaults(self):
         # Plumbing: os priors chegam com default a todas as camadas (testes legados
         # chamam sem os args novos — TDD do repo).
@@ -1816,6 +1843,60 @@ class TestOutputFitSourceOfTruth(unittest.TestCase):
         self.assertGreaterEqual(pw, tw - P.POCKET_EPS_MM - 0.15)
         self.assertGreaterEqual(ph, th - P.POCKET_EPS_MM - 0.15)
 
+    def test_polygon_to_svg_returns_the_curve_it_emitted(self):
+        # `return_fit=True` devolve as cúbicas REALMENTE emitidas (pós snap de bbox):
+        # a bbox delas é, por construção, o width/height declarado no SVG. É o que
+        # permite ao CLI medir a métrica na MESMA curva que grava.
+        import re
+        shape = rounded_rect(50, 34, 8)
+        guide = P.process_for_print(shape, min_radius=1.5, smooth_mm=8.0, clearance=0.5)
+        svg, cub, rep = P.polygon_to_svg(guide, silhouette=shape, anchored=False,
+                                         c_fit=0.0, return_fit=True)
+        w = float(re.search(r'width="([\d.]+)mm"', svg).group(1))
+        h = float(re.search(r'height="([\d.]+)mm"', svg).group(1))
+        cw, ch = P.size(P.flatten_beziers(cub))
+        self.assertAlmostEqual(cw, w, places=3)
+        self.assertAlmostEqual(ch, h, places=3)
+        self.assertIsNone(rep["shape"])              # sem --shape: nada a relatar
+
+    def test_cli_metric_measures_the_curve_it_wrote(self):
+        """O `contém` impresso descreve a curva que FOI PARA o .svg: o CLI recebe as
+        cúbicas emitidas de volta (`return_fit`) em vez de re-derivá-las. Enquanto eram
+        duas derivações, só o cache as mantinha iguais — qualquer divergência de
+        parâmetro entre as duas chamadas passaria calada."""
+        import re
+        import tempfile
+        from unittest import mock
+        rect = self._synthetic_rect_scene()
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "dummy.jpg")      # main checa os.path.exists antes
+            with open(src, "wb") as fh:
+                fh.write(b"")
+            out = os.path.join(td, "x.svg")
+            with mock.patch.object(P, "load_image", return_value=rect), \
+                 mock.patch.object(P, "rectify", return_value=(rect, 0.125, 0.125, 1.0)):
+                _pts, sil, sil_ref = P.generate_outline(src, return_silhouettes=True)
+                so = io.StringIO()
+                with contextlib.redirect_stdout(so):
+                    rc = P.main(["--in", src, "--out", out])
+            self.assertEqual(rc, 0)
+            with open(out, encoding="utf-8") as fh:
+                svg_txt = fh.read()
+        out_txt = so.getvalue()
+        printed = float(re.search(r"contém ([\d.]+)", out_txt).group(1))
+        pw, ph = (float(v) for v in
+                  re.search(r"pocket ([\d.]+)x([\d.]+)", out_txt).groups())
+
+        _svg, emitted, _rep = P.polygon_to_svg(sil, silhouette=sil, anchored=True,
+                                               return_fit=True)
+        want = P.coverage(P.flatten_beziers(emitted), sil_ref, tol_mm=P.CONTAIN_TOL_MM)
+        self.assertAlmostEqual(printed, want, places=4)
+        # ... e a curva medida é a MESMA que o arquivo declara (bbox do SVG = pocket).
+        ew, eh = P.size(P.flatten_beziers(emitted))
+        self.assertAlmostEqual(pw, ew, places=2)
+        self.assertAlmostEqual(ph, eh, places=2)
+        self.assertIn(f'width="{P.CT.fmt_mm(ew)}mm"', svg_txt)
+
     def test_overlay_svg_fit_receives_symmetry(self):
         # generate_outline(..., symmetry=..., overlay_svg_path=...) tem de ajustar o overlay
         # com a MESMA symmetry que o .svg final usa (mesma chave de cache → mesma curva).
@@ -2438,6 +2519,36 @@ class TestCubicRoots(unittest.TestCase):
         self.assertEqual(len(roots), 3)
         for got, want in zip(roots, rr):
             self.assertAlmostEqual(got, want, places=9)
+
+
+class TestRemovedTolFitFlags(unittest.TestCase):
+    """`--tol-fit`/`--fit-tol`/`--c-fit`/`--guide` saíram do CLI: o ramo por contenção era
+    INALCANÇÁVEL desde o commit inicial (`anchored` ⟺ `floor is not None`, e os dois vinham
+    de `args.tol_fit`), então `--tol-fit` emitia um Schneider puro sem garantia de conter a
+    peça e `--c-fit`/`--guide` não tinham efeito NENHUM — o SVG saía idêntico com qualquer
+    valor. O ajuste por contenção segue vivo na API (`fit_closed_beziers_contained`,
+    `polygon_to_svg(anchored=False)`), que é onde ele sempre funcionou."""
+
+    def test_flags_are_rejected_at_parse(self):
+        for flag in ("--tol-fit", "--fit-tol", "--c-fit", "--guide"):
+            with self.subTest(flag=flag):
+                argv = ["--in", THERMPRO_JPG, flag]
+                if flag != "--tol-fit":
+                    argv.append("1")
+                with self.assertRaises(SystemExit) as cm, \
+                        contextlib.redirect_stderr(io.StringIO()):
+                    P.main(argv)
+                self.assertEqual(cm.exception.code, 2)
+
+    def test_contained_fit_still_reachable_from_the_api(self):
+        # A remoção é do CLI, não do algoritmo: quem quiser o mínimo por contenção
+        # (com c_fit) continua chamando a API — e ela continua contendo a peça.
+        shape = rounded_rect(50, 34, 8)
+        guide = P.process_for_print(shape, min_radius=1.5, smooth_mm=8.0, clearance=0.5)
+        _svg, cub, _rep = P.polygon_to_svg(guide, silhouette=shape, anchored=False,
+                                           c_fit=0.0, return_fit=True)
+        self.assertTrue(cub)
+        self.assertAlmostEqual(P.size(P.flatten_beziers(cub))[0], P.size(shape)[0], places=6)
 
 
 class TestCliDictValidation(unittest.TestCase):

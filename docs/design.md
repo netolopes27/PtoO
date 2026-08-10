@@ -156,7 +156,7 @@ polui o contorno.
    densificadas a ~`HUMBLE_CHORD_STEP_MM`/ponto → o `--line-tol` (v0.10) as detecta e emite
    **retas de verdade**. Gatilho: `auto` (default) computa a fração firme em toda execução
    (métrica `firme NN%`) e só ativa abaixo de `HUMBLE_MIN_FIRM_FRAC`, com aviso; `on` força,
-   `off` nunca; ignorado com `--faithful`/`--tol-fit` (contradição; avisa se `on`). Quando
+   `off` nunca; ignorado com `--faithful` (contradição; avisa se `on`). Quando
    ativa, `sil_ref` (o alvo do `contém`) passa a ser a silhueta **pós-humilde** (racional em
    §Decisões). Borda 0% firme = sem âncora p/ corda → mantém tudo + aviso de que o humilde
    não se aplica.
@@ -234,11 +234,16 @@ polui o contorno.
    **Todo nó é SUAVE (G1)** nos dois modos: a tangente em cada âncora é **compartilhada** entre
    os trechos vizinhos (`_anchor_tangents`) → sem bico, fácil de editar no Inkscape. Saída =
    contorno + preenchimento translúcido (`OUTLINE_COLOR` a `OUTLINE_FILL_OPACITY`, sobrepõe o
-   objeto p/ conferir cobertura). **Alternativos:** `--tol-fit`
-   (`fit_closed_beziers_contained`); `--polyline` (`L` cru). Folga somada **a jusante** (escalar
-   o SVG, `--c-fit`, ou `clearance` no OpenSCAD).
+   objeto p/ conferir cobertura). **Alternativo:** `--polyline` (`L` cru). Folga somada **a
+   jusante** (escalar o SVG ou `clearance` no OpenSCAD).
 
 ## API — funções puras (testáveis sem imagem)
+
+Moram em **`geom.py`** (só `math`+`numpy`, sem OpenCV e sem disco) e são **reexportadas** por
+`photo_to_outline.py` — `P.chaikin(...)` segue valendo, os chamadores não veem a fronteira.
+Exceções que ficam em `photo_to_outline.py` por dependerem de OpenCV: `enforce_min_radius`
+(filete por morfologia raster), `homography_from_corners`, `_floor_field`/`_ceil_field` e todo
+o ajuste ancorado/primitivas.
 
 **Geometria de polígono** (`pts` = `list[(x,y)]`/`ndarray Nx2`, em mm):
 - `polygon_area`/`signed_area`/`ensure_ccw` (shoelace, winding); `is_closed`/`close_polygon`/
@@ -270,8 +275,9 @@ polui o contorno.
   a ≤ janela de índice (`_self_intersecting_indices`, base `_segments_cross`) — até o caminho
   fechado ficar **sem auto-sobreposição** (dentro/fora bem definido p/ o boolean a jusante).
   Handle só encurta → a curva anda p/ dentro, mantendo a contenção.
-- **Mínimo por contenção (`--tol-fit`):** `fit_closed_beziers_contained(guide, silhouette,
-  c_fit, eps)`; `_floor_field` (profundidade via `distanceTransform`),
+- **Mínimo por contenção (só API, sem flag):** `fit_closed_beziers_contained(guide, silhouette,
+  c_fit, eps)` — também alcançável por `polygon_to_svg(anchored=False)`. Já teve um `--tol-fit`
+  no CLI, removido: o ramo era inalcançável desde o commit inicial (ver historico.md); `_floor_field` (profundidade via `distanceTransform`),
   `_max_penetration`/`_beziers_max_penetration`.
 - **Snap:** `_scale_cubics_to_bbox(cubics, target_w, target_h)` (escala por eixo p/ a bbox =
   dimensão medida; modo fiel).
@@ -328,7 +334,7 @@ python photo_to_outline.py --in thermpro.jpg --out thermpro.svg \
     [--humble auto|on|off] [--inkscape] \
     [--simplify 2.0] [--min-dist 10] [--faithful] [--mask-smooth-mm 0] [--mask-smooth-keep-bumps] \
     [--line-tol 0.3] [--arc-tol 0.3] [--corner-radius 0] [--shape off|rect] [--pocket-eps 0.5] \
-    [--tol-fit --fit-tol 0.2 --guide 0.5 --c-fit 0] [--polyline] [--edit] \
+    [--polyline] [--edit] \
     [--name thermpro] [--debug-dir _debug]
 ```
 Imprima `base.svg` em A4 a 100%, apoie a peça no centro branco, fotografe perto do nadir.
@@ -374,7 +380,7 @@ preservada por translação do handle). `--debug-dir` grava intermediários. Mar
 aborta com mensagem clara. (Referência operacional completa das flags: [manual.md](manual.md); resumo em inglês no
 [README.md](../README.md) §4.)
 
-## Constantes (defaults, topo de `photo_to_outline.py`)
+## Constantes (defaults, topo de `photo_to_outline.py`; as 3 da geometria pura em `geom.py`)
 
 `PX_PER_MM = 8.0` (resolução do canvas) · `DICT_NAME = "DICT_4X4_50"` · `MIN_MARKERS = 8` ·
 `TILT_WARN_DEG = 5.0` · `SEG_SAT_MARGIN = 45` / `SEG_VAL_FRAC = 0.30` (colorido OU escuro vs
@@ -408,7 +414,7 @@ reta que é arco disfarçado) · `PRIM_TRIM_MM = 0.8` (recuo das pontas de reta 
 acima disso a costura é recusada com aviso — fallback v0.17, só pins) ·
 `SHAPE_INFL_MAX_MM = 2.0` / `SHAPE_GAP_MM = 5.0` (salvaguardas do `--shape`: inflação e vão
 máximos antes do fallback) ·
-`FIT_TOL_MM = 0.2` · `BEZIER_GUIDE_MM = 0.5` · `CORNER_ANGLE_DEG = 40.0` ·
+`FIT_TOL_MM = 0.2` · `CORNER_ANGLE_DEG = 40.0` · `ANCHOR_HANDLE_CAP = 0.40` (as 3 em `geom.py`) ·
 `RASTER_PPM = 16.0` · `OUTLINE_COLOR = "#ff00ff"` / `OUTLINE_FILL_OPACITY = 0.25` ·
 `HUMBLE_MIN_FIRM_FRAC = 0.5` (gatilho do `--humble auto`) / `HUMBLE_GRAD_WIN_MM = 0.5` (janela
 de firmeza) / `HUMBLE_SLIVER_TEX_FRAC = 0.03` / `HUMBLE_SLIVER_MIN_MM2 = 4.0` (guarda de lisura
@@ -444,7 +450,7 @@ personalizável** a partir do contorno medido.
 
 `tests/test_photo_to_outline.py` + `tests/test_calibration_target.py` +
 `tests/test_outline_editor.py` (`unittest`, via `run_image_tests.py`).
-**Contagem canônica: 271/271 verde** (única fonte; os guias só dizem "verde"). Níveis:
+**Contagem canônica: 277/277 verde** (única fonte; os guias só dizem "verde"). Níveis:
 
 - **A. Unidade (puro):** `polygon_area`/`ensure_ccw` (sinal, CCW); `douglas_peucker` (reduz
   vértices, preserva bbox); `chaikin` (baixa o ângulo máx.); `enforce_min_radius`

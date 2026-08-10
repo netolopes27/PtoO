@@ -82,5 +82,5 @@ CONDICIONAL: peça RETILÍNEA (placa) → começar a rampa min-dist NO DEFAULT 1
   (cordas entre trechos firmes; métrica `firme NN%`). Conferir os trechos LARANJA (flags) no
   overlay ANTES de mexer em rampas — o défice ali não é densidade, é borda incerta; acabamento
   pontual no --edit. Halo localizado com borda boa no resto → --humble on. NÃO combine com
-  --faithful/--tol-fit (ignorado). Peça LISA de borda curva sem contraste: risco da corda
+  --faithful (ignorado). Peça LISA de borda curva sem contraste: risco da corda
   raspar bojo real (guarda de textura não vê) → conferir no zoom.

@@ -105,7 +105,7 @@ conferir"; mecanismo completo em [design.md](design.md) §Pipeline 2e.
   (thermpro ~92% firme) **não muda em nada** (regressão garantida por teste).
 - **`on`:** força a reescrita mesmo com borda majoritariamente firme (útil p/ atacar um halo
   localizado). **`off`:** nunca reescreve.
-- **Fora de escopo:** ignorado com `--faithful`/`--tol-fit` (fidelidade e humilde se
+- **Fora de escopo:** ignorado com `--faithful` (fidelidade e humilde se
   contradizem; com `on` explícito, avisa). Quando ativa, o `contém` passa a ser medido contra a
   silhueta **pós-humilde** (a pré é sabidamente errada nos vãos incertos); a honestidade migra
   p/ os flags.
@@ -223,7 +223,7 @@ retos, raios exatos.
   relação ao retângulo (sombra, segmentação) ou a descrição está errada.
 - Com o modelo ativo, `--min-dist`/`--line-tol`/`--arc-tol` **não regem** o contorno (ele é
   construído, não detectado) — calibre só a **segmentação**. `--symmetry` é ignorado no modelo
-  (ele já é simétrico na própria pose). Só no modo POCKET (ignorado com `--faithful`/`--tol-fit`).
+  (ele já é simétrico na própria pose). Só no modo POCKET (ignorado com `--faithful`).
 
 ### `--pocket-eps <mm>`  · default `0.5`
 Penetração **tolerada** no modo POCKET: a curva pode tocar/cortar a peça até este valor (em vez de
@@ -237,10 +237,6 @@ estufar para fora a span inteira por ruído sub-mm → pocket bem mais justo, ai
 Densidade das âncoras do **fecho convexo** no modo `--faithful` (RDP): **MAIOR** = menos nós (mais
 "hull"); **MENOR** = contorno mais justo (mais nós). **Não afeta o pocket** (lá quem manda é
 `--min-dist`).
-
-### `--guide <mm>`  · default `0.5`  ·  *(modo `--tol-fit`)*
-Orçamento de suavização do **guia de forma** usado só no caminho `--tol-fit`: maior = menos
-Béziers, cavidade mais folgada. Sem efeito no pocket padrão nem no `--faithful`.
 
 ---
 
@@ -286,10 +282,6 @@ Folga **externa** aplicada ao contorno. **Padrão 0 = tamanho REAL** (sem ganho)
 encaixe da impressão é aplicada **depois** (a jusante no OpenSCAD, ou à mão). Mexa só se quiser
 embutir folga no próprio SVG.
 
-### `--c-fit <mm>`  · default `0.0`
-Folga embutida **no SVG** do caminho por contenção; 0 = traço mínimo encostando na peça. Como
-`--clearance`, a folga de impressão é normalmente adicionada a jusante. Raramente mexido.
-
 ---
 
 ## 4. Modos de ajuste (mutuamente relacionados)
@@ -298,14 +290,13 @@ Folga embutida **no SVG** do caminho por contenção; 0 = traço mínimo encosta
 |---|---|---|---|---|
 | *(nenhuma)* | — | **POCKET de encaixe** | ≥ objeto (sem snap) | padrão; cavidade que contém a peça |
 | `--faithful` | off | **FIEL** | = objeto (snap) | contorno **exato** da peça (fecho convexo + subdivisão por contenção). Substitui o antigo `--max-nodes 0` |
-| `--tol-fit` | off | por **tolerância** (Schneider) | = objeto (snap) | ajuste por tolerância `--fit-tol` (mais nós). **Tem precedência sobre `--faithful`** |
 | `--polyline` | off | polyline cru (`L`) | = objeto | emite o polígono cru em vez de Béziers (`C`) |
 
-### `--fit-tol <mm>`  · default `0.2`
-Tolerância do ajuste por tolerância (só com `--tol-fit`).
-
-> **Precedência:** `--tol-fit` desliga o modo ancorado, então `--faithful` é **ignorado** quando
-> `--tol-fit` está presente.
+> **Removidos:** `--tol-fit`, `--fit-tol`, `--c-fit` e `--guide` saíram do CLI — o ramo por
+> contenção que eles serviam era inalcançável desde o commit inicial (`--c-fit`/`--guide` não
+> tinham efeito NENHUM; `--tol-fit` emitia um Schneider puro sem garantia de conter a peça).
+> O ajuste por contenção segue na API: `fit_closed_beziers_contained` /
+> `polygon_to_svg(anchored=False)`. Ver docs/historico.md.
 
 ---
 
@@ -330,7 +321,7 @@ Tolerância do ajuste por tolerância (só com `--tol-fit`).
   **não** marcam pin. **Re-trace** traça a curva G1 (Catmull-Rom) pelos nós; qualquer edição já
   re-traça. **WYSIWYG:** **Finalize** grava **EXATAMENTE a curva na tela** — nada recalculado
   (fechar sem Finalize não grava). Parte sempre da curva **ancorada** (ignora `--polyline`/
-  `--tol-fit`) e emite-a literal (sem snap de bbox). Alternativa fora da CLI: `--inkscape` + Inkscape.
+  `--polyline`) e emite-a literal (sem snap de bbox). Alternativa fora da CLI: `--inkscape` + Inkscape.
   Controles do plano 011:
   - **Symmetry** (F1) — com `--symmetry` vindo do CLI abre **ligada** (se o pareamento por índice
     se verificar): mover/inserir/excluir/Line num lado **replica no outro** em torno da linha

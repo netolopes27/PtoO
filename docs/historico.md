@@ -540,6 +540,42 @@ poderia girar tudo em silêncio — não gira (checado com JPEG sintético `Orie
 invariante ficou preso em teste contra bumps futuros de OpenCV. Pasta inexistente em `--out`
 segue **não** sendo erro: `write_overlay` já faz `os.makedirs` do destino. Suíte **264 → 271**.
 
+## Camada pura em `geom.py` + poda do ramo por contenção (ago/2026)
+
+Segunda rodada da mesma revisão. Três coisas, todas verificadas com A/B byte a byte contra o
+código anterior (`.svg` e overlay idênticos em pocket, `--faithful`, `--polyline` e `--shape`):
+
+**Estado global eliminado.** O relato do `--shape` viajava do `_fit_shape_rect` até as métricas
+do CLI por um `_SHAPE_LAST` de módulo. Agora sobe pelo RETORNO (`return_report=True` em
+`fit_closed_beziers_anchored` → `fit_anchored_cached` → `_fit_for_output`), memoizado JUNTO com
+as cúbicas — sem isso o 2º consumidor (que chega pelo cache) veria `None` e o CLI reportaria
+fallback num modelo que funcionou. Não há mais nenhum `global` no módulo.
+
+**A métrica passou a medir a curva emitida.** `polygon_to_svg(..., return_fit=True)` devolve
+`(svg, cubics, report)` e o `main` mede o `contém` NELAS, em vez de re-derivar as suas. Antes só
+o cache mantinha as duas derivações iguais — uma divergência de parâmetro entre as chamadas
+passaria calada. De quebra, o ajuste caiu de 3 p/ 2 chamadas por execução. **Nota:** o custo
+disso era desprezível (medido: 1 fit real de 210 ms, chave do cache 0,1 ms); o ganho é de
+acoplamento, não de tempo.
+
+**`--tol-fit`, `--fit-tol`, `--c-fit` e `--guide` removidos do CLI.** Investigando o refit
+apareceu que `anchored` e `floor is not None` vinham AMBOS de `args.tol_fit` — logo
+`anchored ⟺ floor is not None`, e os dois ramos que exigiam o contrário (`elif floor is not
+None` nas métricas e o recálculo do `guide`) eram **inalcançáveis desde o commit inicial**
+(`3bfc98a`, 25/jun). Consequências reais: `--c-fit` e `--guide` não faziam **nada** (SVG
+byte-idêntico com 0 ou 5) e `--tol-fit` emitia um Schneider puro, sem a garantia de conter a
+peça que o nome prometia. Como nunca funcionou, ninguém dependia disso: as flags saíram e o
+`main` encolheu junto. O algoritmo continua vivo e testado na API
+(`fit_closed_beziers_contained`, `polygon_to_svg(anchored=False)`).
+
+**`geom.py`.** A geometria pura (polígono em mm, escala/homografia, ajuste de Béziers
+Schneider) saiu para um módulo próprio de ~480 linhas, só `math`+`numpy` — o conjunto é
+**fechado** (nenhuma função movida chama algo que ficou) e leva as 3 constantes que usa
+(`FIT_TOL_MM`, `CORNER_ANGLE_DEG`, `ANCHOR_HANDLE_CAP`). `photo_to_outline.py` **reexporta**
+tudo, então `P.chaikin(...)` segue valendo e os 99 nomes que o editor e os testes acessam via
+`P.*` continuam resolvendo. O arquivo caiu de **4083 → 3644** linhas. O resto do split
+(vision/fitting/svgout/cli) fica para quando doer. Suíte **271 → 277** verde.
+
 ## Pendências / roadmap
 
 - **Objeto claro/dessaturado** (peça metálica fosca) confundindo-se com o miolo branco: **em 2

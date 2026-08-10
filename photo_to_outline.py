@@ -655,10 +655,32 @@ def estimate_tilt_deg(H_mm2img, image_shape):
 # PIPELINE (I/O)
 # =============================================================================
 def load_image(path):
-    img = cv2.imread(path, cv2.IMREAD_COLOR)
+    """Lê a foto em BGR. NÃO usa cv2.imread: no Windows ele passa o caminho pela locale
+    ANSI (cp1252) e devolve None em qualquer caminho com ACENTO — e aqui o nome
+    acentuado é o caso normal (`images/peça.jpg`, foto em "Área de Trabalho"), não a
+    exceção. Os bytes vêm pelo Python (unicode nativo) e a decodificação é em memória."""
+    try:
+        buf = np.fromfile(path, np.uint8)
+    except OSError as e:                            # inexistente, sem permissão, é pasta…
+        raise FileNotFoundError(f"não consegui ler a imagem: {path} ({e})") from e
+    img = cv2.imdecode(buf, cv2.IMREAD_COLOR) if buf.size else None
     if img is None:
         raise FileNotFoundError(f"não consegui ler a imagem: {path}")
     return img
+
+
+def write_image(path, img):
+    """Contraparte de `load_image` — grava BGR pelo mesmo caminho (unicode OK) e ERRA
+    ALTO. Substitui cv2.imwrite em TODA gravação de imagem do módulo: o imwrite devolvia
+    `False` em silêncio (acento no caminho, pasta sem permissão, disco cheio) e a CLI
+    seguia anunciando "overlay <path>" para um arquivo que não existia — justo o overlay
+    que o processo manda conferir ANTES de aceitar o .svg. O formato vem da extensão."""
+    ext = os.path.splitext(path)[1] or ".png"
+    ok, buf = cv2.imencode(ext, img)
+    if not ok:
+        raise OSError(f"falha ao codificar a imagem em {ext}: {path}")
+    buf.tofile(path)                                # levanta OSError se não gravar
+    return path
 
 
 def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None):
@@ -711,7 +733,7 @@ def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=Non
     conf = n / len(layout["markers"])
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "01_rectified.png"), rect)
+        write_image(os.path.join(debug_dir, "01_rectified.png"), rect)
     return rect, mmpp, mmpp, conf
 
 
@@ -741,8 +763,8 @@ def normalize_illumination(img, scale=ILLUM_SCALE, kernel_frac=ILLUM_KERNEL_FRAC
     out = np.clip(img.astype(np.float32) * gain[:, :, None], 0.0, 255.0).astype(np.uint8)
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "01b_illumination.png"), L.astype(np.uint8))
-        cv2.imwrite(os.path.join(debug_dir, "01b_flat.png"), out)
+        write_image(os.path.join(debug_dir, "01b_illumination.png"), L.astype(np.uint8))
+        write_image(os.path.join(debug_dir, "01b_flat.png"), out)
     return out
 
 
@@ -899,7 +921,7 @@ def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None, fai
 
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "02_mask.png"), mask)
+        write_image(os.path.join(debug_dir, "02_mask.png"), mask)
     return mask
 
 
@@ -1110,10 +1132,10 @@ def fuse_masks(mask1, mask2, ppmm=PX_PER_MM, search_mm=FUSE_SEARCH_MM, grow_mm=F
            "lobe1_px": int(np.count_nonzero(lobe1)), "lobe2_px": int(np.count_nonzero(lobe2))}
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "02e_mask_in2.png"), m2f)
+        write_image(os.path.join(debug_dir, "02e_mask_in2.png"), m2f)
         split = cv2.merge([m2f // 2 + core // 2, core, mask1 // 2 + core // 2])  # BGR:
-        cv2.imwrite(os.path.join(debug_dir, "02g_fuse_split.png"), split)        # núcleo
-        cv2.imwrite(os.path.join(debug_dir, "02f_fused.png"), fused)  # branco, lóbulo1 verm., lóbulo2 azul
+        write_image(os.path.join(debug_dir, "02g_fuse_split.png"), split)        # núcleo
+        write_image(os.path.join(debug_dir, "02f_fused.png"), fused)  # branco, lóbulo1 verm., lóbulo2 azul
     return fused, reg
 
 
@@ -1213,7 +1235,7 @@ def level_rect_and_mask(rect, mask, ppmm=PX_PER_MM, debug_dir=None):
     mask2 = cv2.warpAffine(mask, M, (w, h), flags=cv2.INTER_NEAREST, borderValue=0)
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "02a_leveled.png"), mask2)
+        write_image(os.path.join(debug_dir, "02a_leveled.png"), mask2)
     return rect2, mask2, dev
 
 
@@ -1249,8 +1271,8 @@ def symmetrize_mask(mask, axis, ppmm=PX_PER_MM, search_mm=SYM_SEARCH_MM, debug_d
         os.makedirs(debug_dir, exist_ok=True)
         dbg = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
         dbg[:, :, 2] = refl                                # vermelho = espelho
-        cv2.imwrite(os.path.join(debug_dir, "02b_symmetry_pair.png"), dbg)
-        cv2.imwrite(os.path.join(debug_dir, "02b_symmetric.png"), out)
+        write_image(os.path.join(debug_dir, "02b_symmetry_pair.png"), dbg)
+        write_image(os.path.join(debug_dir, "02b_symmetric.png"), out)
     return out
 
 
@@ -1294,7 +1316,7 @@ def regularize_silhouette(mask, radius_mm, ppmm=PX_PER_MM, debug_dir=None,
                 break
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
-        cv2.imwrite(os.path.join(debug_dir, "02c_regularized.png"), out)
+        write_image(os.path.join(debug_dir, "02c_regularized.png"), out)
     return out
 
 
@@ -1527,7 +1549,7 @@ def extract_outline(mask, mm_per_px_x, mm_per_px_y=None, debug_dir=None):
         os.makedirs(debug_dir, exist_ok=True)
         dbg = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
         cv2.drawContours(dbg, [c], -1, (0, 0, 255), 2)
-        cv2.imwrite(os.path.join(debug_dir, "03_contour.png"), dbg)
+        write_image(os.path.join(debug_dir, "03_contour.png"), dbg)
     return ensure_ccw(pts)
 
 
@@ -3064,7 +3086,7 @@ def write_overlay(rect, mask, path, flag_runs=None):
         cv2.polylines(ov, [np.asarray(run, np.int32).reshape(-1, 1, 2)], False,
                       (0, 165, 255), 3)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    cv2.imwrite(path, ov)
+    write_image(path, ov)
 
 
 def write_overlay_svg(rect, cubics, mmpp_x, mmpp_y, path, name="contorno",
@@ -3523,7 +3545,7 @@ def generate_outline(in_path, dict_name=DICT_NAME, min_radius=MIN_RADIUS_MM,
         reg_m1 = segment_tool(flat, deshadow=deshadow, val_frac=val_frac)
         reg_m2 = segment_tool(flat2, deshadow=deshadow, val_frac=val_frac)
         if debug_dir:
-            cv2.imwrite(os.path.join(debug_dir, "01d_rectified_in2.png"), rect2)
+            write_image(os.path.join(debug_dir, "01d_rectified_in2.png"), rect2)
         mask, reg = fuse_masks(mask, mask2, ppmm=1.0 / mmpp_x, grow_mm=fuse_grow_mm,
                                debug_dir=debug_dir,
                                gray1=cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY),
@@ -3578,7 +3600,7 @@ def generate_outline(in_path, dict_name=DICT_NAME, min_radius=MIN_RADIUS_MM,
                     # A honestidade migra p/ o relatório de flags (listado e pintado).
                     raw_mask = mask
             if debug_dir and humble_report["active"]:
-                cv2.imwrite(os.path.join(debug_dir, "02h_humble.png"), mask)
+                write_image(os.path.join(debug_dir, "02h_humble.png"), mask)
     if adjust and adjust.get("rot_deg"):
         # Replay do GIRO manual salvo (--edit → sidecar): foto e máscaras giram
         # JUNTAS pela mesma matriz da view do editor — a relação foto↔contorno não
@@ -3825,6 +3847,18 @@ def _edit_flow(args, out_path, name, overlay_path, overlay_svg_path):
 
 
 def main(argv=None):
+    """Entrada do CLI: delega em `_main` e converte falha de ARQUIVO em erro de CLI.
+    Qualquer OSError (foto ilegível, --out apontando p/ pasta, permissão, disco cheio)
+    vira uma linha no stderr + exit 2, em vez do traceback cru que o usuário final via.
+    `GridDetectionError` (exit 3) e os erros do --edit (exit 4) seguem tratados dentro."""
+    try:
+        return _main(argv)
+    except OSError as e:
+        print(f"ERRO de arquivo: {e}", file=sys.stderr)
+        return 2
+
+
+def _main(argv=None):
     ap = argparse.ArgumentParser(description="Foto da ferramenta → SVG de contorno (mm)")
     ap.add_argument("--in", "-i", dest="in_path", required=True)
     ap.add_argument("--in2", dest="in2_path", default=None,

@@ -2451,5 +2451,126 @@ class TestCliDictValidation(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
 
 
+# =============================================================================
+# I/O DE ARQUIVO — caminho com ACENTO e gravação que falha (nunca em silêncio)
+# (nível F/Saída-CLI em docs/design.md §Testes)
+# =============================================================================
+class TestUnicodeImageIO(unittest.TestCase):
+    """`cv2.imread`/`cv2.imwrite` usam a locale ANSI no Windows: num caminho com ACENTO
+    o read devolve None (parece "arquivo não existe") e o write devolve False — SEM
+    exceção. `load_image`/`write_image` passam os bytes pelo Python (unicode OK) e
+    ERRAM ALTO quando a gravação falha. O nome de item acentuado é o caso normal aqui
+    (`images/peça.jpg`), não a exceção."""
+
+    def test_roundtrip_on_accented_path(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            d = os.path.join(td, "acentuação")
+            os.makedirs(d)
+            img = np.full((8, 12, 3), 200, np.uint8)
+            img[2:5, 3:9] = (10, 20, 30)
+            path = os.path.join(d, "peça.png")
+            P.write_image(path, img)
+            self.assertTrue(os.path.exists(path))
+            np.testing.assert_array_equal(P.load_image(path), img)
+
+    def test_write_image_raises_when_unwritable(self):
+        # cv2.imwrite devolvia False em SILÊNCIO (pasta inexistente, permissão, acento)
+        # e o CLI seguia anunciando "overlay <path>" p/ um arquivo que não existia.
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(OSError):
+                P.write_image(os.path.join(td, "sem_esta_pasta", "x.png"),
+                              np.zeros((4, 4, 3), np.uint8))
+
+    def test_exif_orientation_matches_imread(self):
+        """`load_image` decodifica em MEMÓRIA (imdecode) em vez de cv2.imread — e imread
+        aplica a ORIENTAÇÃO EXIF, que toda foto de celular carrega. Se um bump de OpenCV
+        parar de aplicar EXIF no imdecode, TODA foto retratada sairia girada em silêncio:
+        este teste prende a equivalência com o imread no mesmo arquivo."""
+        import struct
+        import tempfile
+        import cv2
+        img = np.zeros((40, 80, 3), np.uint8)
+        img[:, :20] = (0, 0, 255)                       # faixa assimétrica: giro é visível
+        ok, buf = cv2.imencode(".jpg", img)
+        self.assertTrue(ok)
+        jpg = buf.tobytes()
+        # APP1/Exif mínimo (little-endian) com Orientation(0x0112) = 6 → girar 90°.
+        tiff = (b"II*\x00" + struct.pack("<I", 8) + struct.pack("<H", 1)
+                + struct.pack("<HHII", 0x0112, 3, 1, 6) + struct.pack("<I", 0))
+        exif = b"Exif\x00\x00" + tiff
+        app1 = b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "exif6.jpg")
+            with open(path, "wb") as fh:
+                fh.write(jpg[:2] + app1 + jpg[2:])      # APP1 logo após o SOI
+            ref = cv2.imread(path, cv2.IMREAD_COLOR)    # o comportamento de referência
+            got = P.load_image(path)
+            self.assertEqual(got.shape, (80, 40, 3))    # girado: 80x40, não 40x80
+            self.assertEqual(got.shape, ref.shape)
+            np.testing.assert_array_equal(got, ref)
+
+    def test_load_image_raises_on_corrupt_file(self):
+        # Arquivo EXISTE mas não é imagem decodificável → mesmo erro de sempre
+        # (FileNotFoundError), não um None silencioso rio abaixo.
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "não_é_imagem.jpg")
+            with open(path, "wb") as fh:
+                fh.write(b"isto nao e um JPEG")
+            with self.assertRaises(FileNotFoundError):
+                P.load_image(path)
+
+
+@unittest.skipUnless(os.path.exists(THERMPRO_JPG), "thermpro.jpg ausente")
+class TestCliFileErrors(unittest.TestCase):
+    """O CLI nunca anuncia OK por uma saída que não foi gravada, e falha de arquivo
+    sai como ERRO de CLI (exit 2) em vez de traceback cru na cara do usuário."""
+
+    def test_overlay_really_written_on_accented_path(self):
+        # REGRESSÃO: o CLI imprimia "OK ... overlay <path>" mesmo sem ter gravado o PNG
+        # (imwrite falha em caminho com acento e o retorno nunca era checado) — e o
+        # overlay é o GATE VISUAL do processo ("olhe o PNG antes de aceitar o SVG").
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            d = os.path.join(td, "acentuação")
+            os.makedirs(d)
+            out = os.path.join(d, "peça.svg")
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = P.main(["--in", THERMPRO_JPG, "--out", out])
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.exists(out))
+            self.assertTrue(os.path.exists(os.path.join(d, "_overlay_peça.png")))
+
+    def test_unreadable_input_exits_clean(self):
+        # A foto EXISTE (passa o os.path.exists do main) mas não decodifica: antes subia
+        # FileNotFoundError cru até o traceback; agora é erro de CLI com a causa no stderr.
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            bad = os.path.join(td, "quebrada.jpg")
+            with open(bad, "wb") as fh:
+                fh.write(b"nao sou um JPEG")
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = P.main(["--in", bad, "--out", os.path.join(td, "o.svg")])
+            self.assertEqual(rc, 2)
+            self.assertIn("quebrada.jpg", err.getvalue())
+
+    def test_unwritable_output_exits_clean(self):
+        # --out apontando p/ uma PASTA (erro de digitação comum: `--out images/`): a
+        # gravação do .svg estoura OSError → erro de CLI, não traceback. Pasta que só
+        # não existe AINDA não é erro: write_overlay já faz os.makedirs do destino.
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:
+            d = os.path.join(td, "uma_pasta")
+            os.makedirs(d)
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = P.main(["--in", THERMPRO_JPG, "--out", d])
+            self.assertEqual(rc, 2)
+            self.assertTrue(err.getvalue().startswith("ERRO"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

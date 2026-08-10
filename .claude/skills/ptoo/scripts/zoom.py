@@ -30,6 +30,28 @@ CONTOUR_BGR = (0, 255, 255)   # amarelo — contorno EMITIDO desenhado sobre a f
 N_CURV = 4           # nº de pontos de alta curvatura a destacar (além das 4 extremidades)
 
 
+def imread_u(path):
+    """cv2.imread que aceita caminho com ACENTO (o do OpenCV resolve o caminho pela
+    locale ANSI no Windows e devolve None em `images/_overlay_peça.png`). Mesma ideia do
+    `load_image` do photo_to_outline — repetida aqui, e não importada, p/ o script
+    seguir standalone (só cv2 + numpy + stdlib). None = não decodificou."""
+    try:
+        buf = np.fromfile(path, np.uint8)
+    except OSError:
+        return None
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR) if buf.size else None
+
+
+def imwrite_u(path, img):
+    """cv2.imwrite unicode-safe que ERRA ALTO: o do OpenCV devolve False em silêncio e
+    o manifest apontaria p/ tiles inexistentes (a skill os abriria e não veria nada)."""
+    ok, buf = cv2.imencode(os.path.splitext(path)[1] or ".png", img)
+    if not ok:
+        raise OSError(f"falha ao codificar a imagem: {path}")
+    buf.tofile(path)
+    return path
+
+
 def parse_overlay_svg(path):
     """Devolve (img_bgr, canvas_w_mm, canvas_h_mm, pts_mm) do overlay editável.
     `pts_mm` é a polilinha (achatada dos Béziers) no frame da foto (Y p/ baixo, em mm)."""
@@ -151,7 +173,7 @@ def main(argv=None):
 
     seg = None
     if args.seg_overlay and os.path.exists(args.seg_overlay):
-        s = cv2.imread(args.seg_overlay)
+        s = imread_u(args.seg_overlay)
         if s is not None and s.shape[:2] == (h, w):
             seg = s
 
@@ -163,7 +185,7 @@ def main(argv=None):
     oh = int(h * ow / w)
     over = cv2.resize(emitted, (ow, oh), interpolation=cv2.INTER_AREA)
     op = os.path.join(args.out_dir, "overview.png")
-    cv2.imwrite(op, label(over, "OVERVIEW  contorno emitido (amarelo) sobre a foto"))
+    imwrite_u(op, label(over, "OVERVIEW  contorno emitido (amarelo) sobre a foto"))
     manifest["overview"] = op
 
     # Regiões: 4 extremidades dos eixos + pontos de alta curvatura.
@@ -184,7 +206,7 @@ def main(argv=None):
         tile = ce if seg is None else side_by_side(
             ce, label(crop(seg, cx, cy, args.win), "SEGMENTADO"))
         tp = os.path.join(args.out_dir, f"zoom_{name}.png")
-        cv2.imwrite(tp, tile)
+        imwrite_u(tp, tile)
         manifest[name] = tp
 
     with open(os.path.join(args.out_dir, "manifest.json"), "w", encoding="utf-8") as fh:

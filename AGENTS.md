@@ -114,6 +114,11 @@ que gitignored, são **preservados no disco** como registro visual do item — n
   `make_calibration_target.py` (padrão `DICT_4X4_50`) — senão a homografia falha.
 - O console do Windows é cp1252; os scripts **forçam UTF-8** em `sys.stdout/stderr` (setas, `·`,
   acentos). Preserve isso se tocar I/O.
+- **Nunca use `cv2.imread`/`cv2.imwrite`**: eles resolvem o caminho pela locale ANSI e falham em
+  **qualquer caminho com acento** (`images/peça.jpg`) — o read devolvendo `None`, o write
+  devolvendo `False` **sem exceção**. Toda imagem entra e sai por `load_image`/`write_image`
+  (detalhe em [docs/design.md](docs/design.md) §API — pipeline (I/O)); o `zoom.py` da skill tem
+  o par local `imread_u`/`imwrite_u` pelo mesmo motivo.
 - Limite físico que **nenhuma** base corrige: a altura do objeto gera paralaxe (o topo flutua
   sobre o papel). Só se mitiga fotografando perto do nadir; o tool **mede e avisa** a inclinação.
 - **Calibrador `/ptoo`** (`.claude/skills/ptoo/`, `SKILL.md` + `memory.md` + `runs.tsv`):

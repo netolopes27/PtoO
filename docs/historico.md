@@ -518,6 +518,28 @@ deslocava — 0,993 por sorte). Correção de raiz: **teto de estufamento** no f
 passa a valer nos dois sentidos. Coverage subiu p/ **0,998 nas duas versões** (29–30 nós,
 suavidade melhor). Suíte segue em **264**.
 
+## I/O de arquivo: unicode e falha silenciosa (ago/2026)
+
+Achado numa revisão do projeto, reproduzido: **caminho com acento quebrava a ferramenta no
+Windows**. `cv2.imread`/`cv2.imwrite` resolvem o caminho pela locale ANSI (cp1252), então
+`images/peça.jpg` — o caso *normal* de nome de item aqui, não a exceção — dava
+`FileNotFoundError: não consegui ler a imagem` com o arquivo no lugar. O lado da escrita era
+pior: `imwrite` devolve **`False` sem exceção** e ninguém checava o retorno (15 chamadas), então
+a CLI imprimia `OK … overlay <path>` para um PNG **que não existia** — justamente o overlay que o
+processo manda conferir antes de aceitar o `.svg`. A mesma falha calada valia p/ pasta sem
+permissão e disco cheio.
+
+Correção: `load_image`/`write_image` viram o **único** I/O de imagem do módulo (nenhum
+`imread`/`imwrite` solto). Os bytes passam pelo Python (`np.fromfile`/`ndarray.tofile`, unicode
+nativo) e a codificação é em memória (`imdecode`/`imencode`); `write_image` **levanta OSError**
+quando não grava. `main` virou casca fina sobre `_main` que converte qualquer OSError em erro de
+CLI (**exit 2** + mensagem) no lugar do traceback cru — foto ilegível e `--out` apontando p/ uma
+pasta são erros de usuário, não bug. Um detalhe custou verificação própria: `imread` aplica a
+**orientação EXIF** (toda foto de celular retratada depende disso) e trocá-lo por `imdecode`
+poderia girar tudo em silêncio — não gira (checado com JPEG sintético `Orientation=6`), e o
+invariante ficou preso em teste contra bumps futuros de OpenCV. Pasta inexistente em `--out`
+segue **não** sendo erro: `write_overlay` já faz `os.makedirs` do destino. Suíte **264 → 271**.
+
 ## Pendências / roadmap
 
 - **Objeto claro/dessaturado** (peça metálica fosca) confundindo-se com o miolo branco: **em 2

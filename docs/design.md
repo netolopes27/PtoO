@@ -283,7 +283,16 @@ polui o contorno.
 
 ## API — pipeline (I/O)
 
-`load_image(path)`; `rectify(img, dict_name)→(rectified, mm_per_px, mm_per_px, conf)`;
+`load_image(path)` / `write_image(path, img)` — **todo** o I/O de imagem do módulo passa por
+esses dois (nenhum `cv2.imread`/`cv2.imwrite` solto): o par do OpenCV resolve o caminho pela
+locale ANSI do Windows e **falha em qualquer caminho com acento** — o read devolvendo `None`
+(parece "arquivo não existe") e o write devolvendo `False` **sem exceção**, o que fazia a CLI
+anunciar `OK … overlay <path>` para um PNG que não existia. Aqui os bytes passam pelo Python
+(`np.fromfile`/`ndarray.tofile`, unicode nativo) e a codificação é em memória
+(`cv2.imdecode`/`imencode`); `write_image` **levanta OSError** quando não grava. `load_image`
+mantém a orientação **EXIF** que o `cv2.imread` aplicava (foto de celular retratada) — invariante
+preso por teste, pois um bump de OpenCV o quebraria em silêncio.
+`rectify(img, dict_name)→(rectified, mm_per_px, mm_per_px, conf)`;
 `normalize_illumination(img)→img`; `segment_tool(img, deshadow=False, val_frac, faint_metal=False)→mask`
 (`deshadow` ∈ {False/"off", True/"remove", "texture"}; `faint_metal` = predicado de metal claro,
 ligado pelo modo 2 fotos); `_refine_edge_watershed(img, mask, Vd, smooth, bg_v)→mask` (refino de
@@ -302,7 +311,12 @@ path, flag_runs=None)` (PNG de conferência; `flag_runs` = trechos incertos em l
 `write_overlay_svg(rect, cubics, mm_per_px_x, mm_per_px_y, path, flag_polylines_mm=None)`
 (SVG editável: foto embutida + Béziers + camada "incerto"); `generate_outline(...,
 overlay_path, overlay_svg_path, humble="auto", return_humble_report=False)`.
-Orquestrador `main(argv)`.
+Orquestrador `main(argv)` — casca fina sobre `_main(argv)` que converte **qualquer OSError**
+(foto ilegível, `--out` apontando p/ uma pasta, permissão, disco cheio) numa linha de erro no
+stderr, em vez do traceback cru que chegava ao usuário final. **Códigos de saída:** `0` ok ·
+`2` erro de argumento (argparse) ou de **arquivo** · `3` retificação ArUco falhou
+(`GridDetectionError`) · `4` `--edit` inviável (detecção degenerada, editor não abriu, contorno
+vazio).
 
 ### CLI
 ```
@@ -430,7 +444,7 @@ personalizável** a partir do contorno medido.
 
 `tests/test_photo_to_outline.py` + `tests/test_calibration_target.py` +
 `tests/test_outline_editor.py` (`unittest`, via `run_image_tests.py`).
-**Contagem canônica: 264/264 verde** (única fonte; os guias só dizem "verde"). Níveis:
+**Contagem canônica: 271/271 verde** (única fonte; os guias só dizem "verde"). Níveis:
 
 - **A. Unidade (puro):** `polygon_area`/`ensure_ccw` (sinal, CCW); `douglas_peucker` (reduz
   vértices, preserva bbox); `chaikin` (baixa o ângulo máx.); `enforce_min_radius`
@@ -590,3 +604,11 @@ personalizável** a partir do contorno medido.
   e simétrico; **>2 cruzamentos** (côncava através do eixo: 2+ arcos no lado mantido, cada
   arco+espelho = laço separado) → **fallback com aviso**, contorno original intacto (antes só o
   1º arco sobrevivia e o resto era descartado em silêncio).
+  `TestUnicodeImageIO` + `TestCliFileErrors` (I/O de arquivo): roundtrip `write_image`→
+  `load_image` em pasta/arquivo **com acento**; `write_image` **levanta** OSError no destino
+  ingravável (o `cv2.imwrite` devolvia `False` calado); arquivo que existe mas não decodifica
+  levanta `FileNotFoundError`; a orientação **EXIF** de `load_image` bate byte a byte com a do
+  `cv2.imread` (JPEG sintético com `Orientation=6`, guarda contra bump de OpenCV). E2e no
+  thermpro: `--out` acentuado grava o **overlay PNG de verdade** (antes o CLI imprimia
+  `OK … overlay <path>` sem o arquivo existir) e falha de arquivo — foto ilegível, `--out`
+  apontando p/ uma pasta — sai como **exit 2** com mensagem, não como traceback.

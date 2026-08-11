@@ -29,6 +29,9 @@ import photo_to_outline as P  # noqa: E402
 import calibration_target as CT  # noqa: E402
 
 THERMPRO_JPG = os.path.join(ROOT, "thermpro.jpg")
+# Entrada do --traced (v0.19/v0.22): a MESMA peça de thermpro.jpg, contornada a caneta
+# sobre a base e escaneada — não é um par a registrar, é a outra FONTE de geometria.
+THERMPRO_TRACED_JPG = os.path.join(ROOT, "thermpro_traced.jpg")
 
 
 # -----------------------------------------------------------------------------
@@ -1466,85 +1469,179 @@ class TestWatershedEdgeRefine(unittest.TestCase):
         self.assertTrue(bool((out == mask).all()))
 
 
-class TestFaintMetal(unittest.TestCase):
-    """Predicado faint-metal (ligado pelo modo 2 fotos): recupera METAL CLARO liso
-    (S fraca ~fundo+10, V ≈ papel) que nenhum predicado normal pega — caso real:
-    topos de conectores do Raspberry Pi em luz difusa (V = 1.005×fundo)."""
-    METAL = (200, 250)
-
-    @staticmethod
-    def _metal_scene():
-        import cv2
-        H, W = 400, 400
-        hsv = np.zeros((H, W, 3), np.uint8)
-        hsv[:, :, 0] = 15
-        hsv[:, :, 1] = 8                                    # papel: S fraca de JPEG
-        hsv[:, :, 2] = 235
-        hsv[150:250, 150:220, 1] = 8                        # corpo escuro (predicado dark)
-        hsv[150:250, 150:220, 2] = 40
-        hsv[150:250, 220:280, 1] = 8 + P.FUSE_FAINT_SAT_MARGIN + 8   # "conector": S fraca
-        hsv[150:250, 220:280, 2] = 235                               # V = papel
-        return cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
-
-    def test_default_misses_faint_metal(self):
-        # Sem o predicado, o metal claro é invisível (V=papel, S abaixo de colored).
-        m = P.segment_tool(self._metal_scene())
-        self.assertEqual(int(m[self.METAL]), 0)
-
-    def test_faint_metal_recovers_bright_connector(self):
-        m = P.segment_tool(self._metal_scene(), faint_metal=True)
-        self.assertGreater(int(m[self.METAL]), 0)
-
-
-class TestFuseMasks(unittest.TestCase):
-    """Fusão direcional 2-fotos (--in2): registro rígido + cada foto soberana no
-    seu lado iluminado (a sombra de cada uma cai; a peça comum fica)."""
-    PPMM = 4.0
-    SHAPE = (320, 320)
+# -----------------------------------------------------------------------------
+# B7. Traço soberano (--traced): scan da base com a peça contornada a caneta
+# -----------------------------------------------------------------------------
+class TestSegmentTrace(unittest.TestCase):
+    """--traced: a geometria vem do SCAN da base com a peça contornada a caneta. A
+    peça NÃO está na imagem — o que existe é uma faixa de riscos fechada, e a
+    silhueta é o MIOLO que ela cerca (só o lado de DENTRO do traço conta)."""
+    PPMM = 8.0
+    SHAPE = (640, 800)                       # 80 × 100 mm de canvas retificado
+    CX, CY = 50.0, 40.0                      # centro da peça (mm)
 
     @classmethod
     def _piece(cls):
-        # Peça em L (assimétrica sob 90/180/270°) — o registro não pode ter empate.
+        """Retângulo arredondado 40×30 mm: a peça que foi contornada (≈1169 mm²)."""
+        import cv2
         m = np.zeros(cls.SHAPE, np.uint8)
-        m[120:200, 80:240] = 255                            # corpo 160×80
-        m[200:260, 80:130] = 255                            # aba inferior-esquerda
+        pts = np.array([[(x + cls.CX) * cls.PPMM, (y + cls.CY) * cls.PPMM]
+                        for (x, y) in rounded_rect(40.0, 30.0, 6.0)], np.int32)
+        cv2.fillPoly(m, [pts.reshape(-1, 1, 2)], 255)
         return m
+
+    @classmethod
+    def _scan(cls, band_mm=4.0, gap_mm=0.0, stray_r_mm=0.0, guide_ring=False,
+              blank=False, speck=False, bite_mm=0.0, notch_mm=0.0, notch_w_mm=0.8):
+        """'Scan' BGR do traço: faixa PRETA cercando a peça (a caneta risca POR FORA,
+        então o lado de dentro da faixa É a borda real), mais os rabiscos soltos que
+        toda folha traçada tem. `gap_mm` abre uma falha no traço; `stray_r_mm` põe um
+        laço de impureza fechado; `guide_ring` desenha a guia impressa (#cccccc).
+        `bite_mm` = risco que escapou p/ DENTRO da peça (morde o miolo); `notch_mm` =
+        trecho onde nenhum risco encostou na borda (o miolo vaza p/ FORA)."""
+        import cv2
+        img = np.full(cls.SHAPE + (3,), 255, np.uint8)
+        if guide_ring:                       # anel-guia do base.svg: cinza claro, nunca é tinta
+            cv2.circle(img, (int(cls.CX * cls.PPMM), int(cls.CY * cls.PPMM)),
+                       int(32.0 * cls.PPMM), (204, 204, 204), 2)
+        if blank:
+            return img
+        piece = cls._piece()
+        r = int(round(band_mm * cls.PPMM))
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        band = cv2.bitwise_and(cv2.dilate(piece, k), cv2.bitwise_not(piece))
+        if gap_mm > 0:                       # a caneta levantou no meio da aresta de cima
+            g = max(1, int(round(gap_mm * cls.PPMM)))
+            x0 = int(round(cls.CX * cls.PPMM)) - g // 2
+            band[int(round((cls.CY - 15.0 - band_mm - 1.0) * cls.PPMM)):
+                 int(round((cls.CY - 15.0 + 1.0) * cls.PPMM)), x0:x0 + g] = 0
+        if notch_mm > 0:
+            # Trecho da aresta de BAIXO onde nenhum risco chegou até a peça: o miolo
+            # se estende `notch_mm` p/ fora ali (sobra da caneta frouxa).
+            y0 = int(round((cls.CY + 15.0) * cls.PPMM))
+            x0 = int(round((cls.CX - notch_w_mm / 2) * cls.PPMM))
+            band[y0:y0 + int(round(notch_mm * cls.PPMM)),
+                 x0:x0 + max(1, int(round(notch_w_mm * cls.PPMM)))] = 0
+        img[band > 0] = 0
+        if bite_mm > 0:
+            # Risco de ~0,5 mm que escapou p/ dentro da peça na aresta de CIMA.
+            y0 = int(round((cls.CY - 15.0) * cls.PPMM))
+            x0 = int(round((cls.CX - 0.25) * cls.PPMM))
+            img[y0:y0 + int(round(bite_mm * cls.PPMM)),
+                x0:x0 + max(1, int(round(0.5 * cls.PPMM)))] = 0
+        # Rabiscos soltos ABERTOS (não cercam nada) — o caso comum de impureza.
+        cv2.line(img, (int(20 * cls.PPMM), int(8 * cls.PPMM)),
+                 (int(26 * cls.PPMM), int(19 * cls.PPMM)), (0, 0, 0), 2)
+        cv2.line(img, (int(74 * cls.PPMM), int(62 * cls.PPMM)),
+                 (int(90 * cls.PPMM), int(70 * cls.PPMM)), (0, 0, 0), 2)
+        if stray_r_mm > 0:                   # laço FECHADO de impureza, longe da peça
+            cv2.circle(img, (int(12 * cls.PPMM), int(12 * cls.PPMM)),
+                       int(stray_r_mm * cls.PPMM), (0, 0, 0), 2)
+        if speck:                            # marca impressa/respingo DENTRO do miolo
+            cv2.circle(img, (int(cls.CX * cls.PPMM), int(cls.CY * cls.PPMM)),
+                       int(1.5 * cls.PPMM), (0, 0, 0), -1)
+        return img
 
     @staticmethod
     def _iou(a, b):
         A, B = a > 0, b > 0
         return np.count_nonzero(A & B) / float(np.count_nonzero(A | B))
 
-    def test_identical_masks_pass_through(self):
-        m = self._piece()
-        fused, reg = P.fuse_masks(m, m.copy(), ppmm=self.PPMM)
-        self.assertEqual(reg["angle"] % 360.0, 0.0)
-        self.assertEqual((reg["dx"], reg["dy"]), (0.0, 0.0))
-        self.assertGreater(self._iou(fused, m), 0.99)
+    def _area_mm2(self, m):
+        return np.count_nonzero(m) / (self.PPMM * self.PPMM)
 
-    def test_opposite_shadows_both_removed(self):
-        piece = self._piece()
-        m1, m2 = piece.copy(), piece.copy()
-        m1[130:190, 40:80] = 255                            # sombra da foto 1 → esquerda
-        m2[130:190, 240:270] = 255                          # sombra da foto 2 → direita
-        fused, reg = P.fuse_masks(m1, m2, ppmm=self.PPMM)
-        self.assertGreater(int(fused[160, 160]), 0)         # peça fica
-        self.assertEqual(int(fused[160, 60]), 0)            # sombra 1 cai
-        self.assertEqual(int(fused[160, 255]), 0)           # sombra 2 cai
-        # lóbulo maior = foto de PIOR luz (o caller usa isto p/ escolher o overlay)
-        self.assertGreater(reg["lobe1_px"], reg["lobe2_px"])
+    def test_recovers_inner_edge_of_the_band(self):
+        # O miolo do traço é a peça — não o lado de FORA da faixa (que seria +4 mm).
+        out = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        self.assertGreater(self._iou(out, self._piece()), 0.99)
+        self.assertAlmostEqual(self._area_mm2(out), 1169.0, delta=25.0)
 
-    def test_registration_recovers_180_rotation_and_shift(self):
+    def test_seals_small_gap_without_shrinking(self):
+        # Falha sub-milimétrica no traço é selada (closing) e a selagem é DESFEITA
+        # por dilatação geodésica — a área tem de bater com a do traço íntegro.
+        ref = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        out = P.segment_trace(self._scan(gap_mm=0.8), ppmm=self.PPMM)
+        self.assertGreater(self._iou(out, ref), 0.99)
+
+    def test_open_trace_raises(self):
+        # Falha grande = traço aberto: o miolo vaza p/ fora e não há o que entregar.
+        with self.assertRaises(P.GridDetectionError):
+            P.segment_trace(self._scan(gap_mm=8.0), ppmm=self.PPMM)
+
+    def test_blank_scan_raises(self):
+        with self.assertRaises(P.GridDetectionError):
+            P.segment_trace(self._scan(blank=True), ppmm=self.PPMM)
+
+    def test_stray_closed_loop_is_ignored(self):
+        # Laço de impureza fechado (≈113 mm², acima do piso) perde p/ o miolo real.
+        ref = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        out = P.segment_trace(self._scan(stray_r_mm=6.0), ppmm=self.PPMM)
+        self.assertGreater(self._iou(out, ref), 0.99)
+
+    def test_fills_holes_inside_the_piece(self):
+        # Marca impressa da base (ou respingo) que caiu DENTRO do miolo vira buraco
+        # na máscara. O contorno externo a ignoraria, mas --symmetry/--mask-smooth-mm
+        # trabalham no campo de distância, onde um furo afunda o sinal.
+        ref = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        out = P.segment_trace(self._scan(speck=True), ppmm=self.PPMM)
+        self.assertGreater(self._iou(out, ref), 0.99)
+        self.assertEqual(int(out[int(self.CY * self.PPMM), int(self.CX * self.PPMM)]), 255)
+
+    def _dev_from_piece(self, m):
+        """Maior desvio (mm) entre a borda de `m` e a borda verdadeira da peça, nos
+        dois sentidos — é o que "precisão do contorno" quer dizer aqui."""
         import cv2
-        m1 = self._piece()
-        mm = cv2.moments(m1, binaryImage=True)
-        c = (mm["m10"] / mm["m00"], mm["m01"] / mm["m00"])
-        M = cv2.getRotationMatrix2D(c, 180.0, 1.0)
-        M[0, 2] += 12; M[1, 2] -= 8                        # peça girada E deslocada (3/2 mm)
-        m2 = cv2.warpAffine(m1, M, (m1.shape[1], m1.shape[0]), flags=cv2.INTER_NEAREST)
-        fused, reg = P.fuse_masks(m1, m2, ppmm=self.PPMM)
-        self.assertLessEqual(abs(reg["angle"] - 180.0), P.FUSE_ANGLE_DEG)
-        self.assertGreater(self._iou(fused, m1), 0.97)      # registro desfaz rot+shift
+        piece = self._piece()
+        d_in = cv2.distanceTransform(cv2.bitwise_not(piece), cv2.DIST_L2, 5)   # fora da peça
+        d_out = cv2.distanceTransform(piece, cv2.DIST_L2, 5)                   # dentro da peça
+        extra = cv2.bitwise_and(m, cv2.bitwise_not(piece))                     # sobra p/ fora
+        missing = cv2.bitwise_and(piece, cv2.bitwise_not(m))                   # mordida p/ dentro
+        f = lambda d, s: (float(d[s > 0].max()) / self.PPMM) if np.any(s) else 0.0
+        return f(d_in, extra), f(d_out, missing)
+
+    def test_stray_inward_stroke_is_cleaned(self):
+        # Um risco que escapou p/ dentro MORDE o miolo — e uma mordida encolhe o
+        # pocket bem onde a peça precisa caber. A limpeza da borda a desfaz.
+        raw = P.segment_trace(self._scan(bite_mm=1.2), ppmm=self.PPMM, smooth_mm=0.0)
+        clean = P.segment_trace(self._scan(bite_mm=1.2), ppmm=self.PPMM)
+        self.assertGreater(self._dev_from_piece(raw)[1], 0.8)      # cru: mordido
+        self.assertLess(self._dev_from_piece(clean)[1], 0.4)       # limpo: recomposto
+
+    def test_narrow_gap_in_the_inner_rim_is_trimmed(self):
+        # E o erro oposto: um ponto onde nenhum risco encostou na peça, e o miolo vaza
+        # p/ fora. Some junto — a limpeza é isotrópica, corrige os dois sentidos.
+        raw = P.segment_trace(self._scan(notch_mm=1.2), ppmm=self.PPMM, smooth_mm=0.0)
+        clean = P.segment_trace(self._scan(notch_mm=1.2), ppmm=self.PPMM)
+        self.assertGreater(self._dev_from_piece(raw)[0], 0.5)      # cru: vazado
+        self.assertLess(self._dev_from_piece(clean)[0], 0.35)
+
+    def test_wide_gap_survives_the_cleanup(self):
+        # LIMITE declarado: a limpeza tira ruído da ESCALA DA CANETA, não conserta um
+        # trecho LARGO sem traço — ali não há evidência nenhuma, e inventá-la seria
+        # pior que mostrar o buraco. Fica visível no overlay p/ o --edit ou p/ retraçar.
+        clean = P.segment_trace(self._scan(notch_mm=1.2, notch_w_mm=6.0), ppmm=self.PPMM)
+        self.assertGreater(self._dev_from_piece(clean)[0], 0.8)
+
+    def test_smooth_zero_returns_the_raw_boundary(self):
+        # Escotilha de escape: `--trace-smooth-mm 0` entrega o que a tinta disse, sem
+        # nenhum juízo — para quem quer inspecionar a fonte.
+        m0 = P.segment_trace(self._scan(bite_mm=1.2), ppmm=self.PPMM, smooth_mm=0.0)
+        self.assertEqual(m0[int((self.CY - 15.0 + 0.6) * self.PPMM),
+                            int(self.CX * self.PPMM)], 0)
+
+    def test_clean_boundary_does_not_move_the_dimensions(self):
+        # A limpeza tira TREMIDA, não milímetros: o envelope da peça fica de pé.
+        clean = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        extra, missing = self._dev_from_piece(clean)
+        self.assertLess(extra, 0.5)
+        self.assertLess(missing, 0.5)
+
+    def test_printed_guide_ring_is_not_ink(self):
+        # O anel-guia do base.svg (#cccccc ≈ 0,80×fundo) fecha uma região MAIOR que a
+        # peça; se contasse como tinta, a saída seria o anel inteiro.
+        ref = P.segment_trace(self._scan(), ppmm=self.PPMM)
+        out = P.segment_trace(self._scan(guide_ring=True), ppmm=self.PPMM)
+        self.assertGreater(self._iou(out, ref), 0.99)
 
 
 class TestAutoLevel(unittest.TestCase):
@@ -1748,6 +1845,112 @@ class TestSilhouetteRef(unittest.TestCase):
         self.assertGreaterEqual(P._perimeter(ref), P._perimeter(sil) - 1e-6)
         self.assertLess(abs(abs(P.signed_area(ref)) - abs(P.signed_area(sil)))
                         / abs(P.signed_area(sil)), 0.05)
+
+
+@unittest.skipUnless(os.path.exists(THERMPRO_JPG) and os.path.exists(THERMPRO_TRACED_JPG),
+                     "par thermpro.jpg + thermpro_traced.jpg ausente")
+class TestEndToEndTraced(unittest.TestCase):
+    """v0.22 ponta-a-ponta no scan real: com `--traced` o SCAN é a entrada ÚNICA do
+    pipeline — não existe foto do objeto no fluxo, e portanto nada a registrar. A
+    foto da mesma peça entra aqui só como termo de COMPARAÇÃO (o traço tem de sair
+    maior e mais limpo que a silhueta segmentada dela)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.err = io.StringIO()
+        with contextlib.redirect_stderr(cls.err):
+            _out, cls.sil, cls.ref = P.generate_outline(
+                THERMPRO_TRACED_JPG, traced=True, return_silhouettes=True)
+            _o2, cls.sil_photo = P.generate_outline(THERMPRO_JPG, return_silhouette=True)
+
+    def test_dimensions_come_from_the_trace(self):
+        w, h = P.size(self.sil)
+        self.assertAlmostEqual(w, 70.25, delta=1.5)
+        self.assertAlmostEqual(h, 73.38, delta=1.5)
+
+    def test_trace_is_wider_than_the_photo_silhouette(self):
+        # A caneta risca POR FORA da peça: o traço é sempre um pouco maior que a
+        # silhueta segmentada da foto (medido ~1,3 mm por lado). É a prova de que a
+        # geometria vem mesmo do scan, e não de uma releitura da foto.
+        pw, ph = P.size(self.sil_photo)
+        tw, th = P.size(self.sil)
+        self.assertGreater(tw - pw, 1.0)
+        self.assertGreater(th - ph, 1.0)
+        self.assertLess(tw - pw, 6.0)                  # e não é outra peça
+        self.assertLess(th - ph, 6.0)
+
+    def test_gate_reference_is_the_trace_itself(self):
+        # Sem regularização a referência do `contém` É a silhueta entregue — e ela
+        # vem do traço, a única evidência que o modo aceita.
+        self.assertIs(self.ref, self.sil)
+
+    def test_no_registration_runs(self):
+        # v0.22: entrada única = nada a alinhar. O silêncio aqui é o ganho estrutural
+        # da versão — era o registro rígido que virava a foto de cabeça p/ baixo.
+        self.assertNotIn("alinhada", self.err.getvalue())
+
+    def test_auto_level_straightens_the_contour(self):
+        # A peça foi apoiada ~1,9° torta e o --level auto (implícito com --traced no
+        # CLI) endireita: o envelope do contorno entregue sai alinhado aos eixos.
+        import cv2
+
+        def residual(sil):
+            (_c, _wh, ang) = cv2.minAreaRect(np.array(sil, np.float32))
+            return abs(P.snap90(ang))
+
+        self.assertGreater(residual(self.sil), 1.0)            # cru: torto
+        with contextlib.redirect_stderr(io.StringIO()):
+            _o, sil = P.generate_outline(THERMPRO_TRACED_JPG, traced=True,
+                                         level="auto", return_silhouette=True)
+        self.assertLess(residual(sil), P.LEVEL_MIN_DEG)        # nivelado
+
+    @staticmethod
+    def _chatter(sil, win=3.0):
+        """Tremida = perímetro excedente (%) sobre o próprio low-pass. Ao contrário do
+        `boundary_roughness`, não é confundida pela CURVATURA (um canto de raio 6 mm
+        infla o desvio ao low-pass sem que a borda esteja suja) — é a métrica que
+        responde "o contorno saiu limpo?"."""
+        rp = P.resample_uniform(sil, 0.2, closed=True)
+        return 100.0 * (P._perimeter(rp) / P._perimeter(P.lowpass_closed(rp, win, 0.2)) - 1.0)
+
+    def test_traced_boundary_is_cleaner_than_the_photo(self):
+        # A queixa que motivou a limpeza: a união CRUA da tinta treme mais que a
+        # segmentação da foto (4,0% contra 2,3%) — hachura e repasse viram serrilha.
+        # Com a limpeza da borda o traço passa a ser o MAIS limpo dos dois.
+        with contextlib.redirect_stderr(io.StringIO()):
+            _o, raw = P.generate_outline(THERMPRO_TRACED_JPG, traced=True,
+                                         trace_smooth_mm=0.0, return_silhouette=True)
+        self.assertGreater(self._chatter(raw), self._chatter(self.sil_photo))
+        self.assertLess(self._chatter(self.sil), self._chatter(self.sil_photo))
+
+    def test_cleanup_does_not_move_the_dimensions(self):
+        # A limpeza tira tremida, não milímetros: a bbox anda menos de meio mm.
+        with contextlib.redirect_stderr(io.StringIO()):
+            _o, raw = P.generate_outline(THERMPRO_TRACED_JPG, traced=True,
+                                         trace_smooth_mm=0.0, return_silhouette=True)
+        rw, rh = P.size(raw)
+        cw, ch = P.size(self.sil)
+        self.assertLess(abs(rw - cw), 0.5)
+        self.assertLess(abs(rh - ch), 0.5)
+
+    def test_humble_is_vetoed_by_the_trace(self):
+        # O humilde procura apoio visual no gray da FOTO — que no modo traço não
+        # existe. E no traço não há "vão sem evidência": a caneta É a evidência.
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            res = P.generate_outline(THERMPRO_TRACED_JPG, traced=True,
+                                     humble="on", return_humble_report=True)
+        self.assertIsNone(res[-1])                     # o humilde nem rodou
+        self.assertIn("--humble on ignorado com --traced", err.getvalue())
+
+    def test_photo_only_flags_do_not_change_the_geometry(self):
+        # --shadow/--val-frac agem no segment_tool, que o modo traço nem chama: a
+        # saída tem de ser IDÊNTICA (a CLI avisa; a geometria não se mexe).
+        with contextlib.redirect_stderr(io.StringIO()):
+            _o, sil = P.generate_outline(THERMPRO_TRACED_JPG, traced=True,
+                                         deshadow="remove", val_frac=0.8,
+                                         return_silhouette=True)
+        self.assertEqual(sil, self.sil)
 
 
 class TestSelfIntersectionGuard(unittest.TestCase):
@@ -2681,6 +2884,107 @@ class TestCliFileErrors(unittest.TestCase):
                 rc = P.main(["--in", THERMPRO_JPG, "--out", d])
             self.assertEqual(rc, 2)
             self.assertTrue(err.getvalue().startswith("ERRO"))
+
+
+class TestTracedCli(unittest.TestCase):
+    """v0.22 — contrato do `--traced` no CLI: o SCAN é a entrada (não há segunda
+    imagem a passar), o `--level auto` é implícito e as flags que só fazem sentido
+    sobre uma FOTO avisam que não valem ali."""
+
+    @staticmethod
+    def _args(**kw):
+        import argparse
+        base = dict(in_path="scan.jpg", traced=False, level=None)
+        base.update(kw)
+        return argparse.Namespace(**base)
+
+    def test_level_is_auto_with_traced_and_off_without(self):
+        self.assertEqual(P._resolve_level(self._args()), "off")
+        self.assertEqual(P._resolve_level(self._args(traced=True)), "auto")
+
+    def test_explicit_level_off_still_wins(self):
+        self.assertEqual(P._resolve_level(self._args(traced=True, level="off")), "off")
+
+    def test_synthetic_namespace_without_level_defaults_to_off(self):
+        # Namespaces sintéticos dos testes antecedem flags novas (convenção do repo).
+        import argparse
+        self.assertEqual(P._resolve_level(argparse.Namespace(in_path="f.jpg")), "off")
+
+    def test_two_photo_flags_are_gone(self):
+        # A fusão 2-fotos saiu inteira (v0.22): o argparse tem de RECUSAR os flags
+        # antigos com exit 2, não aceitá-los calado nem estourar um traceback. O
+        # `--trace <scan>` antigo cai como PREFIXO ambíguo (--traced/--trace-smooth-mm),
+        # e a própria mensagem do argparse aponta o substituto.
+        for flag in ("--in2", "--fuse-grow", "--trace", "--trace-align"):
+            with self.subTest(flag=flag):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), \
+                     contextlib.redirect_stdout(io.StringIO()), \
+                     self.assertRaises(SystemExit) as cm:
+                    P.main(["--in", THERMPRO_JPG, flag, "x"])
+                self.assertEqual(cm.exception.code, 2)
+                self.assertIn("--trace" if flag == "--trace" else flag, err.getvalue())
+
+    def test_traced_takes_the_scan_as_the_only_input(self):
+        # O scan entra por --in; não há mais um segundo caminho de imagem no CLI.
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = P.main(["--in", "nao_existe_traçado.jpg", "--traced"])
+        self.assertEqual(rc, 2)
+        self.assertIn("nao_existe_traçado.jpg", err.getvalue())
+
+    def test_photo_only_flags_warn_under_traced(self):
+        # O modo traço não chama o segment_tool: passar --shadow/--val-frac ali é
+        # engano do usuário e tem de ser dito (senão ele calibra uma flag inerte).
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            P.main(["--in", "nao_existe.jpg", "--traced", "--shadow", "remove",
+                    "--val-frac", "0.8"])
+        self.assertIn("--shadow", err.getvalue())
+        self.assertIn("--val-frac", err.getvalue())
+
+    def test_trace_smooth_alone_warns(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            P.main(["--in", "nao_existe.jpg", "--trace-smooth-mm", "1.0"])
+        self.assertIn("--trace-smooth-mm sem --traced", err.getvalue())
+
+    def test_trace_smooth_default_reaches_the_pipeline(self):
+        # Namespace sintético sem a flag nova continua caindo no default (convenção).
+        import argparse
+        kw = P._pipeline_kwargs(argparse.Namespace(
+            **{k: v for k, v in vars(TestEditFlowGuards._cli_args()).items()}), None, None)
+        self.assertEqual(kw["trace_smooth_mm"], P.TRACE_SMOOTH_MM)
+        self.assertFalse(kw["traced"])
+
+    def test_edit_flow_saves_the_sidecar_next_to_the_input(self):
+        # Ponta-a-ponta do --edit (pipeline e GUI mockados). Com entrada única a
+        # fonte da geometria É o --in nos dois modos, então o sidecar mora sempre ao
+        # lado dele — no modo traço, ao lado do SCAN (que é o que entra).
+        import tempfile
+        from unittest import mock
+        import outline_editor as OE
+        rect = np.full((16, 16, 3), 255, np.uint8)
+        sil = [(0.0, 0.0), (2.0, 0.0), (2.0, -2.0), (0.0, -2.0)]
+        cub = [((0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (2.0, -2.0)),
+               ((2.0, -2.0), (1.0, -2.0), (0.0, -2.0), (0.0, 0.0))]
+        adj_out = {"rot_deg": 1.5, "pan_mm": 0.0, "center": [1.0, -1.0],
+                   "pins": [[0.5, -0.5]], "segments": []}
+        with tempfile.TemporaryDirectory() as td:
+            args = TestEditFlowGuards._cli_args()
+            args.in_path = os.path.join(td, "peça_traced.jpg")
+            args.traced = True
+            args.level = None
+            out = os.path.join(td, "peça_traced.svg")
+            with mock.patch.object(P, "generate_outline",
+                                   return_value=(sil, sil, sil, rect, 0.125, 0.125)), \
+                 mock.patch.object(P, "_fit_for_output", return_value=cub), \
+                 mock.patch.object(OE, "run_editor", return_value=(cub, rect, adj_out)), \
+                 contextlib.redirect_stdout(io.StringIO()), \
+                 contextlib.redirect_stderr(io.StringIO()):
+                code = P._edit_flow(args, out, "peça_traced", os.path.join(td, "_o.png"), None)
+            self.assertEqual(code, 0)
+            self.assertTrue(os.path.exists(os.path.join(td, "peça_traced.adjust.json")))
 
 
 if __name__ == "__main__":

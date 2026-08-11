@@ -99,28 +99,55 @@ polui o contorno.
      `SEG_WS_FG_VAL_FRAC`; BG = fora da máscara dilatada `SEG_WS_BAND_MM`): a borda física
      peça↔fundo é um *degrau* de V e a sombra↔papel é *rampa* suave — a inundação do papel
      atravessa a rampa e a da peça esbarra no degrau. Resíduo típico: ~0,5–1,5 mm.
-2b. **Fusão 2-fotos (opcional, `--in2`, v0.9).** Para **sombra dura** (sol) que nenhum `--shadow`
-   resolve e p/ **metal claro** que some no papel: duas fotos da mesma peça sobre a mesma base,
-   mudando só o **lado da luz** (girar base+peça juntas ~180°). As duas retificações ancoram no
-   mesmo alvo impresso → mesmo canvas métrico. Três passos (`fuse_masks`):
-   - **Registro rígido** (`_register_masks`): rotação (quartos {0,90,180,270}° + refino fino
-     ±`FUSE_ANGLE_DEG`, em torno do centroide da máscara 2) e translação (±`FUSE_SEARCH_MM`,
-     semente = diferença de centroides), pontuadas por **IoU × textura** (ZNCC dos grays na
-     sobreposição; o IoU sozinho é ambíguo — sombra∩sombra infla a rotação errada em peça
-     retangular; o refino fino roda em TODOS os quartos antes de eleger). O registro roda nas
-     máscaras **limpas** (sem faint-metal) p/ ancorar na peça, não na sombra.
-   - **Fusão direcional por pixel disputado:** direção da sombra de cada foto = centroide do
-     **lóbulo exclusivo** (pixels só naquela máscara, mín. `FUSE_MIN_LOBE_MM`) relativo ao núcleo
-     (AND). O núcleo sempre entra; pixel de lóbulo entra **só no lado iluminado da própria foto**
-     ((p−c)·ŝᵢ ≤ 0) — lá a borda dela é limpa (o excesso é paralaxe/peça real); do lado da sombra,
-     o excesso É sombra e cai. Sombras p/ o MESMO lado (cosseno > `FUSE_ALIGN_MAX`) → aviso p/
-     refotografar (degrada p/ ~AND). `--fuse-grow` (`FUSE_GROW_MM`): dilatação geodésica opcional
-     dentro da união p/ resíduo perto da bissetriz.
-   - **Predicado faint-metal** (automático no modo 2 fotos, em `segment_tool(faint_metal=True)`):
-     S ≥ fundo+`FUSE_FAINT_SAT_MARGIN` e V ≤ `FUSE_FAINT_VAL_MAX`×fundo recupera **metal claro
-     liso** (topo de conector ≈ brilho do papel — invisível a colorido/cromático/escuro em luz
-     difusa). Readmite a sombra junto, o que só é seguro aqui: a fusão a remove.
-   O overlay usa de fundo a foto de **menor lóbulo** (melhor luz), warpada pelo registro.
+2b. **Traço soberano (opcional, `--traced`, v0.19/v0.22).** Sai da lógica de "medir melhor a foto"
+   e troca a **fonte** da geometria. Protocolo: peça sobre a base → **contornar a caneta** →
+   retirar a peça → **escanear a folha inteira**. O scan é ortográfico por construção (sem
+   paralaxe da altura) e não tem sombra — as duas fontes de erro que nenhuma base corrige na
+   foto. Retifica pelo **mesmo** alvo impresso → mesmo canvas métrico.
+
+   **`--traced` é um qualificador de `--in`, não uma segunda imagem** (v0.22): a entrada do
+   pipeline é o scan, e não existe foto do objeto no fluxo. Isso é o que dispensa **registro**:
+   contorno e fundo do overlay/`--edit` saem da **mesma** retificação e caem um sobre o outro por
+   construção. O estágio 2 é o único que troca de algoritmo (`segment_trace` no lugar do
+   `segment_tool`); do 3 em diante o caminho é idêntico ao da foto, então `--min-dist`,
+   `--smooth-mm`, `--symmetry`, `--shape`, `--edit` etc. valem igual.
+   - **`segment_trace`.** O scan não mostra a peça: mostra uma **faixa de riscos** que a cerca,
+     hachurada e repassada, com rabiscos soltos por fora. A silhueta é o **miolo** que a faixa
+     fecha — só o lado de **dentro** conta, e ele independe da largura e da regularidade dos
+     riscos. Tinta = `V ≤ TRACE_INK_FRAC × fundo` (`_bg_frame_median`, o mesmo modelo de papel do
+     `segment_tool`); o teto de 0,60 é o que deixa as **guias impressas** do `base.svg` (#cccccc ≈
+     0,80×fundo) fora — se o anel de nadir entrasse como tinta, ele fecharia uma região maior que
+     a peça e venceria. Depois: closing de `TRACE_SEAL_MM` p/ **selar falhas** do traço (um vão de
+     1 px vazaria o miolo inteiro), inundação a partir de uma moldura de 1 px livre, **maior**
+     região fechada (piso `TRACE_MIN_AREA_MM2`; segunda região acima de `TRACE_AMBIG_FRAC` avisa) e
+     **desfazer o selo** por dilatação geodésica dentro da tinta original (senão a borda sairia
+     encolhida do raio do closing). Fecha buracos internos como o `segment_tool`.
+   - **Limpeza da borda** (`TRACE_SMOOTH_MM`, flag `--trace-smooth-mm`). A união crua da tinta
+     guarda os dois erros de mão do traço hachurado: o risco que **escapou p/ dentro** (morde o
+     miolo — e uma mordida encolhe o pocket bem onde a peça precisa caber) e o trecho onde
+     **nenhum risco encostou** (o miolo vaza p/ fora). Nenhum dos dois é geometria da peça, e os
+     dois **sobrevivem ao `--smooth-mm`** lá na frente, porque o ajuste ancorado ancora justamente
+     nos extremos da silhueta — por isso a limpeza tem de acontecer na MÁSCARA, aqui. Reusa
+     `regularize_silhouette` (regularização isotrópica do campo de distância com sinal) com
+     `warn_removed=False`: o aviso de saliência removida nomeia o `--mask-smooth-mm`, que é outra
+     flag e roda depois, sobre esta máscara já limpa. Medido no thermpro traçado: a **tremida**
+     (perímetro excedente sobre o próprio low-pass — métrica não confundida pela curvatura, ao
+     contrário do `boundary_roughness`) cai de **4,03% p/ 1,82%**, abaixo dos **2,34%** da
+     segmentação da foto, movendo a borda ≤ 0,38 mm e a bbox 0,25 mm; raios maiores não compram
+     tremida (1,6% a partir de 1 mm) e custam envelope. **Limite declarado:** limpa ruído da
+     escala da caneta, não conserta um trecho **largo** sem traço — ali não há evidência, e
+     inventá-la seria pior que mostrar o buraco no overlay.
+   - **Consequências no resto do pipeline.** A máscara do traço é a única que existe, então
+     `raw_mask` (a referência do gate `contém`) é o traço — é contra o que a ferramenta promete
+     entregar que o gate mede. `--level auto` fica **implícito** (`_resolve_level`; a peça é
+     apoiada à mão e o traço é a evidência limpa que o estimador de envelope quer — medido
+     +1,85° no thermpro). As flags que agem no `segment_tool` (`--shadow`, `--val-frac`) ficam
+     **inertes** e o CLI avisa; `--humble` é **vetado** (procura apoio visual no gray de uma foto
+     que não existe aqui, e no traço não há "vão sem evidência" — a caneta É a evidência). O
+     sidecar `.adjust.json` mora ao lado da entrada nos dois modos, e como a entrada É a fonte da
+     geometria, os pins de uma silhueta nunca são reaplicados na outra (as duas fontes diferem
+     ~1,3 mm por lado). A caneta risca **por fora** da peça, então o contorno entregue é
+     naturalmente um pouco maior que ela — folga bem-vinda num pocket.
 2c. **Auto-nível (opcional, `--level auto`, 011/F3).** `level_rect_and_mask`: corrige a rotação
    **fina** da peça apoiada torta na base. Estima pelo **envelope** (`estimate_level_angle`:
    `cv2.minAreaRect` da maior componente → `snap90` = desvio ao múltiplo de 90° mais próximo,
@@ -299,13 +326,11 @@ anunciar `OK … overlay <path>` para um PNG que não existia. Aqui os bytes pas
 mantém a orientação **EXIF** que o `cv2.imread` aplicava (foto de celular retratada) — invariante
 preso por teste, pois um bump de OpenCV o quebraria em silêncio.
 `rectify(img, dict_name)→(rectified, mm_per_px, mm_per_px, conf)`;
-`normalize_illumination(img)→img`; `segment_tool(img, deshadow=False, val_frac, faint_metal=False)→mask`
-(`deshadow` ∈ {False/"off", True/"remove", "texture"}; `faint_metal` = predicado de metal claro,
-ligado pelo modo 2 fotos); `_refine_edge_watershed(img, mask, Vd, smooth, bg_v)→mask` (refino de
-borda do `texture`); `fuse_masks(mask1, mask2, ppmm, search_mm, grow_mm, gray1, gray2, reg1,
-reg2)→(fused, reg)` (fusão 2-fotos; `reg1/reg2` = máscaras limpas só p/ o registro; `reg` =
-transformação + áreas dos lóbulos) e `_register_masks(m1, m2, ppmm, search_mm, gray1, gray2)→
-(angle, center, dx, dy, score)` (registro rígido, testável com máscaras sintéticas);
+`normalize_illumination(img)→img`; `segment_tool(img, deshadow=False, val_frac)→mask`
+(`deshadow` ∈ {False/"off", True/"remove", "texture"}; **só no modo foto**);
+`segment_trace(img, ppmm, smooth_mm)→mask` (**só com `--traced`**: miolo cercado pela tinta —
+o estágio 2 alternativo, ver §Pipeline 2b); `_refine_edge_watershed(img, mask, Vd, smooth,
+bg_v)→mask` (refino de borda do `texture`);
 `snap90(deg)→deg` / `estimate_level_angle(mask, ppmm)→(desvio, centro, motivo)` /
 `level_rect_and_mask(rect, mask, ppmm)→(rect, mask, desvio|None)` (auto-nível, `--level`);
 `symmetrize_mask(mask, axis, ppmm)→mask`; `humble_rewrite(mask, gray, ppmm, mode="auto",
@@ -327,7 +352,7 @@ vazio).
 ### CLI
 ```
 python photo_to_outline.py --in thermpro.jpg --out thermpro.svg \
-    [--in2 foto2.jpg] [--fuse-grow 0] \
+    [--traced] [--trace-smooth-mm 0.5] \
     [--dict DICT_4X4_50] [--min-radius 1.5] [--smooth-mm 8] [--clearance 0] \
     [--shadow off|remove|texture] [--val-frac 0.30] \
     [--symmetry none|vertical|horizontal|both] [--level off|auto] \
@@ -341,9 +366,10 @@ Imprima `base.svg` em A4 a 100%, apoie a peça no centro branco, fotografe perto
 `--dict` deve casar com a base impressa. `--min-dist` = densidade do pocket (menor = mais justo,
 **sem teto de nós**); `--faithful` = modo fiel com snap (bbox = objeto); `--simplify` controla a
 densidade no modo fiel. `--shadow remove` = histerese de borda por croma; `--shadow texture` =
-subtrator de sombra por textura (corpo cinza-neutro, v0.5, com refino watershed v0.8); `--in2` =
-fusão 2-fotos com luz oposta (v0.9; registro automático, sombras eliminadas, metal claro
-recuperado); `--corner-radius`/`--shape` = priors de geometria declarada (v0.13, ver §Pipeline
+subtrator de sombra por textura (corpo cinza-neutro, v0.5, com refino watershed v0.8);
+`--traced` declara que `--in` é o **scan do traço a caneta**, não a foto (v0.19/v0.22: outro
+algoritmo de segmentação, sem sombra nem paralaxe — as flags de foto acima ficam inertes e o CLI
+avisa); `--corner-radius`/`--shape` = priors de geometria declarada (v0.13, ver §Pipeline
 5); `--symmetry` = espelho + média; `--humble` = contorno humilde (v0.12: cordas entre
 trechos firmes quando a borda não tem apoio visual; `auto` só ativa em cena degradada, métricas
 ganham `firme NN%` e, se houver, `flags N` + avisos por trecho incerto). **A cada
@@ -391,10 +417,11 @@ janela da textura, Otsu adaptativo, corte de corpo, corte de sombra-clara) ·
 `SEG_HUE_MARGIN = 25` / `SEG_HUE_SAT_MIN = 60` (matiz) ·
 `SEG_WS_ERODE_MM = 2.0` / `SEG_WS_BAND_MM = 3.0` / `SEG_WS_FG_VAL_FRAC = 0.50` (marcadores do
 refino watershed do `texture`, v0.8) ·
-`FUSE_SEARCH_MM = 10.0` / `FUSE_ANGLE_DEG = 4` (registro da fusão 2-fotos) ·
-`FUSE_MIN_LOBE_MM = 2.0` / `FUSE_ALIGN_MAX = 0.7` (direção de sombra por lóbulo; aviso de
-sombras do mesmo lado) · `FUSE_FAINT_SAT_MARGIN = 10` / `FUSE_FAINT_VAL_MAX = 1.05` (predicado
-faint-metal do modo 2 fotos) · `FUSE_GROW_MM = 0.0` (default do `--fuse-grow`) ·
+`TRACE_INK_FRAC = 0.60` (tinta × fundo do scan; teto que exclui as guias impressas #cccccc) /
+`TRACE_SEAL_MM = 0.5` (closing que sela falhas do traço, desfeito por dilatação geodésica) /
+`TRACE_SMOOTH_MM = 0.5` (limpeza da borda do miolo: tira a tremida da mão sem mexer no envelope) /
+`TRACE_MIN_AREA_MM2 = 100.0` (piso do miolo: abaixo é laço de impureza) / `TRACE_AMBIG_FRAC = 0.20`
+(segunda região fechada acima disto = traço ambíguo) — **traço soberano `--traced`, v0.19/v0.22** ·
 `ILLUM_SCALE = 0.125` / `ILLUM_KERNEL_FRAC = 0.9` / `ILLUM_MAX_GAIN = 3.0` (flat-field) ·
 `SYM_SEARCH_MM = 4.0` · `LEVEL_MIN_DEG = 0.2` / `LEVEL_MAX_DEG = 7.0` / `LEVEL_ASPECT_MIN = 1.05`
 / `LEVEL_LINE_MIN_MM = 8.0` (auto-nível `--level`, 011/F3: faixa fina da correção; guarda de peça
@@ -450,7 +477,7 @@ personalizável** a partir do contorno medido.
 
 `tests/test_photo_to_outline.py` + `tests/test_calibration_target.py` +
 `tests/test_outline_editor.py` (`unittest`, via `run_image_tests.py`).
-**Contagem canônica: 277/277 verde** (única fonte; os guias só dizem "verde"). Níveis:
+**Contagem canônica: 302/302 verde** (única fonte; os guias só dizem "verde"). Níveis:
 
 - **A. Unidade (puro):** `polygon_area`/`ensure_ccw` (sinal, CCW); `douglas_peucker` (reduz
   vértices, preserva bbox); `chaikin` (baixa o ângulo máx.); `enforce_min_radius`
@@ -497,12 +524,6 @@ personalizável** a partir do contorno medido.
   o refino **avança a borda ≥ 2 mm p/ dentro** da umbra que o corte de valor mantinha, **sem
   comer o corpo** (mediana por linha — a corrida de inundação é irregular no ruído); a guarda
   sem-marcador-FG devolve a máscara intacta.
-- **B5. Fusão 2-fotos (`TestFuseMasks` + `TestFaintMetal`, v0.9):** máscaras sintéticas de peça
-  em L (assimétrica). Idênticas → passa direto (rot 0, shift 0); sombras **opostas** coladas na
-  peça → as DUAS caem e a peça fica (e o lóbulo maior identifica a foto de pior luz p/ o
-  overlay); peça **girada 180° e deslocada** → o registro recupera rot+shift (IoU ≥ 0,97 com a
-  máscara 1). `TestFaintMetal`: o predicado (só do modo 2 fotos) recupera o "conector" claro
-  (S = fundo+18, V = papel) que o default não vê.
 - **B4. Regularização da silhueta (`TestRegularizeSilhouette`):** remove serrilha mantendo a área e
   o tamanho macro; `preserve_convex=True` (`--mask-smooth-keep-bumps`) **preserva o ressalto
   convexo** que o modo isotrópico arredonda, ainda preenchendo a reentrância côncava; **avisa**
@@ -519,6 +540,18 @@ personalizável** a partir do contorno medido.
   sem degrau nenhum → 0% firme, original mantido + nota; kwargs com default em toda a cadeia;
   **regressão thermpro**: `--humble auto` = saída idêntica a `off` (firme ~92%, dormente);
   `--humble on` + `--faithful` → aviso e ignorado (`auto`+`faithful` ignora em silêncio).
+- **B7. Traço soberano (`TestSegmentTrace`, v0.19/v0.22):** "scan" sintético = faixa preta cercando um retângulo arredondado (a caneta risca por
+  fora), mais rabiscos abertos soltos. `segment_trace` recupera o **lado de dentro** da faixa
+  (IoU > 0,99 com a peça — não o lado de fora, que seria +4 mm); falha sub-mm no traço é **selada**
+  e a área bate com a do traço íntegro (prova que a selagem é desfeita); falha grande → traço
+  aberto → `GridDetectionError`, assim como scan em branco; **laço de impureza** fechado (113 mm²,
+  acima do piso) perde p/ o miolo real; **anel-guia #cccccc** — que fecha uma região MAIOR que a
+  peça — não conta como tinta; respingo dentro do miolo vira buraco **preenchido** (o campo de
+  distância do `--symmetry`/`--mask-smooth-mm` afundaria ali). **Limpeza da borda:** risco que
+  escapou p/ dentro (mordida de 1,2 mm) é **recomposto** (desvio da peça verdadeira cai de > 0,8
+  p/ < 0,4 mm) e o furo estreito sem risco encostado é **aparado** — mas o trecho **largo** sem
+  traço **sobrevive** (limite declarado: sem evidência, não se inventa); `smooth_mm=0` devolve a
+  tinta crua, e a limpeza não mexe no envelope (desvio < 0,5 mm nos dois sentidos).
 - **C. Ponta-a-ponta (`thermpro.jpg`, skip se ausente — `TestEndToEndThermpro`):** 32/32
   marcadores; escala plausível; no **modo fiel** a peça cabe (`coverage ≥ 0,99`), linha
   limpa, **bbox do SVG = dimensão medida**; no **default (POCKET, `min-dist` 10)** o pocket
@@ -526,7 +559,17 @@ personalizável** a partir do contorno medido.
   fechado, poucos nós. `TestSilhouetteRef` (v0.7): `return_silhouettes=True` devolve a silhueta
   de referência pré `--mask-smooth-mm` (mais serrilhada, ~mesma área). **`--level auto` no
   thermpro = saída idêntica ao baseline** (estimador dá ~0° → abaixo de `LEVEL_MIN_DEG` →
-  regressão de "não mexer no que está nivelado", 011/F3).
+  regressão de "não mexer no que está nivelado", 011/F3). `TestEndToEndTraced` (v0.19/v0.22, skip
+  sem `thermpro.jpg` + `thermpro_traced.jpg`): rodando `--traced` **sobre o scan** (a foto entra só
+  como termo de comparação), as dimensões vêm do **traço** (70,25 × 73,38 mm); o traço é 1–6 mm
+  **maior** que a silhueta da foto em cada eixo (a caneta risca por fora — prova de que a fonte da
+  geometria trocou mesmo, e de que não é outra peça); a referência do gate É a silhueta do traço;
+  **nenhum registro roda** (o stderr não fala em alinhamento — o ganho estrutural da v0.22);
+  `--level auto` zera o resíduo de envelope (1,85° → < `LEVEL_MIN_DEG`); `--humble on` é vetado com
+  aviso e o humilde nem roda; `--shadow`/`--val-frac` deixam a geometria **idêntica** (agem no
+  `segment_tool`, que este modo não chama). **Tremida:** o traço CRU treme mais que a foto (4,03% contra 2,34%) e
+  o traço LIMPO treme menos que ela (1,82%) — é o teste que fixa a queixa que motivou a limpeza —
+  com a bbox andando < 0,5 mm entre cru e limpo.
 - **D. Alvo de calibração (`test_calibration_target.py`).** *Layout puro* (`TestTargetLayout`):
   determinístico; IDs únicos sequenciais; nº de marcadores ≤ capacidade e ≥ 8; tudo dentro da
   margem branca; nenhum marcador invade o miolo; miolo comporta o thermpro; ordem de cantos
@@ -618,3 +661,10 @@ personalizável** a partir do contorno medido.
   thermpro: `--out` acentuado grava o **overlay PNG de verdade** (antes o CLI imprimia
   `OK … overlay <path>` sem o arquivo existir) e falha de arquivo — foto ilegível, `--out`
   apontando p/ uma pasta — sai como **exit 2** com mensagem, não como traceback.
+  `TestTracedCli` (v0.19/v0.22): os flags da fusão 2-fotos (`--in2`, `--fuse-grow`, `--trace`,
+  `--trace-align`) são **recusados no parse** com exit 2 — o `--trace <scan>` antigo cai como
+  prefixo ambíguo, e a mensagem do argparse já aponta `--traced`; scan inexistente = exit 2;
+  `_resolve_level` dá `auto` com `--traced`, `off` sem ele, e `--level off` explícito continua
+  mandando (Namespace sintético sem a chave também cai em `off`); `--shadow`/`--val-frac` com
+  `--traced` **avisam** (flags inertes) e `--trace-smooth-mm` sem `--traced` idem; e o `_edit_flow`
+  (pipeline e GUI mockados) grava o sidecar ao lado da **entrada**.

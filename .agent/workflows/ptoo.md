@@ -1,5 +1,5 @@
 ---
-description: Calibrador iterativo do photo_to_outline.py — de uma foto sobre a base ArUco rumo a um POCKET de encaixe justo (contém >= 0.9999). Uso: /ptoo <foto.jpg> --pass N [--debug] [--describe "texto"]
+description: Calibrador iterativo do photo_to_outline.py — de uma imagem sobre a base ArUco rumo a um POCKET de encaixe justo (contém >= 0.9999). Uso: /ptoo <imagem.jpg> --pass N [--debug] [--describe "texto"] [--traced]
 ---
 
 Você vai executar a skill **/ptoo** deste repositório no Antigravity: o calibrador iterativo da
@@ -9,18 +9,25 @@ POCKET de encaixe justo. Critério de aceite (gate RÍGIDO): `contém a peça` >
 ## Argumentos desta invocação
 
 Extraia os argumentos do texto que o usuário digitou depois de `/ptoo`. Formato esperado:
-`<foto.jpg> --pass N [--debug] [--describe "texto"]`.
+`<imagem.jpg> --pass N [--debug] [--describe "texto"] [--traced]`.
 
-- `<foto>`: 1º argumento; se for nome simples, resolva em `images/` (`<repo>/images/<foto>`), onde
-  moram as fotos dos itens — só a amostra `thermpro.jpg` fica na raiz. As saídas (`.svg` + overlays)
-  também vão para `images/` (a CLI grava ao lado da entrada; use `--out images/<name>.svg`).
+- `<imagem>`: 1º argumento — a FOTO do objeto ou, com `--traced`, o SCAN do traço a caneta; se for
+  nome simples, resolva em `images/` (`<repo>/images/<imagem>`), onde moram as imagens dos itens —
+  só as amostras `thermpro.jpg`/`thermpro_traced.jpg` ficam na raiz. As saídas (`.svg` + overlays)
+  também vão para `images/` (a CLI grava ao lado da entrada; use `--out images/<name>.svg`, com
+  `<name>` sem o sufixo `_traced`).
 - `--pass N`: teto rígido de tentativas de calibração (default 3 se omitido).
 - `--debug`: ativa o modo crítico (descrito no SKILL.md) ALÉM de calibrar.
 - `--describe "texto"`: descrição em linguagem natural do que o usuário SABE da peça (forma,
   medidas, material) — analise-a ANTES do laço e converta em priors, como manda o SKILL.md
   (§Análise da descrição).
+- `--traced`: declara que a imagem do 1º argumento é o SCAN da base com a peça CONTORNADA A CANETA
+  (v0.19/v0.22), não a foto do objeto — vira a fonte SOBERANA da geometria (sem paralaxe, sem
+  sombra). É UMA imagem só: não existe foto no fluxo. O que muda no laço (level auto implícito,
+  humble vetado, `--shadow`/`--val-frac` inertes, sidecar ao lado do scan, alavanca
+  `--trace-smooth-mm`) está no SKILL.md §Modo traço.
 
-Se o usuário não passou nenhuma foto, pergunte qual foto usar antes de começar.
+Se o usuário não passou nenhuma imagem, pergunte qual usar antes de começar.
 
 ## Instruções autoritativas (siga à risca)
 

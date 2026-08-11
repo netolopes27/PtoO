@@ -177,6 +177,49 @@ target; stop at the **largest** value that still crosses (fewer nodes is better)
 Full mechanism (quadrants, protrusion anchors, geometric primitives, containment floor):
 [docs/design.md](docs/design.md) §Pipeline (pt-BR).
 
+### 4.2 Sovereign pen trace (`--traced`) ⭐
+
+Every flag above is about **measuring the photo better**. Two error sources stay out of reach
+because no base can fix them: the **parallax** of a tall part (its top floats above the paper) and
+the **contact shadow**. `--traced` changes the *source* instead of refining the measurement — you
+draw the outline yourself and let a scanner read it:
+
+```
+rest the part on the base  →  trace around it in pen  →  remove the part
+   →  scan the whole sheet (the ArUco markers must be in it)  →  --in scan.jpg --traced
+```
+
+```bash
+.venv/Scripts/python photo_to_outline.py --in part_traced.jpg --traced --min-dist 0.6 --edit
+```
+
+`--traced` tells the CLI that the image in `--in` is **not a photo of the object** — it is the
+scan. There is no second image and nothing to register: the outline and the overlay/editor
+background come from the same rectification. Only the **segmentation stage** changes; everything
+downstream (`--min-dist`, `--smooth-mm`, `--symmetry`, `--shape`, `--edit`, …) behaves exactly as
+in photo mode.
+
+A scan is orthographic by construction and has no shadow. Scribble freely — hatch it, go over it
+twice, leave loose strokes outside. The silhouette is the **hole the ink encloses**, so only the
+inside edge of the band matters.
+
+- **The pen draws on the outside**, so the outline lands slightly larger than the part (~1.3 mm per
+  side measured). For a pocket that is welcome clearance; if you need the part's exact size,
+  measure it and subtract downstream.
+- Hatching leaves **hand chatter** on the boundary — a stroke that slipped inside bites the outline,
+  a stretch nothing touched lets it leak outward. `--trace-smooth-mm` (default `0.5`) cleans both:
+  measured on the sample scan, chatter drops from **4.0% to 1.8%** — *below* the 2.3% of the
+  photo-segmented silhouette — while the bounding box moves 0.25 mm. Real features (side grips,
+  tabs) are larger than the radius and survive.
+- `--level auto` is **implied** (the part is laid by hand), and the editor's **Rotate** mode still
+  lets you straighten it further — that adjustment is saved as `<scan>.adjust.json` next to the
+  input and replayed on every run.
+- Photo-only flags are **inert here and the CLI says so**: `--shadow` and `--val-frac` act on the
+  photo segmenter this mode never calls, and `--humble` is vetoed (the pen *is* the evidence).
+
+Full mechanism: [docs/design.md](docs/design.md) §Pipeline 2b · per-flag reference:
+[docs/manual.md](docs/manual.md) (both pt-BR).
+
 ### Flags (summary)
 
 The **authoritative per-flag reference** — defaults, when to change each one, interactions and
@@ -184,12 +227,12 @@ their effect on containment — is [docs/manual.md](docs/manual.md) (pt-BR). Qui
 
 | Flag | Default | One-liner |
 |------|---------|-----------|
-| `--in/-i` · `--out/-o` · `--name` | — | input photo (required) · output SVG (`<in>.svg`) · label |
+| `--in/-i` · `--out/-o` · `--name` | — | input image (required) · output SVG (`<in>.svg`) · label |
+| `--traced` | off | `--in` is the **scan of the pen trace**, not a photo of the object: no shadow, no parallax (§4.2) |
 | `--dict` | `DICT_4X4_50` | ArUco dictionary — **must match** the printed `base.svg` |
-| `--shadow` | `off` | `remove` = chroma edge hysteresis (chromatic parts); `texture` = texture shadow subtractor + watershed edge refine (gray-neutral bodies) |
-| `--val-frac` | `0.30` | dark-pixel cut; raise (~0.7) for low-contrast gray bodies |
-| `--in2` | off | two-photo fusion with opposite light: kills hard shadows, recovers bright metal |
-| `--fuse-grow` | `0.0` | optional geodesic grow after fusion (rarely needed) |
+| `--shadow` | `off` | *(photo only)* `remove` = chroma edge hysteresis (chromatic parts); `texture` = texture shadow subtractor + watershed edge refine (gray-neutral bodies) |
+| `--val-frac` | `0.30` | *(photo only)* dark-pixel cut; raise (~0.7) for low-contrast gray bodies |
+| `--trace-smooth-mm` | `0.5` | *(`--traced` only)* clean the traced boundary: drops hand chatter without moving the envelope |
 | `--symmetry` | `none` | mirror the mask and average the halves (`vertical`/`horizontal`/`both`) |
 | `--level` | `off` | `auto` = fix the fine rotation (0.2–7°) of a part laid slightly askew |
 | `--humble` | `auto` | straight chords where the edge has no visual support; leftovers flagged in orange |
@@ -270,9 +313,10 @@ memory of good parameters per part, and finishes with one optional `--edit` pass
 | Situation | What to do |
 |-----------|------------|
 | **Rounded edge** (black top / colored rim) disappearing | `--shadow remove` |
-| **Hard sunlight shadow** no `--shadow` mode fixes | second photo with opposite light + `--in2 photo2.jpg` |
-| **Bright metal connector** vanishing into the white paper | same: `--in2` (auto-recovers faint metal) |
-| **Light part ≈ white paper** — edge with no contrast almost everywhere (CLI warns `só NN% da borda tem apoio visual`) | `--humble` already activated by itself: check the **orange flagged stretches** in the overlay, touch up in `--edit` if needed |
+| **Hard sunlight shadow** no `--shadow` mode fixes | trace it in pen and scan: `--in scan.jpg --traced` (a scan has no shadow at all) |
+| **Bright metal connector** vanishing into the white paper | same: `--traced` — the pen sees what the camera cannot separate from the paper |
+| **Light part ≈ white paper** — edge with no contrast almost everywhere (CLI warns `só NN% da borda tem apoio visual`) | `--humble` already activated by itself: check the **orange flagged stretches** in the overlay, touch up in `--edit` if needed; if it persists, `--traced` |
+| **Tall part** (parallax) — you want the outline to be simply *right* | trace the part in pen on the base, scan the sheet, `--in scan.jpg --traced` (§4.2) |
 | **Symmetric** part, noisy outline | `--symmetry vertical` (or `horizontal`/`both`) |
 | Part laid **slightly askew** on the base (~0.5–5°) | `--level auto` (or the editor's **Rotate** mode) |
 | Shadow **inflated one side** of a symmetric part | `--edit` → Symmetry on → drag the axis → **Mirror** with the good side |
@@ -290,11 +334,12 @@ memory of good parameters per part, and finishes with one optional `--edit` pass
   A4 at **100%**, shoot closer to the nadir with good light and no covered markers, and confirm
   `--dict` matches `make_calibration_target.py`.
 - **Inflated/shifted outline** — parallax from the object's **height** (the top floats above
-  the paper). No base corrects this; the tool only **measures and warns** about the tilt. Shoot
-  as perpendicular as possible.
-- **Light/matte part vanishes into the white** — it blends with the white center. With **two
-  photos** (`--in2`, opposite light) the faint-metal predicate recovers it; in single-photo mode
-  it remains a known limitation (see the roadmap in [docs/historico.md](docs/historico.md)).
+  the paper). No base corrects this in a photo; the tool only **measures and warns** about the
+  tilt. Shoot as perpendicular as possible, or switch to `--traced` (§4.2), which doesn't
+  photograph the edge at all.
+- **Light/matte part vanishes into the white** — it blends with the white center. In photo mode
+  this remains a known limitation (a dark-base variant would fix it — see the roadmap in
+  [docs/historico.md](docs/historico.md)); the working answer today is `--traced`.
 - **`image not found`** — check the `--in` path.
 
 ## 8. Built-in help

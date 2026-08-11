@@ -15,6 +15,10 @@ Cada assunto tem um dono; não duplique conteúdo entre eles:
 - [docs/manual.md](docs/manual.md) — referência operacional de **cada flag** (o que faz, default,
   quando mexer, interações).
 - [docs/historico.md](docs/historico.md) — evolução e roadmap.
+- `docs/melhorias/` — **staging transitório** de planos ainda NÃO implementados (um `v0.NN.md` por
+  versão). Não é doc autoritativa: ao implementar, a essência migra p/ historico+design e o plano
+  é **removido**. Hoje: **vazio** (v0.20 e v0.21 foram fechados na v0.22 — ver
+  [historico.md](docs/historico.md)); a pasta só volta a existir quando houver plano novo.
 
 ## O que é
 
@@ -42,7 +46,8 @@ trabalho de um exportador externo.
   limpa conforme o mapa cresce. A CLI deriva `<out>.svg` **ao lado da entrada**, então
   `--in images/foo.jpg` grava `images/foo.svg` e `images/_overlay_foo.*` sem `--out` explícito.
   **Exceções que ficam na raiz:** o alvo de calibração `base.svg` (infra impressa, não é um item)
-  e a foto-amostra `thermpro.jpg` (fixture dos testes, caminho fixo).
+  e as duas fixtures dos testes, de caminho fixo: `thermpro.jpg` e `thermpro_traced.jpg` (o scan
+  do mesmo item contornado a caneta, entrada do `--traced`).
 
 ## Comandos
 
@@ -84,9 +89,13 @@ Cinco módulos na raiz (detalhe em [docs/design.md](docs/design.md)):
   (geometria, testável) + **view tkinter** (glue fino, **não** unit-testada — a view não é
   instanciada no runner headless). WYSIWYG: Finalize grava exatamente a curva exibida.
 
-**Pipeline (foto → SVG):** retificar por homografia ArUco (sai a dimensão real) → normalizar luz
-+ segmentar → *(opcionais: `--in2` fusão 2-fotos; `--level auto`; `--symmetry`; `--humble`)* →
-extrair contorno → suavizar p/ impressão → ajustar Béziers + emitir SVG. **Modo
+**Pipeline (entrada → SVG):** retificar por homografia ArUco (sai a dimensão real) → **segmentar**
+→ *(opcionais: `--level auto`; `--symmetry`; `--humble`)* →
+extrair contorno → suavizar p/ impressão → ajustar Béziers + emitir SVG. A segmentação tem **dois
+algoritmos** conforme a entrada declarada (v0.22): sem flag, `--in` é a **foto** (normalizar luz +
+`segment_tool`); com **`--traced`**, `--in` é o **scan do traço a caneta** (`segment_trace`: o
+miolo que a tinta cerca — sem sombra, sem paralaxe). **Uma imagem por execução nos dois casos**;
+do contorno em diante o caminho é o mesmo. **Modo
 padrão = POCKET de encaixe** (cavidade que **contém** a peça, ≥ objeto, não busca fidelidade):
 a justeza é a alavanca **`--min-dist`** (menor = mais âncoras = mais justo, **sem teto de nós**);
 **`--faithful`** = modo fiel (bbox = objeto); geometria **declarada** pelo usuário vira prior
@@ -110,8 +119,10 @@ ignorado; o entregável `images/<name>.svg` é versionado normalmente. Os overla
 que gitignored, são **preservados no disco** como registro visual do item — não os apague (só
 `_debug/` e os tiles de zoom são transitórios). O ajuste manual do `--edit` — Rotate/Pan **e os pins**
 (nós reposicionados = pontos fixos que corrigem a segmentação, v0.15) — fica num sidecar
-`images/<name>.adjust.json` (**versionado** — é calibração da foto, como o `.svg`) e é
-**reaplicado automaticamente** em toda execução da CLI sobre a mesma foto.
+`images/<name>.adjust.json` (**versionado** — é calibração da entrada, como o `.svg`) e é
+**reaplicado automaticamente** em toda execução da CLI sobre a mesma imagem. Ele mora sempre ao
+lado do `--in`, que é a **fonte da geometria** nos dois modos — com `--traced`, ao lado do scan;
+os pins valem p/ a silhueta que os produziu, e as duas fontes nunca se misturam.
 
 **Rascunhos:** `scratch/` é área de trabalho **ignorada pelo git** — scripts de uma vez, recortes,
 experimentos. Nada de lá é fonte; se virar código de verdade, promova p/ a raiz ou `tests/`.
@@ -132,12 +143,20 @@ custo para quem vem depois, e este repo já mantém o *como* em `docs/`.
   devolvendo `False` **sem exceção**. Toda imagem entra e sai por `load_image`/`write_image`
   (detalhe em [docs/design.md](docs/design.md) §API — pipeline (I/O)); o `zoom.py` da skill tem
   o par local `imread_u`/`imwrite_u` pelo mesmo motivo.
-- Limite físico que **nenhuma** base corrige: a altura do objeto gera paralaxe (o topo flutua
-  sobre o papel). Só se mitiga fotografando perto do nadir; o tool **mede e avisa** a inclinação.
+- Limite físico que **nenhuma** base corrige **na foto**: a altura do objeto gera paralaxe (o topo
+  flutua sobre o papel). Só se mitiga fotografando perto do nadir; o tool **mede e avisa** a
+  inclinação. O `--traced` (v0.19/v0.22) contorna o problema não fotografando a borda: o scan do
+  traço a caneta é ortográfico. **Escaneie a folha inteira** — sem os marcadores ArUco no scan não
+  há homografia e a CLI sai com exit 3.
+- **`--traced` é qualificador de `--in`, não uma segunda imagem** (v0.22): a CLI recebe **uma**
+  imagem por execução nos dois modos. Foi isso que permitiu deletar o registro rígido inteiro
+  (`fuse_masks`/`_register_masks`/`align_photo_to_trace`) junto com o `--in2` — se algum dia
+  voltar a existir um par de imagens a casar, o problema do giro de 180° indecidível volta junto.
 - **Calibrador `/ptoo`** (`.claude/skills/ptoo/`, `SKILL.md` + `memory.md` + `runs.tsv`):
   workflow iterativo que dirige a CLI rumo a um pocket justo, inspecionando o contorno com zoom;
   o campo `--describe "texto"` converte conhecimento do usuário em priors de geometria
-  (SKILL.md §Análise da descrição). **Não altera a CLI** — o `--debug` só *propõe* mudanças
+  (SKILL.md §Análise da descrição) e `--traced` roda o laço sobre o scan do traço a caneta
+  (SKILL.md §Modo traço). **Não altera a CLI** — o `--debug` só *propõe* mudanças
   (planos em `docs/melhorias/`). A
   memória (`memory.md`) e o log de treino (`runs.tsv`, 1 linha por passe;
   `.claude/skills/ptoo/scripts/derive_start.py` agrega por forma × tamanho) são compartilhados entre as integrações

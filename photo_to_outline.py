@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# photo_to_outline.py — foto do objeto → SVG de contorno em mm
+# photo_to_outline.py — foto (ou traço escaneado) do objeto → SVG de contorno em mm
 # -----------------------------------------------------------------------------
 # Recebe uma FOTO de um objeto apoiado sobre a BASE DE CALIBRAÇÃO impressa
 # (moldura de marcadores ArUco + miolo branco — gerada por make_calibration_target
@@ -15,14 +15,23 @@
 # segment_tool (objeto sobre branco) → [symmetrize_mask, opcional] → extract_outline
 # → process_for_print → polygon_to_svg. O estágio de simetria (--symmetry) espelha a
 # máscara e tira a MÉDIA das duas metades (duas amostras do mesmo contorno → menos
-# ruído) quando o objeto é simétrico. Funções puras de polígono/escala ficam separadas da I/O para
-# serem testáveis sem imagem (tests/). A GEOMETRIA da base vem de
-# calibration_target.py (fonte única, compartilhada com o renderizador do alvo).
+# ruído) quando o objeto é simétrico.
+#
+# DUAS ENTRADAS POSSÍVEIS, uma imagem só em cada caso (v0.22): sem flag, --in é a
+# FOTO do objeto e o estágio 2 é o segment_tool; com --traced, --in é o SCAN da base
+# com a peça contornada A CANETA e o estágio 2 vira o segment_trace — a geometria
+# passa a ser ortográfica, sem sombra nem paralaxe da altura. Do estágio 3 em diante
+# o caminho é o MESMO nos dois modos (é tudo máscara), então --min-dist, --smooth-mm,
+# --symmetry, --shape, --edit etc. valem igual. Funções puras de polígono/escala ficam
+# separadas da I/O para serem testáveis sem imagem (tests/). A GEOMETRIA da base vem
+# de calibration_target.py (fonte única, compartilhada com o renderizador do alvo).
 #
 # Roda no venv isolado .venv (numpy + opencv-python). Uso:
 #   .venv/Scripts/python photo_to_outline.py --in thermpro.jpg --out thermpro.svg
+#   .venv/Scripts/python photo_to_outline.py --in thermpro_traced.jpg --traced
 # (imprima base.svg em A4 a 100%, apoie a peça no centro branco e
-#  fotografe de cima — o mais próximo do nadir, mirando pelo anel-guia.)
+#  fotografe de cima — o mais próximo do nadir, mirando pelo anel-guia; ou contorne
+#  a caneta, retire a peça e escaneie a folha INTEIRA p/ o modo --traced.)
 # =============================================================================
 
 import argparse
@@ -120,36 +129,30 @@ LEVEL_ASPECT_MIN = 1.05     # --level: razão de aspecto do minAreaRect abaixo d
                             # Só corrige se uma RETA longa do contorno confirmar que há aresta.
 LEVEL_LINE_MIN_MM = 8.0     # --level: comprimento mínimo (mm) da reta "alinhável" que resgata a
                             # peça ~quadrada da guarda acima (quadrado tem aresta; disco não).
-FUSE_SEARCH_MM = 10.0       # registro da fusão 2-fotos (--in2): busca de TRANSLAÇÃO (± mm) entre as
-                            # duas máscaras retificadas — absorve tanto o resíduo de retificação
-                            # (papel flexionado) quanto o reposicionamento manual da peça entre as
-                            # fotos. Score = IoU × concordância de TEXTURA (ZNCC): a silhueta sozinha
-                            # é ambígua (sombra∩sombra infla a rotação errada em peça retangular).
-FUSE_ANGLE_DEG = 4          # refino de ROTAÇÃO (± graus, passo 1°) em torno do melhor quarto de volta:
-                            # além dos quartos {0,90,180,270}° (girar a peça/papel p/ mudar a luz é o
-                            # protocolo típico), a mão não acerta o ângulo exato — o refino absorve.
-FUSE_MIN_LOBE_MM = 2.0      # fusão direcional: lado mínimo (mm) do lóbulo de discordância p/ ele
-                            # contar como SOMBRA de uma foto (lóbulo = pixels presentes numa máscara
-                            # só). Abaixo disso não há sombra a resolver → cai no AND puro.
-FUSE_ALIGN_MAX = 0.7        # fusão direcional: se as direções de sombra das duas fotos apontam p/
-                            # o MESMO lado (cosseno acima disto), a luz mudou pouco — a regra por
-                            # pixel degrada p/ ~AND sozinha, mas AVISA p/ refotografar melhor.
-FUSE_FAINT_SAT_MARGIN = 10  # predicado "metal apagado" (SÓ no modo 2 fotos): S ≥ fundo+margem, bem
-                            # abaixo de SEG_SAT_MARGIN. Metal claro liso (topo de conector) tem V ≈
-                            # papel e S fraco (~18-31 vs ~8 do papel) — invisível aos predicados
-                            # normais. O corte baixo TAMBÉM pega a sombra (S~25), o que o torna
-                            # proibitivo em foto única; com --in2 a fusão direcional REMOVE a sombra,
-                            # então a captação agressiva é segura e o metal entra na máscara.
-FUSE_FAINT_VAL_MAX = 1.05   # teto de V do predicado acima (× fundo): exclui papel estourado/reflexo
-FUSE_GROW_MM = 0.0          # pós-AND opcional (--fuse-grow): cresce a interseção GEODESICAMENTE de
-                            # volta p/ dentro da UNIÃO das duas máscaras, até este raio. Recupera o que
-                            # a PARALAXE comeu (peça ALTA + câmera em posição diferente nas duas fotos →
-                            # as projeções não coincidem e o AND rói conectores/bordas elevadas), ao
-                            # custo de readmitir até este raio de sombra ONDE ela encosta na peça.
-                            # 0 = desligado. Antes de subir isto, prefira consertar o PROTOCOLO: girar
-                            # base+peça JUNTAS e fotografar do lado oposto com o MESMO enquadramento
-                            # relativo à base (mesma geometria câmera-peça → paralaxe idêntica → AND
-                            # exato); aí o grow é desnecessário.
+TRACE_INK_FRAC = 0.60       # traço soberano (--traced): TINTA = V ≤ frac × fundo do scan. O teto é o
+                            # que separa a caneta das GUIAS IMPRESSAS do base.svg (#cccccc ≈ 0,80×fundo,
+                            # anel de nadir e cruz): se elas entrassem como tinta, o anel fecharia uma
+                            # região MAIOR que a peça e viraria a saída. Medido no thermpro traçado: o
+                            # miolo é o mesmo de 0,40 a 0,75 (a tinta fica em V≈3, o papel em 255).
+TRACE_SEAL_MM = 0.5         # --traced: raio do closing que SELA falhas do traço (a caneta levantou)
+                            # antes de procurar a região fechada — sem ele um vão de 1 px vaza o miolo
+                            # inteiro. É DESFEITO depois por dilatação geodésica dentro da tinta
+                            # original, senão o selo comeria este raio da borda entregue.
+TRACE_SMOOTH_MM = 0.5       # --traced: raio da LIMPEZA da borda do miolo (regularização do campo de
+                            # distância com sinal, isotrópica). O traço é hachurado e repassado: um
+                            # risco que escapou p/ dentro MORDE o miolo (encolhe o pocket bem onde a
+                            # peça precisa caber) e um trecho onde nenhum risco encostou o deixa
+                            # VAZAR p/ fora. Os dois são ruído de mão, não geometria — e a união
+                            # crua da tinta guarda os dois. Medido no thermpro traçado: a tremida
+                            # (perímetro excedente sobre o próprio low-pass) cai de 4,03% p/ 1,82%,
+                            # ABAIXO dos 2,34% da silhueta segmentada da foto, movendo a borda no
+                            # máximo 0,38 mm e a bbox 0,25 mm. Raios maiores não compram tremida
+                            # (1,6% a partir de 1 mm) e custam envelope. 0 = entrega a tinta crua.
+TRACE_MIN_AREA_MM2 = 100.0  # --traced: piso de área do miolo. Abaixo disto o que se fechou é laço de
+                            # impureza (um rabisco que se cruzou), não a peça → erro com diagnóstico
+                            # em vez de entregar um contorno de 2 cm² calado.
+TRACE_AMBIG_FRAC = 0.20     # --traced: se a SEGUNDA maior região fechada passa disto da maior, o traço
+                            # é ambíguo (duas peças na folha? traço duplo?) — avisa e segue com a maior.
 MASK_SMOOTH_MM = 0.0        # regularização da SILHUETA (raio mm): borra o campo de distância com
                             # sinal e re-corta em 0, removendo saliências/ondulações de amplitude
                             # < este valor na borda da MÁSCARA (típicas na carcaça PRETA, de baixo
@@ -554,7 +557,106 @@ def _refine_edge_watershed(img, mask, Vd, smooth, bg_v):
     return np.where(markers == 2, 255, 0).astype(np.uint8)
 
 
-def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None, faint_metal=False):
+def _bg_frame_median(chan):
+    """Mediana do canal na MOLDURA da borda (3% do menor lado) do canvas retificado.
+    O miolo da base é branco conhecido e o que interessa está centrado, então a
+    moldura é fundo puro — é o modelo de "papel" que auto-adapta ao balanço de
+    branco, à luz da foto e à exposição do scanner. Fonte única de `segment_tool`
+    (que amostra H/S/V) e de `segment_trace` (só V)."""
+    hh, ww = chan.shape
+    b = max(2, int(round(0.03 * min(hh, ww))))
+    frame = np.ones((hh, ww), bool)
+    frame[b:-b, b:-b] = False
+    return float(np.median(chan[frame]))
+
+
+# --- traço soberano (--traced): scan da base com a peça contornada a caneta ----
+# Protocolo: apoiar a peça na base impressa, contornar a caneta, retirá-la e
+# ESCANEAR a folha INTEIRA (sem os marcadores ArUco não há homografia). O scan é
+# ortográfico por construção (sem paralaxe da altura) e não tem sombra — as duas
+# fontes de erro que nenhuma base corrige na foto. Desde a v0.22 o scan é a
+# ENTRADA do pipeline, não um segundo arquivo: não há foto a alinhar a ele. O que o scan mostra NÃO é a peça: é uma FAIXA de riscos
+# que a cerca, hachurada e repassada, com rabiscos soltos por fora. A silhueta é
+# o MIOLO que a faixa fecha — só o lado de DENTRO do traço é a borda real, e ele
+# vem de graça sem depender da largura nem da regularidade dos riscos.
+def segment_trace(img, ppmm=PX_PER_MM, smooth_mm=TRACE_SMOOTH_MM, debug_dir=None):
+    """Silhueta a partir do SCAN retificado do traço a caneta: maior região fechada
+    pela tinta. Em cinco passos:
+    1. TINTA = V ≤ TRACE_INK_FRAC × fundo (moldura da borda, `_bg_frame_median`) — o
+       teto deixa as guias impressas do base.svg (#cccccc) fora, senão o anel de
+       nadir fecharia uma região maior que a peça e venceria.
+    2. SELA falhas do traço com um closing de TRACE_SEAL_MM (um vão de 1 px vazaria
+       o miolo inteiro) e inunda a partir da borda: o que sobra é o que a tinta cerca.
+    3. Maior região fechada; abaixo de TRACE_MIN_AREA_MM2 não é peça, é laço de
+       impureza → erro com diagnóstico. Segunda região grande demais → aviso.
+    4. DESFAZ a selagem por dilatação geodésica dentro da tinta ORIGINAL, senão o
+       closing entregaria a borda encolhida do seu próprio raio.
+    5. LIMPA a borda (`smooth_mm`, regularização isotrópica do campo de distância com
+       sinal). A união crua da tinta guarda os dois erros de mão do traço hachurado:
+       o risco que escapou p/ DENTRO (morde o miolo — encolhe o pocket bem onde a peça
+       precisa caber) e o trecho onde nenhum risco encostou (o miolo VAZA p/ fora).
+       Nenhum dos dois é geometria da peça, e ambos sobrevivem ao `--smooth-mm` lá na
+       frente porque o ajuste ancorado ancora justamente nos extremos. `smooth_mm = 0`
+       entrega a tinta crua. Ver TRACE_SMOOTH_MM p/ os números medidos.
+    Devolve a máscara 0/255 no mesmo canvas métrico da foto."""
+    V = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)[:, :, 2].astype(np.int16)
+    ink = (V <= TRACE_INK_FRAC * _bg_frame_median(V)).astype(np.uint8) * 255
+    r = max(1, int(round(TRACE_SEAL_MM * ppmm)))
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+    free = cv2.bitwise_not(cv2.morphologyEx(ink, cv2.MORPH_CLOSE, k))
+    # Moldura de 1 px LIVRE antes de inundar: garante uma semente fora da tinta
+    # mesmo que o traço encoste no canto do canvas (o (0,0) cru poderia ser tinta).
+    free = cv2.copyMakeBorder(free, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=255)
+    cv2.floodFill(free, np.zeros((free.shape[0] + 2, free.shape[1] + 2), np.uint8),
+                  (0, 0), 0)                      # zera o que é alcançável de FORA
+    enclosed = free[1:-1, 1:-1]                   # sobra: o que a tinta cerca
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(enclosed, connectivity=8)
+    if n <= 1:
+        raise GridDetectionError(
+            "--traced: nenhuma região fechada pelo traço — o contorno tem falha (a "
+            "caneta levantou) ou a folha escaneada não é a que foi traçada")
+    order = sorted(range(1, n), key=lambda i: -stats[i, cv2.CC_STAT_AREA])
+    area_mm2 = stats[order[0], cv2.CC_STAT_AREA] / (ppmm * ppmm)
+    if area_mm2 < TRACE_MIN_AREA_MM2:
+        raise GridDetectionError(
+            f"--traced: a maior região fechada tem só {area_mm2:.1f} mm² (piso "
+            f"{TRACE_MIN_AREA_MM2:.0f}) — isso é um laço de impureza, não a peça; "
+            "confira se o contorno fechou")
+    if len(order) > 1:
+        second = stats[order[1], cv2.CC_STAT_AREA] / (ppmm * ppmm)
+        if second > TRACE_AMBIG_FRAC * area_mm2:
+            warn(f"--traced: há uma segunda região fechada de {second:.1f} mm² "
+                 f"(a maior tem {area_mm2:.1f} mm²) — traço ambíguo; seguindo com a maior")
+    region = np.where(labels == order[0], 255, 0).astype(np.uint8)
+    # Desfaz o selo: cresce de volta APENAS onde não há tinta original (geodésica),
+    # Sem isto a borda sai TRACE_SEAL_MM p/ dentro.
+    not_ink = cv2.bitwise_not(ink)
+    k3 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    for _ in range(r):
+        region = cv2.bitwise_and(cv2.dilate(region, k3), not_ink)
+    # Preenche buracos internos (marca impressa que caiu sob a peça, respingo de
+    # tinta): o contorno externo os ignoraria, mas --symmetry e --mask-smooth-mm
+    # trabalham no campo de distância e um furo afunda o sinal ali. Mesmo idioma
+    # do fecho de buracos do `segment_tool`.
+    ff = region.copy()
+    cv2.floodFill(ff, np.zeros((region.shape[0] + 2, region.shape[1] + 2), np.uint8),
+                  (0, 0), 255)
+    region = cv2.bitwise_or(region, cv2.bitwise_not(ff))
+    if debug_dir:
+        os.makedirs(debug_dir, exist_ok=True)
+        write_image(os.path.join(debug_dir, "02d_trace_ink.png"), ink)
+        write_image(os.path.join(debug_dir, "02d2_trace_region.png"), region)
+    if smooth_mm and smooth_mm > 0:
+        # Sem aviso de saliência removida: quem está sendo removido aqui é a tremida
+        # da mão, o alvo declarado — e o texto do aviso fala de `--mask-smooth-mm`,
+        # que é outra flag, rodando mais tarde e sobre esta máscara já limpa.
+        region = regularize_silhouette(region, smooth_mm, ppmm=ppmm, warn_removed=False)
+        if debug_dir:
+            write_image(os.path.join(debug_dir, "02d3_trace_clean.png"), region)
+    return region
+
+
+def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None):
     """Estágio 2: máscara da ferramenta sobre o miolo BRANCO da base. O fundo é
     branco conhecido e o objeto está centrado, então a MOLDURA da borda do canvas é
     fundo puro — amostrada p/ modelar o branco (auto-adapta ao balanço de branco e à
@@ -576,22 +678,14 @@ def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None, fai
       TEXTURA (std local de V, limiar Otsu adaptativo) RECORTA do corpo as regiões LISAS-E-mais-
       CLARAS = sombra PROJETADA. Ver docs/historico.md (v0.5).
 
-    `faint_metal` (ligado pelo modo 2 fotos, --in2): acrescenta o predicado de saturação FRACA
-    (S ≥ fundo + FUSE_FAINT_SAT_MARGIN, V ≤ FUSE_FAINT_VAL_MAX·fundo) que recupera metal claro
-    liso (topos de conectores ≈ brilho do papel). Admite a sombra junto — por isso é EXCLUSIVO
-    do modo 2 fotos, onde a fusão direcional a remove."""
+    Só roda no modo FOTO: com `--traced` a geometria vem do `segment_trace`, e nenhum
+    predicado daqui é consultado."""
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     H = hsv[:, :, 0].astype(np.int16)
     S = hsv[:, :, 1].astype(np.int16)
     V = hsv[:, :, 2].astype(np.int16)
-    hh, ww = S.shape
-    # Moldura da borda (3% do menor lado) = fundo branco garantido (objeto é central).
-    b = max(2, int(round(0.03 * min(hh, ww))))
-    frame = np.ones((hh, ww), bool)
-    frame[b:-b, b:-b] = False
-    bg_h = float(np.median(H[frame]))
-    bg_s = float(np.median(S[frame]))
-    bg_v = float(np.median(V[frame]))
+    hh, ww = V.shape
+    bg_h, bg_s, bg_v = (_bg_frame_median(c) for c in (H, S, V))
     dh = np.abs(H - bg_h)
     dh = np.minimum(dh, 180 - dh)                 # distância CIRCULAR de matiz (0..90)
     colored = S >= bg_s + SEG_SAT_MARGIN          # laranja/colorido saturado
@@ -649,11 +743,6 @@ def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None, fai
             dark = dark | (seed > 0)                            # une a borda recuperada ao núcleo
         tool = (colored | chromatic | dark).astype(np.uint8) * 255
 
-    if faint_metal:
-        # Metal claro liso (S fraco, V ≈ papel) — só seguro com --in2 (a fusão tira a sombra).
-        faint = (S >= bg_s + FUSE_FAINT_SAT_MARGIN) & (V <= FUSE_FAINT_VAL_MAX * bg_v)
-        tool = cv2.bitwise_or(tool, faint.astype(np.uint8) * 255)
-
     # Abertura remove respingos finos; fechamento tapa vãos internos do corpo.
     tool = cv2.morphologyEx(tool, cv2.MORPH_OPEN,
                             cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
@@ -686,220 +775,6 @@ def segment_tool(img, deshadow=False, val_frac=SEG_VAL_FRAC, debug_dir=None, fai
         os.makedirs(debug_dir, exist_ok=True)
         write_image(os.path.join(debug_dir, "02_mask.png"), mask)
     return mask
-
-
-def _rot_about(src, angle, center, interp=cv2.INTER_NEAREST):
-    """Rotação rígida de `angle`° em torno de `center`, mantendo o canvas."""
-    M = cv2.getRotationMatrix2D(center, angle, 1.0)
-    return cv2.warpAffine(src, M, (src.shape[1], src.shape[0]), flags=interp)
-
-
-def _register_masks(mask1, mask2, ppmm=PX_PER_MM, search_mm=FUSE_SEARCH_MM,
-                    gray1=None, gray2=None):
-    """REGISTRO rígido da máscara 2 sobre a 1 (mesmo canvas métrico): rotação em
-    quartos {0,90,180,270}° + refino fino ±FUSE_ANGLE_DEG (passo 1°), em torno do
-    centroide da máscara 2, e translação ±search_mm. Score = IoU × (0.5+0.5·ZNCC⁺)
-    dos `gray*` na sobreposição — a TEXTURA desempata rotações que a silhueta
-    sozinha não distingue (numa peça quase retangular, sombra∩sombra infla o IoU
-    da rotação ERRADA); sem os grays cai no IoU puro. O refino fino roda em TODOS
-    os quartos ANTES de eleger o vencedor (o ZNCC só "encaixa" no ângulo exato;
-    3° de erro descorrelacionam a textura na borda). Busca em escala 1/4, com
-    refino final de translação ±2 px na escala cheia.
-    Devolve `(angle, center, dx, dy, score)`: girar `mask2` de `angle`° em torno
-    de `center` e transladar `(dx, dy)` px a leva sobre `mask1`."""
-    ds = 4                                    # escala da busca (1/4)
-    m1s = cv2.resize(mask1, None, fx=1.0 / ds, fy=1.0 / ds, interpolation=cv2.INTER_NEAREST)
-    m2s = cv2.resize(mask2, None, fx=1.0 / ds, fy=1.0 / ds, interpolation=cv2.INTER_NEAREST)
-    g1s = g2s = g1f = g2f = None
-    if gray1 is not None and gray2 is not None:
-        g1f, g2f = gray1.astype(np.float32), gray2.astype(np.float32)
-        g1s = cv2.resize(g1f, (m1s.shape[1], m1s.shape[0]), interpolation=cv2.INTER_AREA)
-        g2s = cv2.resize(g2f, (m2s.shape[1], m2s.shape[0]), interpolation=cv2.INTER_AREA)
-    mm = cv2.moments(m2s, binaryImage=True)
-    if mm["m00"] <= 0:
-        raise GridDetectionError("fusão 2-fotos: a segunda máscara está vazia")
-    c2s = (mm["m10"] / mm["m00"], mm["m01"] / mm["m00"])   # centroide (escala 1/4)
-
-    def best_shift(a, b, rad, step, seed=(0, 0), ga=None, gb=None):
-        """Melhor translação de `b` sobre `a` numa grade ±rad, passo `step`. Score =
-        IoU das máscaras × (0.5 + 0.5·ZNCC⁺ dos grays na sobreposição) — a textura
-        desempata rotações que a silhueta sozinha não distingue."""
-        A = a > 0
-        bx, by, bs = seed[0], seed[1], -1.0
-        for dy in range(seed[1] - rad, seed[1] + rad + 1, step):
-            for dx in range(seed[0] - rad, seed[0] + rad + 1, step):
-                M = np.float32([[1, 0, dx], [0, 1, dy]])
-                B = cv2.warpAffine(b, M, (b.shape[1], b.shape[0]), flags=cv2.INTER_NEAREST) > 0
-                ov = A & B
-                union = np.count_nonzero(A | B)
-                s = (np.count_nonzero(ov) / union) if union else 0.0
-                if s > 0.0 and ga is not None:
-                    Bg = cv2.warpAffine(gb, M, (gb.shape[1], gb.shape[0]),
-                                        flags=cv2.INTER_NEAREST)
-                    va, vb = ga[ov], Bg[ov]
-                    va, vb = va - va.mean(), vb - vb.mean()
-                    den = math.sqrt(float(np.dot(va, va)) * float(np.dot(vb, vb)))
-                    zncc = (float(np.dot(va, vb)) / den) if den > 0 else 0.0
-                    s *= 0.5 + 0.5 * max(0.0, zncc)
-                if s > bs:
-                    bx, by, bs = dx, dy, s
-        return bx, by, bs
-
-    rad_s = max(2, int(round(search_mm * ppmm / ds)))
-    # Semente da translação = diferença dos centroides das DUAS máscaras: a rotação
-    # gira em torno do centroide da máscara 2 (deslocado do centro da PEÇA pela
-    # sombra), então a 180° a peça cai ~2× esse desvio p/ longe — sem a semente, o
-    # deslocamento estoura a janela ±search_mm e a rotação certa nunca competiria.
-    m1m = cv2.moments(m1s, binaryImage=True)
-    seed0 = ((int(round(m1m["m10"] / m1m["m00"] - c2s[0])),
-              int(round(m1m["m01"] / m1m["m00"] - c2s[1]))) if m1m["m00"] > 0 else (0, 0))
-    best = (-1.0, 0.0, 0, 0)                  # (score, ângulo, dx_s, dy_s)
-    for quarter in (0, 90, 180, 270):         # girar peça/papel p/ mudar a luz é o protocolo típico
-        r = _rot_about(m2s, quarter, c2s)
-        rg = _rot_about(g2s, quarter, c2s, cv2.INTER_LINEAR) if g2s is not None else None
-        dx, dy, s = best_shift(m1s, r, rad_s, 2, seed=seed0, ga=g1s, gb=rg)
-        qbest = (s, float(quarter), dx, dy)
-        for dang in range(-FUSE_ANGLE_DEG, FUSE_ANGLE_DEG + 1):   # ângulo fino (passo 1°)
-            if dang == 0:
-                continue
-            ang = quarter + dang
-            r = _rot_about(m2s, ang, c2s)
-            rg = _rot_about(g2s, ang, c2s, cv2.INTER_LINEAR) if g2s is not None else None
-            dx, dy, s = best_shift(m1s, r, 3, 1, seed=(qbest[2], qbest[3]), ga=g1s, gb=rg)
-            if s > qbest[0]:
-                qbest = (s, ang, dx, dy)
-        if qbest[0] > best[0]:
-            best = qbest
-    # escala cheia: aplica a rotação vencedora e refina a translação ±2 px
-    c2 = (c2s[0] * ds, c2s[1] * ds)
-    r2r = _rot_about(mask2, best[1], c2)
-    g2r = _rot_about(g2f, best[1], c2, cv2.INTER_LINEAR) if g2f is not None else None
-    dx, dy, s = best_shift(mask1, r2r, 2, 1, seed=(best[2] * ds, best[3] * ds), ga=g1f, gb=g2r)
-    return best[1], c2, float(dx), float(dy), s
-
-
-# --- fusão 2-fotos (--in2): melhor lado de CADA foto, com registro fino -------
-# Protocolo: DUAS fotos do MESMO objeto sobre a base, mudando só a LUZ (girar
-# base+peça juntas em relação ao sol/lâmpada). As duas retificações ancoram no
-# MESMO alvo impresso → a peça cai no MESMO lugar do canvas métrico; a sombra
-# muda de lado. Em cada foto o lado ILUMINADO (oposto à sombra) tem a borda
-# limpa — esse lado é SOBERANO. A fusão descobre a direção da sombra de cada
-# foto pela própria discordância das máscaras (o "lóbulo" presente numa máscara
-# só é a sombra dela) e monta a máscara final tomando de cada foto o seu lado
-# iluminado — sem heurística de brilho/textura/croma. É o caminho robusto p/
-# sombra dura (sol) e peças cujo corpo se confunde com a própria sombra.
-def fuse_masks(mask1, mask2, ppmm=PX_PER_MM, search_mm=FUSE_SEARCH_MM, grow_mm=FUSE_GROW_MM,
-               debug_dir=None, gray1=None, gray2=None, reg1=None, reg2=None):
-    """Fusão direcional das máscaras das duas fotos retificadas, em três passos:
-    1. REGISTRO rígido (`_register_masks`): rotação + translação que levam a máscara 2
-       sobre a 1, pontuadas por IoU × textura (ZNCC de `gray1`/`gray2`) — ver a função.
-    2. DIREÇÃO da sombra de cada foto: centroide do lóbulo exclusivo (máscara_i e não
-       na outra) relativo ao centroide do núcleo comum (AND).
-    3. FUSÃO por lado iluminado: o plano é dividido pela bissetriz das duas direções
-       de sombra; em cada metade vale a máscara da foto cuja sombra aponta p/ o OUTRO
-       lado. Cada foto contribui só com a borda que a luz dela deixou limpa — e a
-       PARALAXE deixa de roer a peça alta (não há AND na borda soberana).
-    Fallback: lóbulo minúsculo (sem sombra) ou sombras do mesmo lado (luz não mudou)
-    → AND puro. Devolve `(fused, reg)`: `reg` traz a transformação do registro
-    (angle/center/dx/dy) e as áreas dos lóbulos (px) p/ o caller escolher a foto de
-    melhor luz como fundo do overlay.
-
-    `reg1`/`reg2` (opcionais): máscaras LIMPAS (sombra removida) usadas SÓ no registro.
-    Com o predicado faint-metal as máscaras de conteúdo readmitem a sombra, e o IoU
-    volta a premiar alinhar sombra∩sombra (medido: shift saltou 13mm); registrar nas
-    limpas ancora a transformação na PEÇA, e ela é então aplicada às de conteúdo."""
-    if mask1.shape != mask2.shape:            # canvases devem coincidir (mesma base/layout)
-        hh = min(mask1.shape[0], mask2.shape[0]); ww = min(mask1.shape[1], mask2.shape[1])
-        mask1, mask2 = mask1[:hh, :ww], mask2[:hh, :ww]
-        if gray1 is not None:
-            gray1, gray2 = gray1[:hh, :ww], gray2[:hh, :ww]
-        if reg1 is not None:
-            reg1, reg2 = reg1[:hh, :ww], reg2[:hh, :ww]
-    r1 = reg1 if reg1 is not None else mask1  # máscaras do REGISTRO (limpas se houver)
-    r2 = reg2 if reg2 is not None else mask2
-    # O registro pontua nas máscaras de REGISTRO; a transformação vale p/ as de conteúdo.
-    angle, c2, dx, dy, score = _register_masks(r1, r2, ppmm=ppmm, search_mm=search_mm,
-                                               gray1=gray1, gray2=gray2)
-    print(f"fusão 2-fotos: registro rot={angle:.0f}° shift=({dx / ppmm:+.1f},{dy / ppmm:+.1f})mm "
-          f"score={score:.3f}", file=sys.stderr)
-    M = np.float32([[1, 0, dx], [0, 1, dy]])
-    m2r = _rot_about(mask2, angle, c2)
-    m2f = cv2.warpAffine(m2r, M, (m2r.shape[1], m2r.shape[0]), flags=cv2.INTER_NEAREST)
-
-    # Direção da sombra de cada foto = centroide do lóbulo exclusivo relativo ao núcleo.
-    b1, b2 = mask1 > 0, m2f > 0
-    core = (b1 & b2).astype(np.uint8) * 255
-    lobe1 = (b1 & ~b2).astype(np.uint8) * 255   # só na foto 1 → sombra (e paralaxe) dela
-    lobe2 = (b2 & ~b1).astype(np.uint8) * 255   # só na foto 2 → sombra (e paralaxe) dela
-    mc = cv2.moments(core, binaryImage=True)
-    if mc["m00"] <= 0:
-        raise GridDetectionError("fusão 2-fotos: as máscaras das duas fotos não se "
-                                 "sobrepõem — a peça moveu em relação à base entre as fotos?")
-    cx, cy = mc["m10"] / mc["m00"], mc["m01"] / mc["m00"]
-
-    def shadow_dir(lobe):
-        """Versor centroide(lóbulo)−centroide(núcleo); None se o lóbulo é desprezível."""
-        m = cv2.moments(lobe, binaryImage=True)
-        if m["m00"] < (FUSE_MIN_LOBE_MM * ppmm) ** 2:
-            return None
-        vx, vy = m["m10"] / m["m00"] - cx, m["m01"] / m["m00"] - cy
-        nrm = math.hypot(vx, vy)
-        return (vx / nrm, vy / nrm) if nrm > 1e-6 else None
-
-    s1, s2 = shadow_dir(lobe1), shadow_dir(lobe2)
-    # Fusão direcional POR PIXEL DISPUTADO: o núcleo (AND) sempre entra; um pixel que
-    # só existe na máscara da foto i entra SÓ se estiver no lado ILUMINADO dela
-    # ((p−c)·ŝᵢ ≤ 0) — lá a borda da foto i é limpa, então o excesso é peça real
-    # (paralaxe); na direção da sombra dela, o excesso É a sombra e cai. Não exige
-    # sombras opostas: se a luz mudou pouco, degrada graciosamente p/ ~AND.
-    yy, xx = np.mgrid[0:mask1.shape[0], 0:mask1.shape[1]]
-    px, py = xx - cx, yy - cy
-
-    def lit_part(lobe, s):
-        """Parte do lóbulo no lado iluminado da própria foto (None = lóbulo desprezível
-        → sem sombra a rejeitar, mantém tudo)."""
-        if s is None:
-            return lobe
-        return np.where(px * s[0] + py * s[1] <= 0.0, lobe, 0).astype(np.uint8)
-
-    fused = cv2.bitwise_or(core, cv2.bitwise_or(lit_part(lobe1, s1), lit_part(lobe2, s2)))
-    if s1 and s2:
-        print(f"fusão 2-fotos: direcional — sombra foto1→({s1[0]:+.2f},{s1[1]:+.2f}) "
-              f"foto2→({s2[0]:+.2f},{s2[1]:+.2f}); lado iluminado de cada foto soberano",
-              file=sys.stderr)
-        if s1[0] * s2[0] + s1[1] * s2[1] > FUSE_ALIGN_MAX:
-            print("fusão 2-fotos: AVISO — as sombras das duas fotos caem do MESMO lado "
-                  "(a luz mudou pouco); resultado ≈ AND. Refotografe com a luz oposta.",
-                  file=sys.stderr)
-    if grow_mm and grow_mm > 0:
-        # Recuperação de paralaxe adicional: dilatação geodésica DENTRO da união,
-        # limitada a grow_mm. Com a fusão direcional raramente é necessária (a borda
-        # soberana não sofre AND); mantida p/ o caso de resíduo perto da bissetriz.
-        union = cv2.bitwise_or(mask1, m2f)
-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
-        for _ in range(max(1, int(round(grow_mm * ppmm)))):
-            fused = cv2.bitwise_and(cv2.dilate(fused, k), union)
-    n, labels, stats, _ = cv2.connectedComponentsWithStats(fused, connectivity=8)
-    if n <= 1:
-        raise GridDetectionError("fusão 2-fotos: as máscaras das duas fotos não se "
-                                 "sobrepõem — a peça moveu em relação à base entre as fotos?")
-    biggest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
-    fused = np.where(labels == biggest, 255, 0).astype(np.uint8)
-    ff = fused.copy()
-    hh, ww = fused.shape
-    cv2.floodFill(ff, np.zeros((hh + 2, ww + 2), np.uint8), (0, 0), 255)
-    fused = cv2.bitwise_or(fused, cv2.bitwise_not(ff))
-    # Registro + áreas dos lóbulos p/ o caller: menor lóbulo = foto com MENOS sombra
-    # (melhor luz) → candidata a fundo do overlay (warpada pela mesma transformação).
-    reg = {"angle": angle, "center": c2, "dx": dx, "dy": dy,
-           "lobe1_px": int(np.count_nonzero(lobe1)), "lobe2_px": int(np.count_nonzero(lobe2))}
-    if debug_dir:
-        os.makedirs(debug_dir, exist_ok=True)
-        write_image(os.path.join(debug_dir, "02e_mask_in2.png"), m2f)
-        split = cv2.merge([m2f // 2 + core // 2, core, mask1 // 2 + core // 2])  # BGR:
-        write_image(os.path.join(debug_dir, "02g_fuse_split.png"), split)        # núcleo
-        write_image(os.path.join(debug_dir, "02f_fused.png"), fused)  # branco, lóbulo1 verm., lóbulo2 azul
-    return fused, reg
 
 
 # --- simetria: espelha a máscara e tira a MÉDIA das duas metades --------------
@@ -1040,7 +915,7 @@ def symmetrize_mask(mask, axis, ppmm=PX_PER_MM, search_mm=SYM_SEARCH_MM, debug_d
 
 
 def regularize_silhouette(mask, radius_mm, ppmm=PX_PER_MM, debug_dir=None,
-                          preserve_convex=False):
+                          preserve_convex=False, warn_removed=True):
     """Suaviza a SILHUETA da máscara borrando o campo de distância com sinal (reusa
     `_signed_distance`) e re-cortando em 0. Remove saliências e reentrâncias de amplitude
     < `radius_mm` de forma ISOTRÓPICA — some com as ondulações da borda serrilhada (típicas
@@ -1051,7 +926,11 @@ def regularize_silhouette(mask, radius_mm, ppmm=PX_PER_MM, debug_dir=None,
     `preserve_convex=True` (v0.5, Etapa B): em vez do borrado puro, toma `max(sdf, blur)` —
     um *closing* no campo de distância. Só preenche REENTRÂNCIAS (côncavas, ruído da serrilha)
     e PRESERVA os RESSALTOS convexos (ex.: a aba lateral da peça), que o borrado isotrópico
-    arredondaria junto. Cuidado: também mantém picos de ruído convexo (raros sub-mm)."""
+    arredondaria junto. Cuidado: também mantém picos de ruído convexo (raros sub-mm).
+
+    `warn_removed=False` cala o aviso de saliência convexa removida: ele nomeia o
+    `--mask-smooth-mm`, então só cabe quando é ELE que está chamando. O `segment_trace`
+    reusa esta função p/ limpar a tremida da mão — o alvo declarado, não uma perda."""
     if not radius_mm or radius_mm <= 0:
         return mask
     sdf = _signed_distance(mask)
@@ -1064,7 +943,7 @@ def regularize_silhouette(mask, radius_mm, ppmm=PX_PER_MM, debug_dir=None,
     # quando some algo com proeminência ≥ PROTRUSION_DEV_MM e área ≥ o piso (ruído de borda,
     # que é o alvo legítimo da regularização, fica abaixo dos dois cortes).
     removed = cv2.bitwise_and(mask, cv2.bitwise_not(out))
-    if np.any(removed):
+    if warn_removed and np.any(removed):
         dist = cv2.distanceTransform(cv2.bitwise_not(out), cv2.DIST_L2, 5)
         num, labels, stats, _ = cv2.connectedComponentsWithStats(removed, 8)
         for i in range(1, num):
@@ -2639,7 +2518,9 @@ def encode_png_b64(img):
 
 def write_overlay(rect, mask, path, flag_runs=None):
     """Grava o OVERLAY de conferência: o contorno SEGMENTADO (já com a simetria, se
-    houver) desenhado em vermelho sobre a foto retificada — o "o que o tool enxergou
+    houver) desenhado em vermelho sobre a ENTRADA retificada — a foto ou, com
+    `--traced`, o próprio traço a caneta; daqui p/ baixo "foto" nas docstrings do
+    overlay vale p/ os dois. É o "o que o tool enxergou
     da peça". Mesma resolução px do `rect`, então é exato (sem remapeamento). Serve p/
     validar de relance a segmentação/iluminação ANTES de aceitar o .svg. `flag_runs`
     (v0.12): trechos INCERTOS flagrados pelo contorno humilde (ndarray Nx2 px),
@@ -2710,11 +2591,14 @@ def write_overlay_svg(rect, cubics, mmpp_x, mmpp_y, path, name="contorno",
 
 
 # =============================================================================
-# Ajuste manual PERSISTENTE (sidecar `<foto>.adjust.json`)
+# Ajuste manual PERSISTENTE (sidecar `<entrada>.adjust.json`)
 # -----------------------------------------------------------------------------
-# O Rotate/Pan do editor (--edit) é CALIBRAÇÃO da foto (peça torta na base, viés
+# O Rotate/Pan do editor (--edit) é CALIBRAÇÃO da entrada (peça torta na base, viés
 # lateral da segmentação) — não edição de nós — e por isso vale p/ TODAS as
-# execuções seguintes sobre a mesma foto. Ao Finalize o total acumulado é salvo
+# execuções seguintes sobre a mesma imagem. Como a entrada É a fonte da geometria
+# nos dois modos (foto ou scan do traço), o sidecar mora sempre ao lado dela — e
+# os pins de uma silhueta nunca são reaplicados na outra.
+# Ao Finalize o total acumulado é salvo
 # num sidecar JSON ao lado da entrada; toda execução (com ou sem --edit) o lê e
 # REAPLICA no pipeline: o giro roda foto+máscaras JUNTAS (mesma matriz da view
 # do editor — fonte única adjust_rot_affine) e o pan translada o contorno
@@ -2734,7 +2618,7 @@ def write_overlay_svg(rect, cubics, mmpp_x, mmpp_y, path, name="contorno",
 # fixo; amarelo = calculado.
 # =============================================================================
 def adjust_path(in_path):
-    """Caminho do sidecar de ajuste manual da foto `in_path` (`<stem>.adjust.json`,
+    """Caminho do sidecar de ajuste manual da entrada `in_path` (`<stem>.adjust.json`,
     ao lado da entrada — versionado junto com o `<name>.svg`)."""
     return os.path.splitext(in_path)[0] + ".adjust.json"
 
@@ -3063,7 +2947,7 @@ def generate_outline(in_path, dict_name=DICT_NAME, min_radius=MIN_RADIUS_MM,
                      deshadow=False, simplify_mm=ANCHOR_SIMPLIFY_MM, faithful=False,
                      min_dist_mm=ANCHOR_MIN_DIST_MM, pocket_eps=POCKET_EPS_MM,
                      mask_smooth_mm=MASK_SMOOTH_MM, mask_smooth_keep_bumps=False,
-                     val_frac=SEG_VAL_FRAC, in2_path=None, fuse_grow_mm=FUSE_GROW_MM,
+                     val_frac=SEG_VAL_FRAC, traced=False, trace_smooth_mm=TRACE_SMOOTH_MM,
                      line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
                      shape="off", corner_radius_mm=CORNER_RADIUS_MM, level="off",
                      humble="auto", adjust=None, overlay_path=None, overlay_svg_path=None,
@@ -3092,39 +2976,24 @@ def generate_outline(in_path, dict_name=DICT_NAME, min_radius=MIN_RADIUS_MM,
     foto+máscaras juntas, o pan translada o contorno extraído, os pins deformam
     a silhueta (e a referência do gate) p/ passar pelos pontos fixados e os
     segmentos fixos (v0.18) substituem o arco entre pins vizinhos pela geometria
-    salva (ver a seção do sidecar, acima)."""
+    salva (ver a seção do sidecar, acima). `traced=True` (v0.19/v0.22) declara que
+    `in_path` NÃO é a foto do objeto e sim o SCAN da base com a peça contornada A
+    CANETA: o estágio 2 troca de algoritmo (`segment_trace` no lugar do
+    `segment_tool`) e `deshadow`/`val_frac`/`humble`, que só fazem sentido sobre uma
+    foto, ficam inertes. Do estágio 3 em diante nada muda — é máscara nos dois casos."""
     img = load_image(in_path)
     rect, mmpp_x, mmpp_y, _conf = rectify(img, dict_name=dict_name, debug_dir=debug_dir)
-    flat = normalize_illumination(rect, debug_dir=debug_dir)
-    mask = segment_tool(flat, deshadow=deshadow, val_frac=val_frac, debug_dir=debug_dir,
-                        faint_metal=bool(in2_path))
-    if in2_path:
-        # Fusão 2-fotos: mesma peça/base, luz de outro lado — cada foto entra com o
-        # seu lado ILUMINADO (fusão direcional; ver fuse_masks).
-        img2 = load_image(in2_path)
-        rect2, _, _, _ = rectify(img2, dict_name=dict_name)
-        flat2 = normalize_illumination(rect2)
-        mask2 = segment_tool(flat2, deshadow=deshadow, val_frac=val_frac, faint_metal=True)
-        # Máscaras LIMPAS (sem faint, sombra removida) só p/ ANCORAR o registro na
-        # peça — as de conteúdo readmitem a sombra e enviesariam o IoU (ver fuse_masks).
-        reg_m1 = segment_tool(flat, deshadow=deshadow, val_frac=val_frac)
-        reg_m2 = segment_tool(flat2, deshadow=deshadow, val_frac=val_frac)
-        if debug_dir:
-            write_image(os.path.join(debug_dir, "01d_rectified_in2.png"), rect2)
-        mask, reg = fuse_masks(mask, mask2, ppmm=1.0 / mmpp_x, grow_mm=fuse_grow_mm,
-                               debug_dir=debug_dir,
-                               gray1=cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY),
-                               gray2=cv2.cvtColor(flat2, cv2.COLOR_BGR2GRAY),
-                               reg1=reg_m1, reg2=reg_m2)
-        if reg["lobe2_px"] < reg["lobe1_px"]:
-            # Foto 2 tem MENOS sombra (lóbulo menor) → melhor luz → vira o fundo do
-            # overlay, warpada pelo MESMO registro da máscara (senão o contorno, que
-            # vive no canvas da foto 1, cairia deslocado sobre ela).
-            Mr = cv2.getRotationMatrix2D(reg["center"], reg["angle"], 1.0)
-            Mr[0, 2] += reg["dx"]; Mr[1, 2] += reg["dy"]
-            rect = cv2.warpAffine(rect2, Mr, (rect.shape[1], rect.shape[0]),
-                                  flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
-            print("fusão 2-fotos: overlay usa a FOTO 2 de fundo (menos sombra)", file=sys.stderr)
+    flat = None                        # só existe no modo FOTO (o humilde a inspeciona)
+    if traced:
+        # TRAÇO SOBERANO: a entrada é o scan da base contornada a caneta — ortográfico,
+        # sem sombra e sem paralaxe da altura. Não há foto no fluxo, então também não há
+        # o que registrar: o contorno e o fundo do overlay/--edit saem da MESMA
+        # retificação e caem um sobre o outro por construção.
+        mask = segment_trace(rect, ppmm=1.0 / mmpp_x, smooth_mm=trace_smooth_mm,
+                             debug_dir=debug_dir)
+    else:
+        flat = normalize_illumination(rect, debug_dir=debug_dir)
+        mask = segment_tool(flat, deshadow=deshadow, val_frac=val_frac, debug_dir=debug_dir)
     if level and level != "off":
         # F3 (--level): auto-nível ANTES da simetria — o eixo de simetria é sempre
         # vertical/horizontal, então nivelar primeiro é o que faz a simetria encaixar.
@@ -3141,12 +3010,17 @@ def generate_outline(in_path, dict_name=DICT_NAME, min_radius=MIN_RADIUS_MM,
                                      debug_dir=debug_dir, preserve_convex=mask_smooth_keep_bumps)
     humble_report = None
     if humble and humble != "off":
-        if faithful:
+        if faithful or traced:
             # Fidelidade e humilde se contradizem (o humilde troca a borda por palpite
             # honesto; o fiel promete a borda exata): fora de escopo do fallback.
+            # Com --traced o humilde também não se aplica: ele procura apoio visual no
+            # gray da FOTO, que nem existe neste modo — e no traço não há "vão sem
+            # evidência", a caneta é a evidência.
             if humble == "on":
                 warn("--humble on ignorado com --faithful (fidelidade e contorno "
-                     "humilde se contradizem)")
+                     "humilde se contradizem)" if faithful else
+                     "--humble on ignorado com --traced (o traço a caneta É a "
+                     "evidência da borda; não há vão sem apoio visual)")
         else:
             mask_h, humble_report = humble_rewrite(
                 mask, cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY), ppmm=1.0 / mmpp_x,
@@ -3289,6 +3163,17 @@ def coverage(outer, inner, ppm=8.0, tol_mm=0.0):
 # =============================================================================
 # CLI
 # =============================================================================
+def _resolve_level(args):
+    """Valor efetivo do `--level`. O default do argparse é None ("não informado"):
+    com `--traced` ele vira `auto`, porque o traço é a evidência limpa que o
+    estimador de envelope precisa e a peça é apoiada à mão sobre o papel (medido
+    +1,85° no thermpro traçado). `--level off` explícito continua mandando."""
+    lvl = getattr(args, "level", None)
+    if lvl:
+        return lvl
+    return "auto" if getattr(args, "traced", False) else "off"
+
+
 def _pipeline_kwargs(args, overlay_path, overlay_svg_path):
     """Kwargs de `generate_outline` derivados dos flags do CLI — fonte única dos dois
     fluxos (padrão e --edit), p/ os dois nunca divergirem num parâmetro."""
@@ -3298,14 +3183,14 @@ def _pipeline_kwargs(args, overlay_path, overlay_svg_path):
                 simplify_mm=args.simplify, faithful=args.faithful, min_dist_mm=args.min_dist,
                 pocket_eps=args.pocket_eps, mask_smooth_mm=args.mask_smooth_mm,
                 mask_smooth_keep_bumps=args.mask_smooth_keep_bumps, val_frac=args.val_frac,
-                # getattr: Namespaces sintéticos dos testes antecedem o --in2 (param novo = default)
-                in2_path=getattr(args, "in2_path", None),
-                fuse_grow_mm=getattr(args, "fuse_grow", FUSE_GROW_MM),
+                # getattr: Namespaces sintéticos dos testes antecedem flags novas (default)
+                traced=getattr(args, "traced", False),
+                trace_smooth_mm=getattr(args, "trace_smooth_mm", TRACE_SMOOTH_MM),
                 line_tol_mm=getattr(args, "line_tol", LINE_TOL_MM),
                 arc_tol_mm=getattr(args, "arc_tol", ARC_TOL_MM),
                 shape=getattr(args, "shape", "off"),
                 corner_radius_mm=getattr(args, "corner_radius", CORNER_RADIUS_MM),
-                level=getattr(args, "level", "off"),
+                level=_resolve_level(args),
                 humble=getattr(args, "humble", "auto"),
                 # ajuste manual salvo pelo editor (sidecar): reaplicado em TODA execução
                 adjust=load_adjust(args.in_path),
@@ -3338,7 +3223,7 @@ def _edit_flow(args, out_path, name, overlay_path, overlay_svg_path):
     # Nós iniciais = curva ancorada (mesma geometria que o .svg padrão emitiria).
     # getattr: Namespaces sintéticos dos testes antecedem as flags novas (default)
     adj = load_adjust(args.in_path) or {"rot_deg": 0.0, "pan_mm": 0.0, "center": None,
-                                        "pins": [], "segments": []}
+                                             "pins": [], "segments": []}
     cub0 = _fit_for_output(sil, smooth_mm=args.smooth_mm, simplify_mm=args.simplify,
                            faithful=args.faithful, min_dist_mm=args.min_dist,
                            pocket_eps=args.pocket_eps, symmetry=args.symmetry,
@@ -3424,20 +3309,30 @@ def main(argv=None):
 
 
 def _main(argv=None):
-    ap = argparse.ArgumentParser(description="Foto da ferramenta → SVG de contorno (mm)")
-    ap.add_argument("--in", "-i", dest="in_path", required=True)
-    ap.add_argument("--in2", dest="in2_path", default=None,
-                    help="SEGUNDA foto do MESMO objeto sobre a MESMA base, com a LUZ vindo de "
-                         "outro lado (girar base+peça juntas; NÃO mover a peça no papel). As duas "
-                         "máscaras são retificadas p/ o mesmo canvas e INTERSECTADAS: a sombra — "
-                         "que muda de lado — é eliminada por construção. Indicado p/ sombra dura "
-                         "(sol) e peças que se confundem com a própria sombra.")
-    ap.add_argument("--fuse-grow", dest="fuse_grow", type=float, default=FUSE_GROW_MM,
-                    help="(só com --in2) raio (mm) da recuperação de PARALAXE pós-fusão: cresce o "
-                         "AND de volta p/ dentro da união das máscaras, readmitindo a peça alta que "
-                         "o AND roeu (projeções não coincidem quando a câmera muda de posição entre "
-                         "as fotos) — ao custo de até este raio de sombra onde ela encosta na peça. "
-                         "0 (default) = desligado; prefira refotografar com o mesmo enquadramento.")
+    ap = argparse.ArgumentParser(
+        description="Foto (ou traço escaneado) da ferramenta → SVG de contorno (mm)")
+    ap.add_argument("--in", "-i", dest="in_path", required=True,
+                    help="imagem de entrada sobre a base impressa: a FOTO do objeto ou, com "
+                         "--traced, o SCAN da folha com a peça contornada a caneta.")
+    ap.add_argument("--traced", dest="traced", action="store_true",
+                    help="a entrada de --in NÃO é a foto do objeto: é o SCAN da base com a peça "
+                         "CONTORNADA A CANETA (contorne, retire a peça e escaneie a FOLHA INTEIRA "
+                         "— sem os marcadores ArUco não há homografia). O estágio de segmentação "
+                         "troca de algoritmo: a silhueta é o MIOLO que a faixa de riscos cerca (só "
+                         "o lado de DENTRO conta; hachura, repasse e rabisco solto não atrapalham), "
+                         "em vez de objeto-sobre-branco. Um scan é ortográfico e sem sombra — as "
+                         "duas fontes de erro que nenhuma base corrige na foto (paralaxe da peça "
+                         "alta e sombra de contato). As flags de FOTO (--shadow, --val-frac, "
+                         "--humble) ficam inertes; todo o resto (--min-dist, --smooth-mm, "
+                         "--symmetry, --shape, --edit…) vale igual. Liga --level auto por padrão.")
+    ap.add_argument("--trace-smooth-mm", dest="trace_smooth_mm", type=float,
+                    default=TRACE_SMOOTH_MM,
+                    help="(só com --traced) raio (mm) da LIMPEZA da borda do miolo. O traço é "
+                         "hachurado: um risco que escapou p/ dentro MORDE o contorno (encolhe o "
+                         "pocket bem onde a peça precisa caber) e um trecho sem risco encostado o "
+                         "deixa VAZAR p/ fora — ruído de mão, não geometria. O default limpa os "
+                         "dois movendo a borda < 0,4 mm. SUBA num traço mais trêmulo; 0 entrega a "
+                         "tinta crua (inspeção). PADRÃO 0.5.")
     ap.add_argument("--out", "-o", dest="out_path")
     ap.add_argument("--dict", dest="dict_name", default=DICT_NAME,
                     choices=sorted(CT.DICT_CAPACITY),
@@ -3463,13 +3358,14 @@ def _main(argv=None):
                          "p/ capturar CORPO CINZA-NEUTRO de baixo contraste, que não tem croma p/ "
                          "os outros predicados; pareie com --mask-smooth-mm p/ limpar a borda "
                          "corpo↔sombra. Acima disso a sombra de contato pode vazar.")
-    ap.add_argument("--level", dest="level", default="off", choices=["off", "auto"],
+    ap.add_argument("--level", dest="level", default=None, choices=["off", "auto"],
                     help="AUTO-NÍVEL (F3): corrige a rotação FINA da peça apoiada torta na "
                          "base — estima pelo envelope (minAreaRect, desvio ao múltiplo de 90° "
                          f"mais próximo) e gira foto+máscara juntas se {LEVEL_MIN_DEG}° ≤ "
                          f"|desvio| ≤ {LEVEL_MAX_DEG}°. Roda ANTES de --symmetry (nivelar "
                          "primeiro faz a simetria encaixar). Peça ~quadrada/redonda sem reta "
-                         "longa não é corrigida (envelope instável). PADRÃO off.")
+                         "longa não é corrigida (envelope instável). PADRÃO off — exceto com "
+                         "--trace, onde é auto (passe --level off p/ desligar).")
     ap.add_argument("--humble", dest="humble", default="auto",
                     choices=["auto", "on", "off"],
                     help="contorno HUMILDE (v0.12): quando a borda não tem apoio visual "
@@ -3495,7 +3391,7 @@ def _main(argv=None):
     ap.add_argument("--polyline", dest="polyline", action="store_true",
                     help="emite polyline cru (L) em vez de curvas de Bézier (C)")
     ap.add_argument("--inkscape", dest="inkscape", action="store_true",
-                    help="gera também o overlay SVG EDITÁVEL `_overlay_<nome>.svg` (foto retificada "
+                    help="gera também o overlay SVG EDITÁVEL `_overlay_<nome>.svg` (entrada retificada "
                          "embutida + Béziers em camadas, no referencial mm) p/ ajuste fino no Inkscape "
                          "e export na escala real. PADRÃO off (só o overlay PNG de conferência sai sempre).")
     ap.add_argument("--pocket-eps", dest="pocket_eps", type=float, default=POCKET_EPS_MM,
@@ -3540,8 +3436,8 @@ def _main(argv=None):
                          "remove só as REENTRÂNCIAS côncavas (serrilha) e PRESERVA os ressaltos "
                          "convexos (ex.: a aba lateral), que o modo isotrópico arredondaria. PADRÃO off.")
     ap.add_argument("--edit", dest="edit", action="store_true",
-                    help="abre o EDITOR de nós (GUI tkinter): a foto retificada de fundo + os nós "
-                         "da curva detectada como alças. Mova/inclua/exclua nós, clique 'Re-traçar' "
+                    help="abre o EDITOR de nós (GUI tkinter): a imagem retificada de fundo (com "
+                         "--traced, o próprio traço) + os nós da curva detectada como alças. Mova/inclua/exclua nós, clique 'Re-traçar' "
                          "p/ recompor a curva suave (G1) e 'Finalizar' p/ gravar. A detecção continua "
                          "automática; você só ajusta os nós. Parte sempre da curva ANCORADA "
                          "(ignora --polyline como ponto de partida). PADRÃO off.")
@@ -3553,16 +3449,28 @@ def _main(argv=None):
         # Modelo declarado é coisa do POCKET (constrói a cavidade, não reproduz a peça).
         warn(f"--shape {args.shape} ignorado fora do modo pocket (--faithful/--polyline)")
         args.shape = "off"
-    if args.in2_path and not os.path.exists(args.in2_path):
-        print(f"imagem não encontrada: {args.in2_path}", file=sys.stderr)
-        return 2
+    if args.traced:
+        # Flags de FOTO no modo traço: o segment_tool nem é chamado, então elas não
+        # mudam nada. Avisar é o que impede o usuário de gastar passes calibrando um
+        # controle inerte (a alavanca do traço é --trace-smooth-mm).
+        inert = [f for f, on in (("--shadow", args.shadow != "off"),
+                                 ("--val-frac", args.val_frac != SEG_VAL_FRAC),
+                                 ("--humble on", args.humble == "on")) if on]
+        if inert:
+            warn(f"{', '.join(inert)} ignorado(s) com --traced: essas flags agem na "
+                 "segmentação da FOTO, e a geometria aqui vem do traço a caneta "
+                 "(a alavanca equivalente é --trace-smooth-mm)")
+    elif args.trace_smooth_mm != TRACE_SMOOTH_MM:
+        warn("--trace-smooth-mm sem --traced não faz nada")
     if not os.path.exists(args.in_path):
         print(f"imagem não encontrada: {args.in_path}", file=sys.stderr)
         return 2
+    if args.traced and not args.level:
+        print("traço: --level auto implícito (passe --level off p/ desligar)", file=sys.stderr)
     out_path = args.out_path or os.path.splitext(args.in_path)[0] + ".svg"
     name = args.name or os.path.splitext(os.path.basename(args.in_path))[0]
     # Overlay PNG de conferência SEMPRE gerado ao lado do .svg (prefixo "_overlay_", com
-    # underscore inicial = rascunho/ignorado pelo git): contorno segmentado sobre a foto.
+    # underscore inicial = rascunho/ignorado pelo git): contorno segmentado sobre a entrada.
     # O overlay SVG EDITÁVEL (foto embutida + Béziers, p/ ajuste fino no Inkscape) só sai
     # com --inkscape. Ambos gravados ANTES do .svg final.
     _ov_base = os.path.join(os.path.dirname(out_path) or ".",
@@ -3583,7 +3491,7 @@ def _main(argv=None):
         _print_grid_error(e)
         return 3
 
-    adj = load_adjust(args.in_path)                 # calibração do --edit (sidecar)
+    adj = load_adjust(args.in_path)            # calibração do --edit (sidecar)
     adj_segments = (adj or {}).get("segments", [])
     # `cub` = as cúbicas que ENTRARAM no SVG (e `frep`, o relato do ajuste). As métricas
     # abaixo medem NELAS — o CLI não re-deriva a própria curva p/ medir.

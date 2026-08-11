@@ -21,8 +21,9 @@
 - O **`contém` é honesto (v0.7):** medido contra a silhueta **pré** `--mask-smooth-mm` com
   tolerância de profundidade de 0.3 mm — ruído raso não conta, mas uma feature removida pela
   regularização (o CLI avisa) derruba o gate.
-- **Sombra dura ou metal claro que some no branco → 2 fotos (v0.9):** `--in2 <foto2>` com a luz
-  do outro lado; registro e fusão são automáticos (ver seção 1).
+- **Sombra, paralaxe ou peça que some no branco → contorne a caneta (v0.19/v0.22):** escaneie a
+  folha e rode `--in <scan> --traced`. Troca a **fonte** da geometria em vez de refinar a foto
+  (ver seção 1); todo o resto do CLI funciona igual.
 - **Geometria DECLARADA pelo usuário (v0.13):** `--corner-radius R` (raio de canto medido) e
   `--shape rect` (a peça É um retângulo arredondado) — o contorno vira construção exata e as
   rampas passam a calibrar só a segmentação (ver seção 2).
@@ -70,27 +71,59 @@ Corte de **valor** do predicado "escuro" da segmentação: um pixel é objeto se
   cinza). Para corpo cinza **com sombra projetada**, o caminho robusto hoje é **`--shadow texture`**
   (recorta a sombra pela textura) em vez de só subir `--val-frac` — ver acima.
 
-### `--in2 <foto2>`  · default off  ·  **fusão 2-fotos (v0.9)**
-Segunda foto da **mesma peça sobre a mesma base**, com a **luz vindo do outro lado** (protocolo:
-girar **base+peça juntas** ~180° em relação ao sol/lâmpada e refotografar). As duas retificações
-ancoram no mesmo alvo impresso → a peça cai no mesmo canvas métrico; só a sombra muda de lado.
-A CLI então faz tudo sozinha: **registro rígido automático** (pode girar a peça à mão livre entre
-as fotos, o registro absorve), **fusão direcional** (cada foto é soberana no seu lado iluminado →
-as duas sombras caem, e a paralaxe não rói peça alta) e o **predicado faint-metal** (recupera
-metal claro liso ≈ brilho do papel — seguro só aqui, porque a fusão remove a sombra readmitida).
-O overlay usa de fundo a foto de melhor luz. Mecanismo em [design.md](design.md) §Pipeline 2b.
-- **Quando usar:** sombra dura (sol) que nenhum `--shadow` resolve; peça com conectores/metal claro
-  que some no papel branco. É o caminho robusto p/ os dois problemas de uma vez.
-- **Diagnóstico no stderr:** `registro rot=…° shift=…mm score=…` + direções de sombra; **AVISO**
-  "sombras caem do MESMO lado" = a luz mudou pouco entre as fotos → refotografe com a luz oposta
-  (nesse caso o resultado degrada p/ ~AND e sombra∩sombra pode vazar).
+### `--traced`  · default off  ·  **traço soberano (v0.19/v0.22)**
+Declara que a imagem de `--in` **não é a foto do objeto**: é o **scan da base com a peça contornada
+a caneta**. Sai da lógica de "medir melhor a foto" e troca a **fonte** da geometria — um scan é
+ortográfico por construção e não tem sombra, as duas fontes de erro que nenhuma base corrige na
+foto (paralaxe da altura e sombra de contato).
 
-### `--fuse-grow <mm>`  · default `0.0`  ·  *(só com `--in2`)*
-Pós-fusão opcional: cresce o resultado **geodesicamente** (dilatação contida na UNIÃO das duas
-máscaras) até este raio. Com a fusão direcional raramente é necessário — fica p/ resíduo de
-paralaxe perto da **bissetriz** das duas direções de sombra (onde nenhuma foto é soberana).
-- **Quando usar:** só se o zoom mostrar a peça roída num trecho onde as duas sombras se encontram.
-- **Custo:** readmite até este raio de sombra onde ela encosta na peça.
+**É uma imagem só.** Não existe foto no fluxo e, portanto, nada a registrar: o contorno e o fundo
+do overlay/`--edit` saem da **mesma** retificação e caem um sobre o outro por construção. O que
+muda é só o **estágio de segmentação** (outro algoritmo, ver abaixo); do contorno em diante o
+caminho é o mesmo — `--min-dist`, `--smooth-mm`, `--symmetry`, `--shape`, `--corner-radius`,
+`--faithful`, `--edit`, `--inkscape` funcionam exatamente igual.
+
+**Protocolo:** imprima `base.svg` → apoie a peça no miolo branco → **contorne a caneta** → **retire
+a peça** → **escaneie a folha inteira** (os marcadores ArUco precisam aparecer) → rode
+`--in <scan>.jpg --traced`. Pode hachurar, repassar e sujar à vontade: a silhueta é o **miolo** que
+a faixa de riscos cerca — só o lado de **dentro** conta, e ele não depende da largura nem da
+regularidade dos riscos. Mecanismo em [design.md](design.md) §Pipeline 2b.
+
+- **Quando usar:** peça alta (paralaxe), peça clara sobre papel branco, sombra que nenhum
+  `--shadow` resolve — ou simplesmente quando você quer a medida certa e tem uma caneta.
+- **A caneta risca por FORA:** o contorno sai um pouco maior que a peça (medido ~1,3 mm por lado no
+  thermpro, entre largura e inclinação da caneta). Num **pocket** isso é folga de encaixe, que é o
+  que se quer; se você precisa da dimensão exata da peça, meça-a e desconte a jusante.
+- **Liga `--level auto`** por padrão (a peça é apoiada à mão e o traço é evidência limpa o bastante
+  p/ o estimador de envelope; medido +1,85° no thermpro). Passe `--level off` p/ desligar, ou gire
+  à mão no modo **Rotate** do `--edit` — o giro fica salvo no sidecar e é reaplicado.
+- **Sidecar do `--edit`:** como sempre, `<entrada>.adjust.json` — aqui, ao lado do **scan**. Os pins
+  valem p/ a silhueta que os produziu, e a do traço difere da da foto ~1,3 mm por lado; como cada
+  modo tem sua entrada, as duas calibrações coexistem versionadas sem se misturar.
+- **Flags de FOTO ficam inertes** (a CLI avisa): `--shadow` e `--val-frac` agem no `segment_tool`,
+  que este modo não chama — a alavanca equivalente aqui é `--trace-smooth-mm`. `--humble` é
+  **vetado** (avisa se `on`): ele procura apoio visual no gray de uma foto que não existe, e no
+  traço não há "vão sem evidência" — a caneta É a evidência.
+- **Erros:** traço aberto (a caneta levantou e o vão passou de ~1 mm) ou folha errada → exit 3 com
+  a causa; scan sem os marcadores ArUco também (não há homografia). Se aparecer "traço ambíguo",
+  há uma segunda região fechada grande na folha (duas peças? contorno duplo?) — a CLI segue com a
+  maior, mas confira o overlay.
+
+### `--trace-smooth-mm <mm>`  · default `0.5`  ·  *(só com `--traced`)*
+**Limpeza da borda** do miolo, na máscara. O traço é hachurado e repassado, e a união crua da tinta
+guarda os dois erros de mão: o risco que **escapou p/ dentro** (morde o contorno — e a mordida
+encolhe o pocket bem onde a peça precisa caber) e o trecho onde **nenhum risco encostou** (o
+contorno vaza p/ fora). Os dois **sobrevivem ao `--smooth-mm`**, porque o ajuste do pocket ancora
+justamente nos extremos da silhueta — por isso a limpeza acontece aqui, antes de extrair o contorno.
+- **Efeito medido (thermpro traçado):** a tremida do contorno cai de **4,03% p/ 1,82%** — abaixo dos
+  **2,34%** da silhueta segmentada da foto, ou seja, o traço passa a ser o **mais limpo dos dois**.
+  A borda anda no máximo **0,38 mm** e a bbox **0,25 mm**: tira tremida, não milímetros.
+- **Quando mexer:** suba (0.8–1.5) num traço mais trêmulo — acima de 1 mm a tremida não melhora
+  mais (~1,6%) e você só paga envelope. **`0` entrega a tinta crua**, p/ inspecionar a fonte.
+- **Limite:** limpa ruído na **escala da caneta**. Um trecho **largo** sem traço encostado
+  sobrevive — ali não há evidência nenhuma, e inventá-la seria pior que mostrar o buraco. Ele
+  aparece no overlay: conserte no `--edit` (pins) ou retrace aquele lado.
+- Ressaltos **reais** da peça (borrachas laterais, abas) são maiores que o raio e ficam de pé.
 
 ### `--humble {auto,on,off}`  · default `auto`  ·  **contorno humilde (v0.12)**
 Fallback p/ quando **não existe borda visível clara em quase todo o objeto** (peça clara em
@@ -106,14 +139,16 @@ conferir"; mecanismo completo em [design.md](design.md) §Pipeline 2e.
 - **`on`:** força a reescrita mesmo com borda majoritariamente firme (útil p/ atacar um halo
   localizado). **`off`:** nunca reescreve.
 - **Fora de escopo:** ignorado com `--faithful` (fidelidade e humilde se
-  contradizem; com `on` explícito, avisa). Quando ativa, o `contém` passa a ser medido contra a
+  contradizem) e com `--traced` (o traço a caneta É a evidência da borda — não há vão sem apoio
+  visual, e o gray que o humilde inspeciona é o de uma foto que nem entra neste modo); com
+  `on` explícito, avisa nos dois casos. Quando ativa, o `contém` passa a ser medido contra a
   silhueta **pós-humilde** (a pré é sabidamente errada nos vãos incertos); a honestidade migra
   p/ os flags.
 - **Limite conhecido:** peça **lisa** com borda curva genuína sem contraste — a guarda de
   textura não distingue bojo real liso de halo, e a corda rasparia o bojo. O gatilho
   conservador (só em cena degradada) e o aviso sempre presente mitigam; confira o overlay.
 
-### `--level {off,auto}`  · default `off`  ·  **auto-nível (011/F3)**
+### `--level {off,auto}`  · default `off` (`auto` com `--traced`)  ·  **auto-nível (011/F3)**
 Corrige a **rotação fina** (poucos graus) da peça apoiada levemente torta na base — "coloca no
 nível". Estima o desvio pelo envelope e gira **foto retificada + máscara juntas**, sem
 re-segmentar (mecanismo em [design.md](design.md) §Pipeline 2c). Roda **antes** de `--symmetry` —
@@ -130,6 +165,8 @@ encaixar. O overlay sai corrigido.
   divergem ~1.2° (a face inferior é genuinamente inclinada). Uma variante `bottom` (maior reta de
   baixo) fica documentada como possível fase 2, só se o `auto` errar em peças reais.
 - **Alternativa manual:** o modo **Rotate** do editor (`--edit`) gira foto+nós em passos de 0.1°.
+- **Com `--traced`** o default vira `auto` (o traço é a evidência limpa que o estimador quer, e a
+  peça é apoiada à mão sobre o papel); `--level off` explícito continua desligando.
 
 ### `--symmetry {none,vertical,horizontal,both}`  · default `none`
 Impõe a simetria do objeto: **espelha e faz a MÉDIA das duas metades** (duas amostras do mesmo
@@ -417,9 +454,9 @@ embutir folga no próprio SVG.
 | a peça **é** um retângulo (de cantos arredondados) — usuário declarou | `--shape rect --corner-radius R` — pocket construído exato (8 Béziers); calibre só a segmentação |
 | `shape FALLBACK` nas métricas / WARNING `--shape rect: vão/inflação` | a silhueta não bate com a forma declarada — descrição errada OU segmentação ruim (conferir overlay); caminho genérico assumiu |
 | quero o contorno **exato** (não pocket) | `--faithful` |
-| **sombra dura** (sol) que nenhum `--shadow` resolve | `--in2 <foto2>` com a luz do outro lado (girar base+peça juntas ~180°) — fusão direcional elimina as duas sombras |
-| **conector/metal claro** some no papel branco (baía na máscara; pocket bloqueia o conector) | `--in2 <foto2>` — o modo 2 fotos liga o predicado faint-metal e recupera o metal; **conferir no zoom** (o `contém` não acusa, mede contra a própria máscara) |
-| peça roída onde as duas sombras se encontram (só com `--in2`) | `--fuse-grow` (~1–2) |
-| borda **sem contraste em quase todo o objeto** (peça clara em papel branco; CLI avisou `só NN% da borda tem apoio visual`) | `--humble` (auto, já ativou sozinho) — cordas entre trechos firmes + flags laranja p/ conferir no `--edit`; halo localizado com borda boa no resto → `--humble on` |
-| vermelho/contorno vaza p/ o fundo, ou peça clara some no branco (foto única) | limite de segmentação — tentar `--in2` (até com a **mesma** foto: liga o faint-metal, e o halo readmitido é removido pelo `--humble`); persiste → sinalizar p/ melhoria da CLI |
+| **sombra dura** (sol) que nenhum `--shadow` resolve | **contorne a caneta** e rode `--in <scan> --traced` — um scan não tem sombra nenhuma |
+| **conector/metal claro** some no papel branco (baía na máscara; pocket bloqueia o conector) | `--traced` — a caneta enxerga o que a câmera não separa do papel; **conferir no zoom** (o `contém` não acusa, mede contra a própria máscara) |
+| peça **alta**, contorno menor que a peça (paralaxe: o topo flutua sobre o papel) | `--traced` — o scan é ortográfico; nenhuma flag de foto corrige isso |
+| borda **sem contraste em quase todo o objeto** (peça clara em papel branco; CLI avisou `só NN% da borda tem apoio visual`) | `--humble` (auto, já ativou sozinho) — cordas entre trechos firmes + flags laranja p/ conferir no `--edit`; halo localizado com borda boa no resto → `--humble on`; caso persistente → `--traced` |
+| vermelho/contorno vaza p/ o fundo, ou peça clara some no branco | limite de segmentação da foto — o caminho é `--traced` (troca a fonte em vez de refinar a medição); persiste → sinalizar p/ melhoria da CLI |
 | `ERRO: retificação ... ArUco falhou` | problema de foto/base (imprimir base.svg A4 100%, fotografar perto do nadir, marcadores visíveis, `--dict` casando) |

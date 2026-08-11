@@ -251,11 +251,15 @@ peça esbarra no degrau. Medido na trena (perfil de V + zoom 3×): umbra 4–5 m
 
 ## Fusão 2-fotos direcional + metal claro (v0.9)
 
+> **Removida na v0.22** (`--in2`, `--fuse-grow`, a fusão direcional, o faint-metal e todo o
+> registro rígido). Esta seção fica como registro do que foi medido e do porquê — o código e as
+> flags descritos aqui **não existem mais**, e nada aqui deve ser lido como documentação de uso.
+
 Caso real (Raspberry Pi 2 ao sol duro): nenhum modo `--shadow` resolvia a sombra dura, e a
 simetria não se aplica. Ideia (sessão `/ptoo`): **duas fotos, mudando só o lado da luz** —
 girar **base+peça juntas** ~180° em relação ao sol e refotografar. As duas retificações ancoram
 no mesmo alvo impresso → mesmo canvas métrico; em cada foto o lado **iluminado** tem borda limpa.
-`--in2 <foto2>` (tudo automático; ver [design.md](design.md) §Pipeline 2b e [manual.md](manual.md)):
+`--in2 <foto2>` fazia tudo sozinho:
 
 - **Registro rígido** (`_register_masks`): quartos {0,90,180,270}° + refino fino ±4° + translação
   ±10 mm, pontuados por **IoU × textura (ZNCC)**. Lições que viraram código: o IoU puro elegia
@@ -576,19 +580,133 @@ tudo, então `P.chaikin(...)` segue valendo e os 99 nomes que o editor e os test
 `P.*` continuam resolvendo. O arquivo caiu de **4083 → 3644** linhas. O resto do split
 (vision/fitting/svgout/cli) fica para quando doer. Suíte **271 → 277** verde.
 
+## v0.19 — traço a caneta soberano (`--trace`)
+
+> A flag descrita aqui (`--trace <scan>` sobre uma foto) foi substituída na **v0.22** pelo
+> `--traced`, em que o scan é a entrada única. O que esta seção mede sobre o *traço em si*
+> (limiar de tinta, selagem, limpeza da borda) continua valendo; o que ela diz sobre **alinhar a
+> foto** deixou de existir.
+
+Até aqui todo esforço foi **medir melhor a foto** (histerese, textura, watershed, fusão de 2
+fotos, contorno humilde). Duas fontes de erro ficaram de fora porque nenhuma base as corrige: a
+**paralaxe** da altura da peça e a **sombra de contato**. Esta versão troca a *fonte* em vez de
+refinar a medição: apoiar a peça na base, **fotografar**, **contornar a caneta**, retirar a peça e
+**escanear a folha**. Um scan é ortográfico por construção e não tem sombra. `--trace <scan.jpg>` é
+soberano no contorno; a foto de `--in` vira só o fundo do overlay e do `--edit`.
+
+**A silhueta é o miolo, não o traço.** O scan não mostra a peça: mostra uma faixa de riscos
+hachurada com rabiscos soltos por fora. `segment_trace` toma a **maior região fechada** pela tinta
+— só o lado de dentro conta, e ele não depende da largura nem da regularidade dos riscos. Medido no
+`thermpro_traced.jpg`: 70,4 × 73,5 mm (≈4611 mm²), **estável de 0,40 a 0,75** de limiar e de 0 a
+1 mm de selagem; a segunda região fechada é **60× menor**, o que faz de "a maior" um critério
+folgado. O teto `TRACE_INK_FRAC = 0.60` existe por causa das **guias impressas** do `base.svg`
+(#cccccc ≈ 0,80×fundo): o anel de nadir fecha uma região *maior* que a peça e venceria se contasse
+como tinta. O closing que sela falhas do traço é **desfeito** por dilatação geodésica dentro da
+tinta original (4606,8 → 4626,4 mm²) — sem isso a borda sairia meio milímetro p/ dentro.
+
+**A peça não estava onde foi traçada.** Medição que mudou o desenho: sem alinhar, **13,0%** da peça
+da foto caía fora do contorno traçado — ela é retirada da base p/ escanear e voltou deslocada
+7,8 mm. Com o registro rígido do `--in2` reaproveitado, **0,02%**. Duas descobertas no caminho:
+(1) registrar **com** os grays *piora* (1,29% fora) — scan de tinta e foto do objeto são
+modalidades diferentes e o ZNCC não correlaciona, então aqui o score é **IoU puro**; (2) sem a
+textura para desempatar, uma peça quase simétrica **empata os quartos de volta** (0°→0,9456 contra
+180°→0,9470, 0,15% de diferença) e o score puro entregava o overlay **de cabeça p/ baixo**. Daí
+`_pick_registration` com faixa de empate: dentro dela vence o **menor giro**. O `--in2` mantém
+`tie_rel=0` e continua byte-idêntico.
+
+**O que caiu de graça e o que teve de ser vetado.** A máscara do traço substitui a da foto **antes**
+do `--level`, então `raw_mask` — a referência do gate `contém` — passa a ser o traço, que é o que a
+ferramenta promete entregar; `--symmetry`, `--mask-smooth-mm`, o replay do sidecar e o
+`write_overlay` seguem sem tocar em nada. `--level auto` virou **implícito** (a peça é apoiada à
+mão; medido +1,85° de inclinação no traço). `--humble` foi **vetado**: ele inspeciona o gray da
+foto, que não manda mais na geometria, e no traço não existe vão sem evidência. `--in2` é
+**incompatível** — fundir p/ depois descartar seria só custo. E o sidecar `.adjust.json` mudou de
+dono: vai p/ o lado do **scan**, porque os pins valem p/ a silhueta que os produziu e as duas fontes
+diferem ~1,3 mm por lado (a caneta risca por fora — folga bem-vinda num pocket, e por isso não há
+knob de compensação).
+
+**A primeira entrega tremia — e o gate não podia acusar.** Rodando no par real, a borda saiu
+visivelmente mais suja que a da foto. O `contém` marcava 0,9999 e não ia reclamar nunca: ele mede
+contra o próprio traço, então uma silhueta trêmula valida uma curva trêmula. O `boundary_roughness`
+também não servia de alarme — ele é confundido pela **curvatura** (dá 5,7 na foto limpa, só porque
+os cantos têm raio 6 mm). Com a métrica certa — **perímetro excedente sobre o próprio low-pass** —
+o problema apareceu: traço cru **4,03%** contra **2,34%** da foto.
+
+A causa é que a união crua da tinta guarda os dois erros de mão do traço hachurado: o risco que
+escapou p/ **dentro** (morde o miolo, e a mordida encolhe o pocket bem onde a peça precisa caber) e
+o trecho onde **nenhum risco encostou** (o miolo vaza p/ fora). Os dois **sobrevivem ao
+`--smooth-mm`**, porque o ajuste ancorado ancora justamente nos extremos da silhueta — a limpeza
+tinha de ser na MÁSCARA. `TRACE_SMOOTH_MM = 0.5` (flag `--trace-smooth-mm`) reusa o
+`regularize_silhouette` dentro do `segment_trace`: tremida **4,03% → 1,82%**, abaixo da foto, com a
+borda andando ≤ 0,38 mm e a bbox 0,25 mm. Raio maior não compra tremida (1,6% a partir de 1 mm) e
+custa envelope. **Limite declarado e testado:** limpa ruído na escala da caneta; um trecho LARGO
+sem traço sobrevive — ali não há evidência, e inventá-la seria pior que mostrar o buraco. Os
+ressaltos reais da peça (as borrachas laterais do thermpro) são maiores que o raio e ficam de pé.
+
+Resultado no par real: `obj 70,00 × 73,12`, `contém 1,0000` (com `--min-dist 0.6`), peça 99,91%
+dentro do traço, tremida **abaixo da foto**. Suíte **277 → 313** verde; `--in thermpro.jpg` sozinho
+e com `--in2` continuam **byte a byte** iguais.
+
+## v0.22 — uma imagem por execução: sai o `--in2`, o traço vira `--traced`
+
+Decisão do dono do repo (2026-08-11): **remover de vez a fusão 2-fotos**, mantendo a opção do
+traço a caneta — mas como **qualificador da entrada**, não como segunda imagem. `--in` passa a
+aceitar as duas fontes possíveis e `--traced` diz qual delas é: sem a flag, é a foto do objeto;
+com ela, é o scan da folha contornada. Uma imagem por execução, nos dois modos.
+
+**O prêmio não é "menos uma flag" — é a deleção do registro rígido.** O subsistema
+`_register_masks`/`_pick_registration`/`_rot_about`/`fuse_masks`/`align_photo_to_trace` (273
+linhas) existia p/ servir dois clientes: a fusão do `--in2` e o alinhamento foto↔traço. Sem o
+`--in2`, e com o traço virando a entrada única (o fundo do overlay/`--edit` sai da **mesma**
+retificação que a geometria), **nenhum dos dois clientes sobra** e o bloco inteiro saiu. Com ele
+foram embora os dois piores defeitos conhecidos do projeto, sem que nenhum precisasse ser
+consertado: o **giro de 180° não detectado** no traço (a foto vinha de cabeça p/ baixo no editor,
+e nenhuma métrica acusava — a silhueta simplesmente não carrega essa informação: espelhada e
+não-espelhada diferiam 0,0001 de IoU) e o **travamento na família 90°** do `--in2`. Os planos
+`melhorias/v0.20.md` (orientação do registro) e `melhorias/v0.21.md` (tese da foto única)
+existiam p/ atacar exatamente isso; foram **fechados por deleção** e removidos do staging.
+
+**O que se perdeu, declarado.** O predicado **faint-metal** saiu junto: ele só ligava no modo 2
+fotos, porque era a fusão direcional que removia a sombra que ele readmite (o corte `S ≥ fundo+10`
+também pega sombra, S≈25). Promovê-lo a flag própria entregaria um controle que a própria doc
+chamava de proibitivo em foto única. As peças que dependiam dele — conectores RJ45/USB do
+Raspberry Pi, carcaça creme ≈ papel — são hoje caso do `--traced`, que resolve o problema na
+fonte em vez de compensá-lo: a caneta enxerga o que a câmera não separa do papel. Saíram também
+`--fuse-grow`, a fusão direcional e o truque do `--in2` com a mesma foto.
+
+**Modo traço, agora.** `--traced` troca **só o estágio 2** (`segment_trace` no lugar do
+`segment_tool`); do contorno em diante o caminho é idêntico ao da foto, então `--min-dist`,
+`--smooth-mm`, `--symmetry`, `--shape`, `--faithful`, `--edit` e `--inkscape` valem igual — era o
+pedido explícito ao remover o `--in2`. As flags que agem no `segment_tool` (`--shadow`,
+`--val-frac`) ficam inertes e **a CLI avisa**, em vez de deixar o usuário calibrar um controle
+morto; `--humble` segue vetado e `--level auto` segue implícito. O sidecar `.adjust.json` deixou
+de precisar do desvio `_adjust_key`: como a entrada **é** a fonte da geometria nos dois modos, ele
+mora sempre ao lado de `--in`, e pins de uma silhueta nunca caem na outra.
+
+Resultado no scan real (`thermpro_traced.jpg`, com o sidecar de 50 pins/45 trechos fixos):
+`obj 70,38 × 73,08`, `pocket 70,39 × 73,23` (folga +0,01/+0,16), **contém 1,0000** — melhor que o
++0,09/+0,17 medido no workaround manual da v0.20. `photo_to_outline.py` caiu de **3919 → 3549**
+linhas; suíte **313 → 302** verde. O modo foto saiu **byte a byte idêntico** ao de antes (mesmo
+MD5 do `thermpro.svg` com os mesmos params) — o que se removeu dele eram só ramos inalcançáveis
+sem `--in2`.
+
 ## Pendências / roadmap
 
-- **Objeto claro/dessaturado** (peça metálica fosca) confundindo-se com o miolo branco: **em 2
-  fotos, resolvido** pelo predicado faint-metal (v0.9); carcaça **creme≈papel** coberta pelo
-  truque `--in2` com a MESMA foto + contorno humilde (v0.12), que remove o halo readmitido; em
-  **foto única** segue o limite — uma variante de **base escura** resolveria.
-- **Paralaxe pela altura** segue sem correção geral (nenhuma base resolve); hoje só mede e avisa.
-  O modo 2 fotos com protocolo rígido (girar base+peça juntas, câmera no mesmo lugar) a torna
-  simétrica e inócua p/ a fusão. Futuro: correção por altura conhecida.
+- **Objeto claro/dessaturado** (peça metálica fosca) confundindo-se com o miolo branco: em **foto**
+  segue o limite (o faint-metal saiu com o `--in2` na v0.22 — sozinho ele admite a sombra junto).
+  Caminho hoje: **`--traced`**. Uma variante de **base escura** resolveria na foto — deixou de ser
+  opcional e virou a pendência real deste item.
+- **Paralaxe pela altura** segue sem correção geral **na foto** (nenhuma base resolve); hoje só
+  mede e avisa. **Contornada de vez pelo `--traced`**, que não fotografa a borda: um scan é
+  ortográfico. Futuro: correção por altura conhecida, p/ quem não quiser pegar a caneta.
 - **Ondulação residual** em bordas de alto contraste (laranja↔bezel) — revisitar com **mais
   fotos-exemplo** antes de calibrar mais fino (evitar overfit).
 - **Resíduos do `--shadow texture`**: a umbra caiu p/ ~0,5–1,5 mm com o watershed (v0.8); o
   **gume claro/especular** do corpo cinza ainda some no fundo claro (localização de borda).
-- **Fusão 2-fotos:** canto sombrio nas DUAS fotos vira nick (~1,5 mm no Pi) — candidato a
-  fechamento local guiado pelas bordas das duas máscaras; avaliar com mais peças.
+- **`pan_mm` anuncia um efeito que não tem** (medido na v0.20: sidecar com pan 0.0, 0.5 e 3.0 dá
+  SVG byte a byte idêntico — a translação se cancela três vezes, e um pocket transladado é a mesma
+  forma). Precisa virar efeito real ou documentação honesta de que é auxílio de visualização.
+- **Algoritmos alternativos p/ o traço.** Com `--traced` sendo um modo declarado, o estágio 2 pode
+  ganhar variantes (linha central da faixa em vez do miolo, tratamento de traço aberto, etc.).
+  Nada disso deve entrar sem medição contra o `segment_trace` atual, que já está aferido.
 - **Avisar** quando o contorno tocar a borda da imagem (peça grande/descentrada).

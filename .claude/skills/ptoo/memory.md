@@ -33,7 +33,7 @@ CONDICIONAL: --traced — SÓ se o usuário tiver o scan do contorno a caneta, q
   canto vira ARCO → min-dist rege só trechos LIVRES. Facetou curva gentil ou perdeu aresta →
   --line-tol ↓0.2 (conservador) / ↑0.5 (agressivo). --line-tol 0 = legado puro (A/B barato).
 - v0.7: contém mede contra a silhueta PRÉ-mask-smooth, tolerância 0.3 mm (sessões < v0.7 NÃO
-  comparam). AVISO "removeu saliência convexa" → --mask-smooth-keep-bumps, NÃO mexa nas rampas
+  comparam). WARNING "removeu saliência convexa" → --mask-smooth-keep-bumps, NÃO mexa nas rampas
   (não é densidade). Espigões finos (recuo ≥0.3, boca ≤3 mm) já são preservados.
 - --mask-smooth-mm ~1.5–2 p/ borda PRETA ondulada: age na FONTE, ortogonal ao contém — NÃO é rampa. v0.8: no --shadow texture o watershed expulsa a UMBRA (resíduo ~0.5–1.5 mm) — ver no zoom.
 - SOMBRA DURA (sol), METAL CLARO ≈ papel e PEÇA CREME ≈ papel: na FOTO, sem saída desde a v0.22
@@ -53,7 +53,7 @@ CONDICIONAL: --traced — SÓ se o usuário tiver o scan do contorno a caneta, q
 - PLACA (PCB) com CONECTORES SALIENTES (metal claro que sai do retângulo, ex.: Raspberry Pi):
   caminho GENÉRICO, NÃO --shape rect (o retângulo excluiria ou torceria p/ os conectores, como o
   soquete do TC1). Metal ≈ papel só se recupera com --traced; --mask-smooth-mm come CADA bump de conector
-  (AVISO "saliência convexa") → --mask-smooth-keep-bumps é OBRIGATÓRIO. min-dist 10
+  (WARNING "saliência convexa") → --mask-smooth-keep-bumps é OBRIGATÓRIO. min-dist 10
   fecha SEM pins (Pi: 0.9999 folga +0.07); COM pins o ótimo da rampa depende da DENSIDADE de pins:
   17 pins → md10 arqueia p/ dentro (folga X NEG 0.9995), ótimo ~5 (5→0.9998; 2.5→0.9996); 9 pins →
   md10 NÃO arqueia (folga +0.31, 0.9999, 48 Bez) e VENCE (menos nós). Menos pins = corda mais livre
@@ -63,7 +63,7 @@ CONDICIONAL: --traced — SÓ se o usuário tiver o scan do contorno a caneta, q
   intocado em todo passe; o resto (amarelo) é do algoritmo. Duplo-clique num nó alterna
   fixo↔calculado sem movê-lo (fixa no lugar / solta p/ recalcular). Consequência p/ o calibrador:
   onde há trecho fixo, --min-dist/--smooth-mm/--pocket-eps NÃO mudam nada — o campo de trabalho
-  é só o amarelo. Status/stdout mostram `N pins · M trechos fixos`. AVISO "segmento fixo NÃO
+  é só o amarelo. Status/stdout mostram `N pins · M trechos fixos`. WARNING "segmento fixo NÃO
   costurado" (detecção mudou > 15 mm entre passes) → NÃO compensar por param; refazer o trecho
   no --edit. Nunca re-rodar sem --edit após um edit com trechos fixos: o amarelo é recomputado
   e sobrescreve a curva finalizada.

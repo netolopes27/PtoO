@@ -339,16 +339,19 @@ embutir folga no próprio SVG.
 
 ## 5. Saída e inspeção (não mudam a geometria)
 
-- **`--in` / `-i` `<foto>`** — entrada (obrigatório). Convenção do repo: fotos de itens mapeados
-  ficam em **`images/`** (`--in images/foo.jpg`); só a amostra `thermpro.jpg` e a `base.svg` ficam
-  na raiz. Ver [AGENTS.md](../AGENTS.md) §Convenções.
+- **`--in` / `-i` `<imagem>`** — entrada (obrigatório): a **foto** do objeto ou, com `--traced`,
+  o **scan** do traço a caneta (uma imagem só, nos dois casos). Convenção do repo: as imagens dos
+  itens mapeados ficam em **`images/`** (`--in images/foo.jpg`); só as fixtures `thermpro.jpg` /
+  `thermpro_traced.jpg` e a `base.svg` ficam na raiz. Ver [AGENTS.md](../AGENTS.md) §Convenções.
 - **`--out` / `-o` `<arquivo.svg>`** — saída; default `<in sem extensão>.svg` (**ao lado da
-  entrada** — com a foto em `images/`, o SVG e os `_overlay_*` saem em `images/` sem `--out`).
+  entrada** — com a imagem em `images/`, o SVG e os `_overlay_*` saem em `images/` sem `--out`).
+  Com `--traced` vale passá-lo **explícito** para o entregável não herdar o sufixo `_traced` do
+  nome do scan.
 - **`--inkscape`** (default off) — gera também o overlay **SVG editável** `_overlay_<nome>.svg`
-  (foto retificada embutida + Béziers em camadas, no referencial mm) para ajuste fino no Inkscape.
-  O overlay **PNG** de conferência (contorno sobre a foto) sai **sempre**.
+  (entrada retificada embutida + Béziers em camadas, no referencial mm) para ajuste fino no
+  Inkscape. O overlay **PNG** de conferência (contorno sobre a entrada) sai **sempre**.
 - **`--edit`** (default off) — abre o **editor de nós** (GUI tkinter, stdlib, rótulos em inglês):
-  foto retificada de fundo + nós da curva como alças. **Arraste** = mover · **clique na curva** =
+  entrada retificada de fundo (com `--traced`, o próprio traço) + nós da curva como alças. **Arraste** = mover · **clique na curva** =
   inserir · **botão-direito** = excluir · **roda** = zoom no cursor · **Ctrl+arrasto** = pan de
   vista. **Shift+clique** seleciona nós (sem teto); com seleção ativa, o próximo clique **move o
   grupo** (o Δ do 1º selecionado vale p/ todos — mover ponto a ponto sem arrastar). Com 2
@@ -426,7 +429,39 @@ embutir folga no próprio SVG.
     passe** (fixa rotate/pan e os pontos/setores fortes uma vez), além do último.
 - **`--debug-dir <dir>`** — grava os estágios intermediários (retificação, iluminação,
   segmentação) para inspeção.
-- **`--name <nome>`** — rótulo do contorno no SVG; default = nome da foto.
+- **`--name <nome>`** — rótulo do contorno no SVG; default = nome da entrada.
+
+### Saída na tela e códigos de saída (o que automatizar consome)
+
+Três linhas no stdout, com **chaves estáveis** — é este o contrato que a skill `/ptoo` parseia:
+
+```
+OK  <entrada>  ->  <saida.svg>
+    overlay <png> [| inkscape <svg>]
+    POCKET <N> Béziers | obj WxH | pocket WxH (folga ±x/±y) | contém 0.NNNN [| shape … | firme NN% | flags N]
+```
+
+- Modo **FIEL** (`--faithful`): a linha vira `FIEL <N> Béziers | obj WxH | encaixe 0.NNNN` — a
+  chave de cobertura muda de `contém` p/ `encaixe`, e **não há** `pocket`/`folga`.
+- Modo **`--polyline`**: a linha vira `polyline | obj WxH` — **sem** contagem de Béziers e **sem**
+  métrica de cobertura (não há curva a medir). Quem automatiza não deve esperar `contém` aqui.
+- Fluxo **`--edit`**: a 1ª linha ganha o sufixo ` (editado)` e a de métricas vira
+  `EDITADO <N> Béziers | obj … | contorno … | contém 0.NNNN`,
+  seguida de `ajuste salvo: rot … · pan … · N pins · M trechos fixos → <sidecar>` (ou
+  `ajuste zerado: sidecar removido`). Nas execuções seguintes o sidecar reaparece como
+  `ajuste manual aplicado: …`.
+- **stderr** carrega os avisos, em **dois prefixos** (quem parseia precisa dos dois):
+  `AVISO: …` nos que acompanham as métricas do passe (`pocket não contém 100%`, `trecho incerto
+  de ~N mm perto de (x,y)`) e `WARNING: …` nos emitidos pelo `warn()` do pipeline (flag inerte
+  ou ignorada, saliência convexa removida, `--shape` em fallback, traço ambíguo). Sem prefixo,
+  como notas de estado: `auto-nível: peça girada …` e `traço: --level auto implícito`.
+
+| Código | Quando | O que fazer |
+|---|---|---|
+| `0` | sucesso | — |
+| `2` | erro de **argumento** (argparse) ou de **arquivo** (imagem não encontrada/ilegível, `--out` apontando p/ pasta, disco cheio) | corrigir o comando/caminho; não é calibração |
+| `3` | **retificação ArUco falhou** (`GridDetectionError`) ou traço **aberto**/miolo abaixo do piso | problema da **imagem**, não dos parâmetros: reimprimir/refotografar/rescanear. Não gaste tentativas de calibração |
+| `4` | **`--edit` inviável**: detecção degenerada (nenhuma curva p/ editar), o editor não abriu (tkinter ausente/sem display) ou o contorno voltou vazio | **nada foi gravado**. Sem GUI disponível, rode a mesma chamada **sem `--edit`** p/ ter a saída automática; detecção degenerada = conferir o overlay e os parâmetros de segmentação |
 
 ---
 
@@ -442,7 +477,7 @@ embutir folga no próprio SVG.
 | corpo **cinza-neutro** + **sombra projetada** vaza no pocket (balão p/ um lado) | `--shadow texture` |
 | corpo cinza-neutro **sem** sombra projetada / obj sai pequeno (só o clipe) | ↑`--val-frac` (~0.68) |
 | `--mask-smooth-mm` arredondou uma **saliência convexa real** (aba) | + `--mask-smooth-keep-bumps` |
-| AVISO `--mask-smooth-mm removeu uma saliência convexa` (e contém caiu) | + `--mask-smooth-keep-bumps` (ou ↓`--mask-smooth-mm`) |
+| WARNING `--mask-smooth-mm removeu uma saliência convexa` (e contém caiu) | + `--mask-smooth-keep-bumps` (ou ↓`--mask-smooth-mm`) |
 | peça simétrica com contorno ruidoso/torto | `--symmetry vertical\|horizontal` (eixo do objeto) |
 | peça apoiada **levemente torta** na base (arestas inclinadas ~0.5–5°) | `--level auto` (antes da simetria); ajuste manual fino = modo **Rotate** do `--edit` (salvo no sidecar `.adjust.json`, reaplicado em toda execução) |
 | sombra inflou **um lado** de peça simétrica (eixo detectado puxado) | `--edit` → Symmetry on → arrastar o eixo → **Mirror** com o lado bom |

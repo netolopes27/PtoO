@@ -3453,9 +3453,10 @@ def _main(argv=None):
         # Flags de FOTO no modo traço: o segment_tool nem é chamado, então elas não
         # mudam nada. Avisar é o que impede o usuário de gastar passes calibrando um
         # controle inerte (a alavanca do traço é --trace-smooth-mm).
+        # `--humble on` fica de FORA: o veto dele já avisa lá no pipeline, com o motivo
+        # específico (a caneta é a evidência) — repetir aqui só faria barulho duplo.
         inert = [f for f, on in (("--shadow", args.shadow != "off"),
-                                 ("--val-frac", args.val_frac != SEG_VAL_FRAC),
-                                 ("--humble on", args.humble == "on")) if on]
+                                 ("--val-frac", args.val_frac != SEG_VAL_FRAC)) if on]
         if inert:
             warn(f"{', '.join(inert)} ignorado(s) com --traced: essas flags agem na "
                  "segmentação da FOTO, e a geometria aqui vem do traço a caneta "

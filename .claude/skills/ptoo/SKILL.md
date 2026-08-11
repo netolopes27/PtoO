@@ -134,8 +134,8 @@ consertável por parâmetro (não há evidência ali): conserte no `--edit` (pin
 daquele lado.
 
 **Diagnóstico próprio, no stderr** (leia junto com as métricas):
-- `AVISO … segunda região fechada` = traço ambíguo (duas peças? contorno duplo?); a CLI segue com a
-  maior — **confira no overview** antes de aceitar.
+- `WARNING: --traced: há uma segunda região fechada …` = traço ambíguo (duas peças? contorno
+  duplo?); a CLI segue com a maior — **confira no overview** antes de aceitar.
 - `ERRO … traço aberto` / região fechada abaixo do piso → **exit 3**: problema do **scan**, não dos
   params. Pare como na falha de ArUco, sem gastar passes, e reporte (fechar o vão a caneta e
   rescanear a folha inteira).
@@ -185,16 +185,25 @@ daquele lado.
    .venv/Scripts/python photo_to_outline.py --in images/<imagem> --out images/<name>.svg \
        [--traced] <params-atuais> --inkscape --debug-dir _debug/ptoo_<name>
    ```
-   Se sair `ERRO: retificação pela base ArUco falhou` → **pare imediatamente**, NÃO gaste passes;
-   reporte que é problema da imagem (imprimir base.svg em A4 100%, refotografar perto do nadir ou
-   rescanear a folha inteira, marcadores visíveis, dict casando). Mesma regra p/ o exit 3 do traço
-   aberto/ambíguo (§Modo traço).
+   **Cheque o código de saída antes de qualquer outra coisa** (tabela completa no
+   [manual §5](../../../docs/manual.md)); só `0` é passe válido:
+
+   | código | leitura | o que fazer |
+   |---|---|---|
+   | `2` | erro de **argumento** ou de **arquivo** | é bug do SEU comando (flag errada, caminho errado) — conserte e repita; **não conta como passe** |
+   | `3` | `ERRO: retificação pela base ArUco falhou`, ou traço aberto/miolo abaixo do piso | problema da **imagem**, não dos params: **pare imediatamente**, NÃO gaste passes, e reporte (imprimir base.svg em A4 100%, refotografar perto do nadir ou rescanear a folha inteira, marcadores visíveis, dict casando; traço aberto → fechar o vão a caneta e rescanear) |
+   | `4` | só no `--edit`: detecção degenerada, editor não abriu (tkinter/sem display) ou contorno vazio | **nada foi gravado**. Detecção degenerada → é diagnóstico de segmentação: olhe o overlay e conserte os params. Editor não abriu → avise o usuário e siga o laço **sem** `--edit` (a regra da GUI obrigatória cede a um impedimento de ambiente, mas isso TEM de aparecer no relatório final) |
 
 2. **Parseie o stdout** (linha compacta de métricas `key valor | …`):
    - `obj W x H` → objeto medido (mm)
    - `pocket W x H (folga ±x/±y)` → **clearance** = (±x, ±y)
-   - `contém 0.NNNN` → **contém** (no `--faithful` a chave é `encaixe`)
-   - nº de Béziers no início da linha; `AVISO: pocket não contém 100%` (stderr).
+   - `contém 0.NNNN` → **contém** (no `--faithful` a linha começa com `FIEL` e a chave é `encaixe`,
+     sem `pocket`/`folga`; com `--polyline` a linha é só `polyline | obj WxH` — **sem** métrica de
+     cobertura, e por isso `--polyline` não serve ao laço: nunca o use aqui)
+   - nº de Béziers no início da linha; `AVISO: pocket não contém 100%` (stderr). **Dois prefixos
+     no stderr:** `AVISO:` acompanha as métricas do passe, `WARNING:` vem do `warn()` do pipeline
+     (flag inerte/ignorada, saliência convexa removida, `--shape` em fallback, traço ambíguo) —
+     grepar só por um dos dois perde metade dos diagnósticos ([manual §5](../../../docs/manual.md)).
    - com `--traced`, o stderr traz `traço: --level auto implícito` e, se houver, os avisos de traço
      ambíguo/flag inerte — leitura e reação na §Modo traço.
 
@@ -257,7 +266,7 @@ Controles completos no [manual](../../../docs/manual.md) §`--edit` (não duplic
   `…_traced.adjust.json` com `--traced`) e é reaplicado LITERAL em todo
   passe (pins deformam a silhueta; segmentos substituem o arco pela geometria salva). **O
   algoritmo NÃO mexe em setor fixo** → onde há segmento fixo, `--min-dist`/`--smooth-mm`/
-  `--pocket-eps` **não mudam nada**: seu campo de trabalho é só o contorno **amarelo**. `AVISO:
+  `--pocket-eps` **não mudam nada**: seu campo de trabalho é só o contorno **amarelo**. `WARNING:
   segmento fixo NÃO costurado` (detecção mudou demais entre passes) → **não** compense por
   parâmetro; avise o usuário p/ refazer o trecho no `--edit`.
 - **Rotate/Pan** (giro/deslocamento fino de foto+contorno) e **Symmetry/Mirror** (conserta lado
@@ -307,7 +316,7 @@ Após o laço (mesmo tendo convergido), produza um pacote de melhorias da CLI �
    `symmetrize_mask` (~:880), `regularize_silhouette` (~:917, base do `--mask-smooth-mm`/
    `--mask-smooth-keep-bumps` **e** da limpeza do traço), `extract_outline` (~:1180),
    `enforce_min_radius` (~:320), `fit_closed_beziers_anchored` (~:2245), a lógica de protuberância
-   (`PROTRUSION_DEV_MM`, ~:179) e, no CLI, `_resolve_level` (~:3164).
+   (`PROTRUSION_DEV_MM`, ~:179) e, no CLI, `_resolve_level` (~:3166).
 3. Entregue três coisas:
    - **(a)** diagnóstico em prosa, citando `file:line`;
    - **(b)** um **patch/diff proposto** (NÃO aplicado) com as mudanças sugeridas;

@@ -161,6 +161,14 @@ class TestApiFlow(ServerCase):
         self.assertEqual(status, 200)
         self.assertTrue(st2["edited"])
         self.assertEqual(st2["pinned"], [0])
+        _, st3 = self.jreq("POST", "/api/run", {"params": FAST})   # reaplica o pin
+        self.assertEqual(st3["edits"]["pins"], [[5.0, -5.0]])
+        status, st4 = self.jreq("POST", "/api/rotate", {"deg": 1.5})
+        self.assertEqual((status, st4["edits"]["rot_deg"]), (200, 1.5))
+        _, st5 = self.jreq("POST", "/api/clear_constraints", {})
+        self.assertEqual((st5["edits"]["pins"], st5["edits"]["rot_deg"]), ([], 1.5))
+        status, doc = self.jreq("POST", "/api/rotate", {"deg": "a lot"})
+        self.assertEqual((status, doc["error"]["code"]), (400, "bad_request"))
 
     def test_concurrent_runs_are_serialized(self):
         self.jreq("POST", "/api/open", {"path": self.img})

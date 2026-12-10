@@ -11,8 +11,11 @@
 #   GET  /api/state           estado da sessão (ou {"open": false})
 #   POST /api/open            {"path": "..."}                 → info da imagem
 #   POST /api/upload?name=..  corpo = bytes da imagem          → info da imagem
-#   POST /api/run             {"params": {...}, "edits": {...}} → state
+#   POST /api/run             {"params": {...}, "edits"?: {...}} → state
+#                             (sem "edits": reaplica as restrições correntes)
 #   POST /api/edit            {"op": ...}                       → state
+#   POST /api/rotate          {"deg": graus absolutos}          → state
+#   POST /api/clear_constraints                                 → state
 #   POST /api/save            {"path"?: "...", "name"?: "..."}  → {"path", "beziers"}
 #   GET  /api/rectified.png · /api/overlay.png · /api/outline.svg
 #
@@ -184,6 +187,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(s.run(doc.get("params"), doc.get("edits")))
                 if url.path == "/api/edit":
                     return self._json(s.edit(doc))
+                if url.path == "/api/rotate":
+                    return self._json(s.rotate(doc.get("deg")))
+                if url.path == "/api/clear_constraints":
+                    return self._json(s.clear_constraints())
                 if url.path == "/api/save":
                     path = doc.get("path") or s.default_svg_path()
                     if not path:

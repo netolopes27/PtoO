@@ -358,7 +358,13 @@ consulta em `v1/` (nunca importada).
 - [ ] F3.1 `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier
 - [ ] F3.2 Undo/redo, atalhos, aviso de alterações não salvas
 - [ ] F3.3 Medir, simetria, retas, giro fino, fixar nós
-- [ ] F3.4 Restrições aplicadas ao reajuste na sessão (§4.3)
+- [x] F3.4 Restrições aplicadas ao reajuste na sessão (§4.3)
+  — `run` sem `edits` reaplica giro + pins + segmentos fixos; nó movido vira pin, endireitar
+  fixa as pontas, mexer numa alça fixa o nó e os vizinhos; o resto (inserir/excluir nó
+  calculado, espelhar) conta em `free_edits`. Re-traçado LOCAL (`ptoo/editcurve.py`): fora
+  dos vizinhos da edição a curva continua bit a bit a ajustada (na v1 a curva toda virava
+  Catmull-Rom ao abrir); numa curva Catmull-Rom o resultado é idêntico ao da v1 (teste).
+  Desfazer/refazer na sessão; `rotate(deg)` gira pins e segmentos junto.
 - [ ] F3.5 Testes `node --test` + vetores compartilhados Python/JS
 
 ### F4 — Projeto e persistência

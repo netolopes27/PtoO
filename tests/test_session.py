@@ -169,11 +169,139 @@ class TestEdit(SessionCase):
         self.assertFalse(st["edited"])
         self.assertEqual(st["cubics"], self.st["cubics"])
 
-    def test_run_discards_free_edits(self):
+    def test_run_with_empty_edits_discards_everything(self):
         self.s.edit({"op": "move", "i": 0, "xy": [1.0, -1.0]})
-        st = self.s.run(FAST)
+        st = self.s.run(FAST, {})
         self.assertFalse(st["edited"])
         self.assertEqual(st["cubics"], self.st["cubics"])
+
+    def test_free_edits_are_counted_and_lost_on_rerun(self):
+        a, b = self.st["cubics"][2][0], self.st["cubics"][2][3]
+        st = self.s.edit({"op": "insert", "segment": 2,
+                          "xy": [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]})
+        self.assertEqual(st["free_edits"], 1)
+        st = self.s.run(FAST)                       # nada fixado: volta ao ajuste
+        self.assertEqual(st["free_edits"], 0)
+        self.assertFalse(st["edited"])
+        self.assertEqual(st["cubics"], self.st["cubics"])
+
+    def test_rerun_keeps_constraints(self):
+        # §4.3: um run sem `edits` reaplica as restrições da curva editada.
+        sil = self.s.result.silhouette
+        far = max(sil, key=lambda q: q[0])
+        pin = [far[0] + 0.8, far[1]]
+        i = min(range(len(self.st["nodes"])),
+                key=lambda k: np.hypot(self.st["nodes"][k][0] - pin[0],
+                                       self.st["nodes"][k][1] - pin[1]))
+        self.s.edit({"op": "move", "i": i, "xy": pin})
+        st = self.s.run(dict(FAST, min_dist_mm=5.0))
+        self.assertEqual(st["edits"]["pins"], [pin])
+        self.assertTrue(st["edited"])                # o pin aparece como nó fixado
+        self.assertEqual(len(st["pinned"]), 1)
+        self.assertEqual(st["nodes"][st["pinned"][0]], pin)
+        self.assertEqual(st["free_edits"], 0)
+        # reset volta à curva DESTE run (com o pin), não à de antes
+        st2 = self.s.edit({"op": "reset"})
+        self.assertEqual(st2["cubics"], st["cubics"])
+        st3 = self.s.clear_constraints()
+        self.assertEqual(st3["edits"]["pins"], [])
+        self.assertFalse(st3["edited"])
+
+    def test_undo_redo(self):
+        st1 = self.s.edit({"op": "move", "i": 0, "xy": [1.0, -1.0]})
+        st2 = self.s.edit({"op": "move", "i": 1, "xy": [2.0, -2.0]})
+        self.assertTrue(st2["can_undo"])
+        self.assertFalse(st2["can_redo"])
+        u = self.s.edit({"op": "undo"})
+        self.assertEqual(u["cubics"], st1["cubics"])
+        self.assertTrue(u["can_redo"])
+        u = self.s.edit({"op": "undo"})
+        self.assertEqual(u["cubics"], self.st["cubics"])
+        self.assertFalse(u["edited"])
+        self.assertError("nothing_to_undo", self.s.edit, {"op": "undo"})
+        r = self.s.edit({"op": "redo"})
+        self.assertEqual(r["cubics"], st1["cubics"])
+        self.s.edit({"op": "toggle_pin", "i": 3})    # edição nova apaga o redo
+        self.assertError("nothing_to_redo", self.s.edit, {"op": "redo"})
+        self.assertFalse(self.s.state()["can_redo"])
+
+    def test_reset_is_undoable(self):
+        st1 = self.s.edit({"op": "move", "i": 0, "xy": [1.0, -1.0]})
+        self.s.edit({"op": "reset"})
+        self.assertEqual(self.s.edit({"op": "undo"})["cubics"], st1["cubics"])
+
+    def test_edit_is_local(self):
+        # mexer num nó não re-traça a curva inteira: longe dele, a curva é a do ajuste
+        n = len(self.st["cubics"])
+        if n < 8:
+            self.skipTest("curve too short")
+        p = self.st["nodes"][4]
+        st = self.s.edit({"op": "move", "i": 4, "xy": [p[0] + 0.3, p[1]]})
+        same = [k for k in range(n) if st["cubics"][k] == self.st["cubics"][k]]
+        self.assertEqual(len(same), n - 4)
+
+    def test_handle_edit_pins_the_node_and_neighbors(self):
+        c = self.st["cubics"]
+        i = 3
+        p = c[i][0]
+        h = [p[0] + (c[i][1][0] - p[0]) * 1.5, p[1] + (c[i][1][1] - p[1]) * 1.5 + 0.3]
+        st = self.s.edit({"op": "handle", "i": i, "side": "out", "xy": h})
+        self.assertAlmostEqual(st["cubics"][i][1][0], h[0])
+        self.assertAlmostEqual(st["cubics"][i][1][1], h[1])
+        n = len(c)
+        self.assertEqual(set(st["pinned"]), {(i - 1) % n, i, (i + 1) % n})
+        self.assertIn(i, st["curve"]["sticky"])
+        segs = self.s.constraints()["segments"]
+        self.assertEqual(len(segs), 2)               # os dois trechos saem literais
+        self.assertError("bad_request", self.s.edit,
+                         {"op": "handle", "i": i, "side": "up", "xy": h})
+
+    def test_straighten_pins_its_endpoints(self):
+        st = self.s.edit({"op": "straighten", "i": 0, "j": 2})
+        k = st["lines"][0]
+        n = len(st["nodes"])
+        self.assertIn(k, st["pinned"])
+        self.assertIn((k + 1) % n, st["pinned"])
+        segs = self.s.constraints()["segments"]
+        self.assertEqual([s["line"] for s in segs], [True])
+
+    def test_rotate(self):
+        p = self.st["nodes"][0]
+        self.s.edit({"op": "move", "i": 0, "xy": [p[0] + 0.5, p[1]]})
+        st = self.s.rotate(2.0)
+        self.assertEqual(st["edits"]["rot_deg"], 2.0)
+        c = st["edits"]["center"]
+        pin = st["edits"]["pins"][0]
+        # o pin girou +2° em torno do pivô
+        a0 = np.arctan2(p[1] - c[1], p[0] + 0.5 - c[0])
+        a1 = np.arctan2(pin[1] - c[1], pin[0] - c[0])
+        self.assertAlmostEqual(np.degrees(a1 - a0), 2.0, places=6)
+        st = self.s.rotate(0.0)                      # volta: pin no lugar original
+        self.assertAlmostEqual(st["edits"]["pins"][0][0], p[0] + 0.5, places=9)
+        self.assertEqual(st["edits"]["rot_deg"], 0.0)
+        self.assertError("bad_request", self.s.rotate, "x")
+
+    def test_mirror_needs_an_axis(self):
+        self.assertIsNone(self.st["symmetry"]["axis"])
+        self.assertError("bad_request", self.s.edit, {"op": "mirror", "keep": "high"})
+
+    def test_symmetric_edits_move_the_pair(self):
+        st = self.s.run(dict(FAST, symmetry="vertical"), {})
+        sym = st["symmetry"]
+        self.assertEqual(sym["axis"], "vertical")
+        st = self.s.edit({"op": "mirror", "keep": "high"})
+        self.assertTrue(st["symmetry"]["active"])
+        self.assertEqual(st["free_edits"], 1)
+        n = len(st["nodes"])
+        i = next(k for k in range(n) if abs(st["nodes"][k][0] - sym["c"]) > 1.0)
+        p = st["nodes"][i]
+        st = self.s.edit({"op": "move", "i": i, "xy": [p[0] + 0.4, p[1] + 0.2]})
+        j = (n - i) % n
+        q = st["nodes"][j]
+        self.assertAlmostEqual(q[0], 2 * sym["c"] - (p[0] + 0.4), places=9)
+        self.assertAlmostEqual(q[1], p[1] + 0.2, places=9)
+        self.assertTrue(st["symmetry"]["active"])
+        self.assertEqual(set(st["pinned"]), {i, j})
 
     def test_constraints_feed_back_into_run(self):
         # Nó movido vira pin; reajustar com as restrições faz a silhueta passar por ele.

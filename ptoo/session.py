@@ -9,26 +9,33 @@
 #
 # Estado de uma sessão:
 #   - a imagem aberta e o seu Pipeline (cache por estágio — §4.2);
-#   - o último Result (curva AJUSTADA + métricas);
-#   - a curva EDITADA (nós on-curve, trechos retos, nós fixados), que nasce da
-#     ajustada no primeiro `edit` e passa a ser a curva corrente (WYSIWYG: o SVG
-#     salvo é exatamente ela).
+#   - o último Result (curva AJUSTADA + métricas) e as restrições com que rodou;
+#   - a curva EDITÁVEL (editcurve.EditCurve), que nasce da ajustada na primeira
+#     edição (ou já no run, se houver restrições) e passa a ser a curva corrente
+#     (WYSIWYG: o SVG salvo é exatamente ela);
+#   - o histórico de desfazer/refazer das edições.
 #
-# `run` sempre recomeça da curva ajustada: as edições livres se perdem, as
-# restrições (giro, pins, segmentos fixos) só sobrevivem se vierem em `edits` —
-# `constraints()` devolve as da curva editada no formato que `run` aceita. A regra
-# completa de reajuste com restrições é a F3.4.
+# Edições × reajuste (§4.3, F3.4): o que o usuário faz vira RESTRIÇÃO sempre que
+# possível — nó reposicionado vira pin; endireitar fixa as duas pontas da reta;
+# mexer numa alça fixa o nó e os vizinhos (os dois trechos saem literais). Um
+# `run` sem `edits` explícito reaplica essas restrições; o que não é restrição
+# (nó inserido e não movido, nó calculado excluído, espelhar) é recalculado — o
+# estado conta essas "edições livres" para o app avisar antes de perdê-las.
 # =============================================================================
 
 import os
 
 from ptoo import diag
 from ptoo import editcore as E
+from ptoo import editcurve as EC
 from ptoo.contour import CONTAIN_COVERAGE
+from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
 from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics
 from ptoo.rectify import GridDetectionError
 from ptoo.svg import _svg_from_cubics
+
+HISTORY_MAX = 200
 
 
 class SessionError(Exception):
@@ -59,16 +66,34 @@ def _index(v, n, what="index"):
     return v % n
 
 
+def _number(v, what):
+    if not isinstance(v, (int, float)) or isinstance(v, bool):
+        raise SessionError("bad_request", f"{what} must be a number (got {v!r})")
+    return float(v)
+
+
+def _rotate_segment(seg, deg, center):
+    a, b = E.rotate_nodes([seg["a"], seg["b"]], deg, center)
+    return {"a": a, "b": b, "line": seg["line"],
+            "cubic": tuple(E.rotate_nodes(list(seg["cubic"]), deg, center))}
+
+
 class Session:
     EDIT_OPS = ("move", "move_selection", "align", "insert", "delete", "straighten",
-                "toggle_pin", "reset")
+                "toggle_pin", "handle", "mirror", "reset", "undo", "redo")
 
     def __init__(self):
         self.image_path = None
         self.name = None
         self._pipeline = None
         self._result = None
-        self._edited = None        # {"nodes", "lines", "pinned", "cubics"} ou None
+        self._clear_edit_state()
+
+    def _clear_edit_state(self):
+        self._curve = None          # EditCurve ou None (= a curva ajustada, intocada)
+        self._free = 0              # edições livres (não sobrevivem a um reajuste)
+        self._undo = []             # [(curve|None, free)]
+        self._redo = []
 
     # ------------------------------------------------------------------ abrir
     def open(self, path, name=None):
@@ -95,7 +120,7 @@ class Session:
         self.name = name
         self._pipeline = Pipeline(img)
         self._result = None
-        self._edited = None
+        self._clear_edit_state()
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
 
@@ -115,11 +140,18 @@ class Session:
 
     # ------------------------------------------------------------------ rodar
     def run(self, params=None, edits=None):
-        """Roda o pipeline. `params`/`edits` em JSON (dict parcial) ou objetos."""
+        """Roda o pipeline. `params`/`edits` em JSON (dict parcial) ou objetos.
+
+        Sem `edits`, reaplica as restrições correntes (giro + pins + segmentos fixos
+        da curva editada, ou as do último run) — é o reajuste do §4.3. `edits={}`
+        roda sem nenhuma restrição."""
         self._need_pipeline()
         try:
             p = params if isinstance(params, Params) else Params.from_json(params)
-            e = edits if isinstance(edits, Edits) else Edits.from_json(edits)
+            if edits is None:
+                e = self._constraints() if self._result is not None else Edits()
+            else:
+                e = edits if isinstance(edits, Edits) else Edits.from_json(edits)
         except (TypeError, ValueError) as exc:
             raise SessionError("bad_params", str(exc)) from None
         try:
@@ -127,8 +159,19 @@ class Session:
         except GridDetectionError as exc:
             raise SessionError("grid_not_found", str(exc)) from None
         self._result = res
-        self._edited = None
+        self._clear_edit_state()
+        if (e.pins or e.segments) and res.cubics:
+            self._curve = self._curve_from_result(res)
         return self.state()
+
+    def _curve_from_result(self, res):
+        """Curva editável da saída do ajuste, com as restrições à mostra: cada pin vira
+        (ou encaixa num) nó fixado e os trechos retos fixos voltam a ser retas."""
+        base = EC.from_cubics(res.cubics)
+        nodes, pinned = E.snap_pins_to_nodes(base.nodes, list(res.edits.pins))
+        lines = E.lines_from_segments(nodes, res.edits.segments_for_constraints())
+        curve = EC.rebuild(base, nodes, lines, pinned=pinned)
+        return curve
 
     @property
     def result(self):
@@ -137,45 +180,62 @@ class Session:
     # ------------------------------------------------------------------ curva corrente
     @property
     def cubics(self):
-        """A curva CORRENTE: a editada, se houver; senão a ajustada."""
+        """A curva CORRENTE: a editável, se houver; senão a ajustada."""
         self._need_result()
-        return self._edited["cubics"] if self._edited else self._result.cubics
+        return self._curve.cubics if self._curve else self._result.cubics
 
     def metrics(self):
         self._need_result()
         r = self._result
-        if not self._edited:
+        if not self._curve:
             return dict(r.metrics)
-        m = compute_metrics(self._edited["cubics"], r.silhouette, r.silhouette_ref,
+        m = compute_metrics(self._curve.cubics, r.silhouette, r.silhouette_ref,
                             r.params, r.fit_report, r.humble_report)
         m["edited"] = True
         return m
 
+    def _symmetry(self):
+        """Eixo de simetria da detecção (fixo: não anda com as edições) e se as edições
+        estão espelhadas agora (pareamento canônico dos nós válido em torno dele)."""
+        r = self._result
+        axis = r.params.symmetry if r.params.symmetry in ("vertical", "horizontal") else None
+        if axis is None or not r.silhouette:
+            return None, None, False
+        x0, y0, x1, y1 = bbox(r.silhouette)
+        c = 0.5 * (x0 + x1) if axis == "vertical" else 0.5 * (y0 + y1)
+        nodes = self._curve.nodes if self._curve else E.nodes_from_cubics(r.cubics)
+        return axis, c, len(nodes) >= 3 and E.sym_check_pairing(nodes, axis, c)
+
     def state(self):
-        """Tudo que um cliente precisa para desenhar e julgar a curva corrente."""
+        """Tudo que um cliente precisa para desenhar, editar e julgar a curva corrente."""
         self._need_result()
         r = self._result
         m = self.metrics()
         notices = [n.to_json() for n in r.notices]
-        if self._edited and m["mode"] == "pocket" and m["contain"] < CONTAIN_COVERAGE:
+        if self._curve and m["mode"] == "pocket" and m["contain"] < CONTAIN_COVERAGE:
             notices.append(diag.Notice(
                 "pocket_undercontained",
                 f"The edited outline does not fully contain the part (contains "
                 f"{m['contain']:.4f} < {CONTAIN_COVERAGE:.2f}).",
                 {"contain": round(m["contain"], 4), "limit": CONTAIN_COVERAGE}).to_json())
+        cub = self.cubics
+        axis, c, active = self._symmetry()
         doc = {"name": self.name, "image": self.image_path,
                "params": r.params.to_json(), "edits": r.edits.to_json(),
                "mm_per_px": r.mm_per_px, "level_deg": r.level_deg,
                "rectified_size_px": [int(r.rectified.shape[1]), int(r.rectified.shape[0])],
                "silhouette": [[round(float(x), 3), round(float(y), 3)]
                               for (x, y) in r.silhouette],
-               "cubics": [[[float(x), float(y)] for (x, y) in b] for b in self.cubics],
-               "metrics": m, "notices": notices, "edited": bool(self._edited)}
-        if self._edited:
-            ed = self._edited
-            doc["nodes"] = [list(p) for p in ed["nodes"]]
-            doc["lines"] = sorted(ed["lines"])
-            doc["pinned"] = sorted(ed["pinned"])
+               "cubics": [[[float(x), float(y)] for (x, y) in b] for b in cub],
+               "nodes": [[float(b[0][0]), float(b[0][1])] for b in cub],
+               "lines": sorted(self._curve.lines) if self._curve else [],
+               "pinned": sorted(self._curve.pinned) if self._curve else [],
+               "metrics": m, "notices": notices, "edited": bool(self._curve),
+               "free_edits": self._free, "can_undo": bool(self._undo),
+               "can_redo": bool(self._redo),
+               "symmetry": {"axis": axis, "c": c, "active": active}}
+        if self._curve:
+            doc["curve"] = self._curve.to_json()       # o editor.js re-traça a partir dela
         return doc
 
     # ------------------------------------------------------------------ imagens
@@ -188,95 +248,186 @@ class Session:
         return encode_png(self._result.overlay())
 
     # ------------------------------------------------------------------ editar
-    def _start_edit(self):
-        if self._edited is None:
+    def _current_curve(self):
+        if self._curve is None:
             if not self._result.cubics:
                 raise SessionError("empty_outline",
                                    "nothing to edit: the detection produced no outline")
-            nodes = E.nodes_from_cubics(self._result.cubics)
-            self._edited = {"nodes": nodes, "lines": set(), "pinned": set(),
-                            "cubics": list(self._result.cubics)}
-        return self._edited
+            return EC.from_cubics(self._result.cubics)
+        return self._curve
 
     def edit(self, op):
-        """Aplica uma operação de edição de nós e devolve o novo `state()`.
+        """Aplica uma operação de edição e devolve o novo `state()`.
 
         op = {"op": nome, ...}; coordenadas em mm (referencial da silhueta):
-          move {i, xy}            · move_selection {sel, xy}  · align {sel, axis}
-          insert {segment, xy}    · delete {i}                · straighten {i, j}
-          toggle_pin {i}          · reset
-        Como na v1, todo nó REPOSICIONADO vira pin (restrição para o reajuste)."""
+          move {i, xy}          · move_selection {sel, xy}   · align {sel, axis}
+          insert {segment, xy}  · delete {i}                 · straighten {i, j}
+          toggle_pin {i}        · handle {i, side: in|out, xy}
+          mirror {keep: low|high} (precisa de simetria V/H nos parâmetros)
+          reset (volta à curva do último run) · undo · redo
+        Com a simetria ativa, mover/inserir/excluir/endireitar agem no par espelhado."""
         self._need_result()
         if not isinstance(op, dict) or op.get("op") not in self.EDIT_OPS:
             raise SessionError("bad_request",
                                f"op must be one of {', '.join(self.EDIT_OPS)}")
         kind = op["op"]
-        if kind == "reset":
-            self._edited = None
+        if kind in ("undo", "redo"):
+            src, dst = (self._undo, self._redo) if kind == "undo" else (self._redo, self._undo)
+            if not src:
+                raise SessionError("nothing_to_" + kind, f"nothing to {kind}")
+            dst.append((self._curve, self._free))
+            self._curve, self._free = src.pop()
             return self.state()
-        ed = self._start_edit()
-        nodes, lines, pinned = ed["nodes"], set(ed["lines"]), set(ed["pinned"])
+        if kind == "reset":
+            new_curve, free = (self._curve_from_result(self._result)
+                               if (self._result.edits.pins or self._result.edits.segments)
+                               else None), 0
+        else:
+            try:
+                new_curve, free = self._apply(kind, op, self._current_curve())
+            except ValueError as exc:
+                raise SessionError("bad_request", str(exc)) from None
+        self._undo.append((self._curve, self._free))
+        del self._undo[:-HISTORY_MAX]
+        self._redo.clear()
+        self._curve, self._free = new_curve, self._free + free if kind != "reset" else 0
+        return self.state()
+
+    def _apply(self, kind, op, c):
+        """Uma operação sobre a curva `c` → (curva nova, nº de edições livres)."""
+        nodes, lines, pinned = c.nodes, set(c.lines), set(c.pinned)
         n = len(nodes)
+        axis, ax_c, sym = self._symmetry()
         if kind == "move":
             i = _index(op.get("i"), n, "i")
-            nodes = E.move_node(nodes, i, _xy(op.get("xy")))
-            pinned.add(i)
-        elif kind == "move_selection":
+            xy = _xy(op.get("xy"))
+            if sym:
+                new = E.move_node_sym(nodes, i, xy, axis, ax_c)
+                pinned.update((i, E.mirror_index(i, n)))
+            else:
+                new = E.move_node(nodes, i, xy)
+                pinned.add(i)
+            return EC.rebuild(c, new, lines, pinned=pinned), 0
+        if kind == "move_selection":
             sel = [_index(i, n, "sel item") for i in op.get("sel") or []]
-            nodes = E.move_selection(nodes, sel, _xy(op.get("xy")))
-            pinned.update(sel)
-        elif kind == "align":
+            new = E.move_selection(nodes, sel, _xy(op.get("xy")))
+            return EC.rebuild(c, new, lines, pinned=pinned | set(sel)), 0
+        if kind == "align":
             sel = [_index(i, n, "sel item") for i in op.get("sel") or []]
             if op.get("axis") not in ("vertical", "horizontal"):
                 raise SessionError("bad_request", "axis must be vertical or horizontal")
-            nodes = E.align_selection(nodes, sel, op["axis"])
-            if len(sel) >= 2:
-                pinned.update(sel)
-        elif kind == "insert":
-            j = _index(op.get("segment"), n, "segment")
-            old = nodes
-            nodes = E.insert_node(nodes, j, _xy(op.get("xy")))
-            lines = E.remap_lines_insert(lines, j)
-            pinned = E.remap_pinned(old, pinned, nodes)
-            pinned = E.pin_inserted_nodes(old, nodes, pinned)
-        elif kind == "delete":
+            if len(sel) < 2:
+                raise SessionError("bad_request", "align needs at least two nodes")
+            new = E.align_selection(nodes, sel, op["axis"])
+            return EC.rebuild(c, new, lines, pinned=pinned | set(sel)), 0
+        if kind == "insert":
+            k = _index(op.get("segment"), n, "segment")
+            xy = _xy(op.get("xy"))
+            if sym:
+                new, lines2 = E.insert_node_sym(nodes, lines, k, xy, axis, ax_c)
+            else:
+                new, lines2 = E.insert_node(nodes, k, xy), E.remap_lines_insert(lines, k)
+            pinned2 = E.pin_inserted_nodes(nodes, new, E.remap_pinned(nodes, pinned, new))
+            added = [i for i, p in enumerate(new) if p not in set(nodes)]
+            free = sum(1 for i in added if i not in pinned2)
+            return EC.rebuild(c, new, lines2, pinned=pinned2), free
+        if kind == "delete":
             i = _index(op.get("i"), n, "i")
-            if n <= 3:
+            if sym:
+                new, lines2 = E.delete_node_sym(nodes, lines, i, axis, ax_c)
+            else:
+                new = E.delete_node(nodes, i) if n > 3 else list(nodes)
+                lines2 = E.remap_lines_delete(lines, i, n) if n > 3 else lines
+            if len(new) == n:
                 raise SessionError("min_nodes", "an outline needs at least 3 nodes")
-            old = nodes
-            nodes = E.delete_node(nodes, i)
-            lines = E.remap_lines_delete(lines, i, n)
-            pinned = E.remap_pinned(old, pinned, nodes)
-        elif kind == "straighten":
+            gone = [p for p in nodes if p not in set(new)]
+            free = sum(1 for p in gone if nodes.index(p) not in pinned)
+            return EC.rebuild(c, new, lines2, pinned=E.remap_pinned(nodes, pinned, new)), free
+        if kind == "straighten":
             i = _index(op.get("i"), n, "i")
             j = _index(op.get("j"), n, "j")
-            old = nodes
-            nodes, lines, seg = E.straighten_between(nodes, lines, i, j)
+            if sym:
+                new, lines2, seg = E.straighten_between_sym(nodes, lines, i, j, axis, ax_c)
+            else:
+                new, lines2, seg = E.straighten_between(nodes, lines, i, j)
             if seg is None:
                 raise SessionError("bad_request", "straighten needs two different nodes "
                                    "and must leave at least 3 nodes")
-            pinned = E.remap_pinned(old, pinned, nodes)
-        elif kind == "toggle_pin":
+            pinned2 = E.remap_pinned(nodes, pinned, new)
+            old_lines = {(nodes[k], nodes[(k + 1) % n]) for k in lines}
+            m = len(new)
+            for k in lines2:                       # reta nova = trecho fixo (pontas pin)
+                if (new[k], new[(k + 1) % m]) not in old_lines:
+                    pinned2.update((k, (k + 1) % m))
+            return EC.rebuild(c, new, lines2, pinned=pinned2), 0
+        if kind == "toggle_pin":
             i = _index(op.get("i"), n, "i")
-            pinned = E.toggle_pin(pinned, i, n)
-        cubics = E.cubics_through_nodes(nodes, frozenset(lines))
-        self._edited = {"nodes": nodes, "lines": set(lines), "pinned": set(pinned),
-                        "cubics": cubics}
-        return self.state()
+            out = c.copy()
+            out.pinned = E.toggle_pin(pinned, i, n)
+            return out, 0
+        if kind == "handle":
+            i = _index(op.get("i"), n, "i")
+            side = op.get("side")
+            if side not in ("in", "out"):
+                raise SessionError("bad_request", "side must be in or out")
+            out = EC.set_handle(c, i, side, _xy(op.get("xy")))
+            out.pinned = pinned | {(i - 1) % n, i, (i + 1) % n}   # os 2 trechos ficam fixos
+            return out, 0
+        if kind == "mirror":
+            if axis is None:
+                raise SessionError("bad_request", "mirror needs a vertical or horizontal "
+                                   "symmetry axis in the parameters")
+            keep = op.get("keep")
+            if keep not in ("low", "high"):
+                raise SessionError("bad_request", "keep must be low or high")
+            new, lines2 = E.mirror_contour(nodes, lines, axis, ax_c, keep=keep)
+            if new is None:
+                raise SessionError("bad_request", "cannot mirror: the outline crosses the "
+                                   "axis more than twice")
+            return EC.rebuild(c, new, lines2, pinned=E.remap_pinned(nodes, pinned, new)), 1
+        raise SessionError("bad_request", f"unknown op {kind}")     # pragma: no cover
+
+    # ------------------------------------------------------------------ restrições
+    def _constraints(self):
+        """Restrições correntes (objeto Edits): giro do último run + pins e segmentos
+        fixos da curva editável (ou os do último run, se ela não existe)."""
+        base = self._result.edits
+        if not self._curve:
+            return base
+        c = self._curve
+        pins = [c.nodes[i] for i in sorted(c.pinned)]
+        segs = E.export_fixed_segments(c.nodes, c.pinned, c.lines, c.cubics)
+        return Edits(rot_deg=base.rot_deg, center=base.center, pins=pins, segments=segs)
 
     def constraints(self):
-        """Restrições da curva corrente no formato de `run(edits=…)`: o giro do último
-        run + pins (nós fixados) + segmentos fixos (trechos entre dois pins)."""
+        """Restrições correntes no formato JSON de `run(edits=…)`."""
+        self._need_result()
+        return self._constraints().to_json()
+
+    def rotate(self, deg):
+        """Giro manual ABSOLUTO (graus, + = anti-horário) da foto com a peça: refaz o
+        pipeline girando foto e máscara juntas; pins e segmentos fixos giram junto."""
+        self._need_result()
+        deg = _number(deg, "deg")
+        cur = self._constraints()
+        delta = deg - cur.rot_deg
+        if abs(delta) < 1e-12:
+            return self.state()
+        center = cur.center
+        if center is None:                     # pivô = centro da curva, fixado no 1º giro
+            x0, y0, x1, y1 = bbox([b[0] for b in self.cubics] or self._result.silhouette)
+            center = (0.5 * (x0 + x1), 0.5 * (y0 + y1))
+        e = Edits(rot_deg=deg, center=center if deg else None,
+                  pins=E.rotate_nodes(list(cur.pins), delta, center),
+                  segments=[_rotate_segment(s, delta, center)
+                            for s in cur.segments_for_constraints()])
+        return self.run(self._result.params, e)
+
+    def clear_constraints(self):
+        """Solta todos os pins e segmentos fixos (o giro fica) e refaz o ajuste."""
         self._need_result()
         base = self._result.edits
-        if not self._edited:
-            return base.to_json()
-        ed = self._edited
-        nodes = ed["nodes"]
-        pins = [nodes[i] for i in sorted(ed["pinned"])]
-        segs = E.export_fixed_segments(nodes, ed["pinned"], ed["lines"], ed["cubics"])
-        return Edits(rot_deg=base.rot_deg, center=base.center, pins=pins,
-                     segments=segs).to_json()
+        return self.run(self._result.params, Edits(rot_deg=base.rot_deg, center=base.center))
 
     # ------------------------------------------------------------------ salvar
     def svg(self, name=None):

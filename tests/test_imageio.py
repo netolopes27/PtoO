@@ -80,7 +80,7 @@ class TestUnicodeImageIO(unittest.TestCase):
 
 class TestEncode(unittest.TestCase):
     def test_png_bytes_and_b64_roundtrip(self):
-        # Novo na v2: a API serve imagens como bytes PNG (§4.5); o b64 é o mesmo
+        # Novo na v2: a API serve imagens como bytes PNG (design.md §Sessão); o b64 é o mesmo
         # conteúdo, usado no overlay SVG embutido.
         img = np.zeros((5, 7, 3), np.uint8)
         img[1:3, 2:5] = (255, 128, 0)

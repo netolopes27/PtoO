@@ -2,7 +2,7 @@
 # =============================================================================
 # test_cli.py — contrato da porta de entrada `python -m ptoo`
 # -----------------------------------------------------------------------------
-# Subcomandos previstos no plano (§4.1): gui | run | target | mcp. Enquanto uma
+# Subcomandos previstos (design.md §Pacote): gui | run | target | mcp. Enquanto uma
 # fase não implementa o seu, ele existe, aparece no help e sai com exit 2 e uma
 # mensagem em inglês (D3) — nunca com traceback.
 # =============================================================================

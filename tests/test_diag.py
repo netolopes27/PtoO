@@ -2,7 +2,7 @@
 # =============================================================================
 # test_diag.py — avisos estruturados (ptoo.diag)
 # -----------------------------------------------------------------------------
-# Plano §4.5: avisos saem com CÓDIGO (não só texto) para a sessão devolvê-los em
+# design.md §Sessão: avisos saem com CÓDIGO (não só texto) para a sessão devolvê-los em
 # JSON ao app, à CLI e ao MCP. Sem coletor ativo, o aviso vai para o stderr
 # como na v1 (`WARNING: …`).
 # =============================================================================

@@ -2,7 +2,7 @@
 # =============================================================================
 # __main__.py — porta de entrada `python -m ptoo`
 # -----------------------------------------------------------------------------
-# Subcomandos (plano §4.1/§4.5), todos adaptadores finos sobre a session.py:
+# Subcomandos (design.md §Pacote e §Sessão), todos adaptadores finos sobre a session.py:
 #   gui     app web local (F2)
 #   run     CLI de lote (F1)
 #   target  gera a base de calibração base.svg (F0.5)

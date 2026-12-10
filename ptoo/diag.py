@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # Substitui o `warn(msg)` da v1 (print no stderr). Cada aviso tem um CÓDIGO
 # estável (snake_case), a mensagem para o usuário (em inglês, D3) e dados
-# numéricos — a sessão os devolve em JSON ao app, à CLI e ao MCP (plano §4.5).
+# numéricos — a sessão os devolve em JSON ao app, à CLI e ao MCP (design.md §Sessão).
 #
 #   with diag.collect() as notes:      # a sessão abre um coletor por operação
 #       ...pipeline...                  # que chama diag.warn(code, msg, **data)

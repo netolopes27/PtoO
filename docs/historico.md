@@ -1,0 +1,132 @@
+# Histórico — da v1 à v2
+
+Como a v2 chegou ao estado atual, fase a fase, com as medições que decidiram cada passo. A
+arquitetura vigente está em [design.md](design.md); o que falta (F6–F7) em
+[plano-v2.md](plano-v2.md). A história da v1 (v0.1 a v0.22) está em `v1/docs/historico.md`,
+congelada com ela.
+
+## Por que uma v2
+
+A v1 (congelada em `v1/`, tag `v1-final`, 302 testes verdes) tinha um núcleo de visão sólido e
+medido, mas a **experiência de uso** era o gargalo:
+
+- **CLI-first:** ~25 flags interdependentes, e a única forma de ver o efeito de uma delas era
+  rodar de novo e abrir o overlay. A skill `/ptoo` existia para automatizar esse vaivém — sinal
+  de que ele deveria ser a própria interface.
+- **Editor de nós** (tkinter, `--edit`) no fim do pipeline, sem acesso aos parâmetros, com gestos
+  escondidos, sem atalhos (nem Ctrl+Z), sem confirmação ao fechar, sem métricas ao vivo e com
+  redesenho total a cada movimento do mouse.
+- **Estrutura** crescida por acréscimo: `photo_to_outline.py` com 3.552 linhas, o
+  `generate_outline` com ~30 kwargs e 4 flags `return_*` que mudavam o formato da tupla, cache
+  global, help da CLI citando flags removidas.
+
+O objetivo da v2: um **app local** em que se abre a foto e se sai com o SVG vendo tudo ao vivo,
+sobre um motor que também serve a CLI de lote e, no futuro, agentes via MCP.
+
+## Como a reescrita foi feita
+
+- `v1/` congelada e **nunca** importada; o que a v2 precisou foi copiado ("copiar, depois
+  mudar"), com a checagem automática "a v2 roda sem `v1/`" no fim de cada fase.
+- Antes de mexer no pipeline, a v1 foi rodada nas amostras e as métricas gravadas como dados
+  (golden). A v2 foi testada contra elas.
+- Branch `v2`; `master` avançado por fast-forward ao fim das fases, só localmente.
+
+### O que veio da v1 e o que ficou
+
+| Da v1 | Na v2 |
+|---|---|
+| `base.svg`, `calibration_target.py`, `make_calibration_target.py` | `base.svg` (byte a byte), `ptoo/target.py`, `ptoo/target_svg.py` |
+| `geom.py` | `ptoo/geom.py` (cópia fiel) |
+| `photo_to_outline.py` | dividido em `imageio`, `rectify`, `segment_*`, `maskops`, `contour`, `constraints`, `fit/`, `svg`, `pipeline`, `project` |
+| núcleo puro do `outline_editor.py` | `ptoo/editcore.py` (+ `editcurve.py` e a cópia em `web/curve.js`) |
+| testes | portados por módulo |
+| `thermpro.jpg`, `thermpro_traced.jpg`, `images/*.jpg` (+ `.adjust.json`) | `tests/fixtures/`, `samples/` |
+| receitas vencedoras do `runs.tsv` da skill | parâmetros do golden e predefinições do app |
+
+Não vieram: a view tkinter; `--edit` (o app é o editor), `--inkscape`, `--polyline`; o
+`pan_mm`; `--clearance` e `--min-radius` (inertes no SVG ancorado); a skill `/ptoo` (D5).
+
+## F0 — Fundação
+
+- Esqueleto do pacote `ptoo/`, `python -m ptoo` com subcomandos, runner de testes.
+- Fixtures e as 8 fotos de amostra copiadas; os `.adjust.json` da v1 vieram como dados (para a
+  F4 não depender de `v1/`).
+- **Golden** (`tests/golden/v1_metrics.json`): a v1 rodada de dentro de `v1/`, **sem** sidecar,
+  com a receita vencedora do `runs.tsv` de cada amostra (adaptada onde usava o `--in2`, removido
+  na própria v1). 11 casos; a v1 é determinística (duas rodadas idênticas).
+- `geom.py` e a base de calibração portados; `base.svg` byte-idêntico (SHA-256 em teste).
+- `tests/test_no_v1.py`: falha se o código ou os dados da v2 citarem `v1/` e roda a suíte numa
+  cópia da árvore sem `v1/`.
+
+## F1 — Pipeline e sessão
+
+- Os estágios copiados da v1 em módulos próprios; `diag.py` com avisos estruturados no lugar
+  dos `print` no stderr; mensagens em inglês.
+- `pipeline.py`: `Params`/`Edits`/`Result` e cache por estágio, sem estado global.
+- `editcore.py` (núcleo puro do editor), `session.py` (API única em JSON) e `ptoo run`.
+- **Paridade exata** nos 11 casos do golden: métricas iguais às impressas pela v1 e o `d` do SVG
+  byte a byte (SHA-256 gravado no golden).
+
+## F2 — App: visualizar e calibrar
+
+- `server.py` (127.0.0.1, porta livre) e o front sem build: abrir imagem, foto retificada,
+  zoom/pan por CSS, painel de parâmetros montado de `presets.py`, prévia ao vivo, métricas,
+  salvar SVG (imagem enviada pelo navegador: o SVG é baixado).
+- Conferido no navegador com a receita do golden no thermpro: a mesma linha da v1 (24 Béziers,
+  pocket 67,68 × 70,95, contém 0,9999, firme 95%).
+- README da v2 e primeiro avanço do `master` (D2).
+
+## F3 — App: editor
+
+- `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier,
+  desfazer/refazer, atalhos, aviso de alterações não salvas, medir, simetria, retas, giro fino,
+  fixar nós.
+- **Restrições no reajuste:** `run` sem `edits` reaplica giro + pins + segmentos fixos; nó movido
+  vira pin, endireitar fixa as pontas, mexer numa alça fixa o nó e os vizinhos; o resto conta em
+  `free_edits`.
+- **Re-traçado local** (`editcurve.py`): fora dos vizinhos da edição a curva continua bit a bit a
+  ajustada — na v1 a curva toda virava Catmull-Rom ao abrir o editor. Numa curva Catmull-Rom o
+  resultado é idêntico ao da v1 (teste).
+- Vetores compartilhados Python/JS (11 casos) e `node --test`.
+- Conferido no navegador (thermpro): mover, alça, desfazer/refazer, inserir, excluir, medir,
+  reajuste mantendo pins, giro de ±1,5° (pins girados com erro 7e-15), simetria e reta em par.
+
+## F4 — Projeto e persistência
+
+- **`.ptoo.json`**: imagem relativa, `Params` completos, restrições, curva editada, SVG e
+  métricas; versão mais nova recusada; gravação atômica; reabrir devolve a curva bit a bit. No
+  app, Save grava SVG + projeto e abrir uma imagem com projeto abre o projeto; na CLI,
+  `run x.ptoo.json` e `run foto.jpg` (que nunca sobrescreve um projeto).
+- **Importador do `.adjust.json` da v1** e um segundo golden, `v1_sidecar_metrics.json` (a v1
+  rodada com o sidecar ao lado da foto). Paridade **exata** em one_blade, pi_up e zoerax pelo
+  `Pipeline`, pela sessão e pela CLI. O `pan_mm` é descartado com aviso.
+- **Bug da F3 achado pela paridade:** depois de um reajuste com pins, a sessão re-traçava os
+  trechos marcados como retas, trocando as cúbicas literais do ajuste — o SVG da sessão divergia
+  do da v1 em pi_up e zoerax. Correção: a curva de um run não é re-traçada (pins e retas só são
+  marcados) e, sem edição, as restrições reaplicadas são as do run. Pins fora de nó viraram
+  `extra_pins`.
+- **Amostras migradas (D6):** 8 fotos → 8 projetos com a receita do golden; os 3 `.adjust.json`
+  viraram as restrições dos projetos e saíram de `samples/` (o conteúdo está no golden com
+  sidecar).
+- **Imagem de conferência:** o overlay da v1 mostrava só a máscara; o da v2 mostra a curva
+  gravada sobre a foto, e o Save do app passa a gravá-lo. Conferido: projeto da zoerax reaberto
+  com giro −1,9° e 18 pins; Save de uma cópia editada do thermpro e `ptoo run` do projeto
+  regravando o SVG idêntico.
+
+## F5 — Acabamento
+
+- **`pyproject.toml`.** O `requirements.txt` pedia `opencv-python>=5.0`, mas o venv em que a
+  suíte passa tem a 4.13.0.92 — as faixas viraram `>=4.13,<6`. Python ≥ 3.11 (piso do numpy
+  2.5); só 3.14 testado.
+- **Roadmap herdado da v1 reavaliado.** Feito o aviso de peça encostando na borda do miolo
+  branco: medido nas 8 amostras e nos 2 fixtures, só a zoerax encosta (~21 mm na borda de baixo;
+  as outras têm folga mínima de 19,9 mm). Peça clara/metálica no papel branco ficou com a F6;
+  variantes da segmentação do traço esperam mais scans.
+- **Predefinições revisadas com o uso real.** As 5 predefinições de foto rodaram nas 8 amostras
+  (com limiar, eixo e raio de cada peça). Os defaults puros, onde o app começava, deixavam o
+  pocket menor que a peça em 5 das 8 (até −1,08 mm na trena, que não tinha receita vencedora na
+  v1). `photo_detailed` segurou todas (contém ≥ 0,998, folga ≥ −0,26 mm) com poucos nós e virou
+  a predefinição inicial do app; no thermpro a folga foi de −0,22/+0,18 para 0/+0,03 mm. A CLI
+  sem opções ficou nos defaults (paridade) e ganhou `--preset`.
+- **Docs:** README revisto; `design.md`, `manual.md` e este histórico escritos; o plano ficou só
+  com o que falta.

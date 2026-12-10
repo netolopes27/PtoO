@@ -1,0 +1,218 @@
+# Manual — como usar o PtoO v2
+
+Referência de uso em português. O [README](../README.md) (em inglês) é o guia curto; a
+arquitetura está em [design.md](design.md). Tudo o que o app e a CLI mostram está em inglês (é
+a regra do projeto); aqui os nomes de botões e campos aparecem como na tela.
+
+## Visão rápida
+
+```
+imprimir a base → apoiar a peça e fotografar (ou contornar a caneta e escanear)
+  → abrir no app → ajustar parâmetros vendo o contorno → editar nós se precisar
+  → Save SVG  (grava o SVG, a imagem de conferência e o projeto)
+```
+
+O resultado é o **pocket**: a cavidade que **contém** a peça, para um bin gridfinity. Não é o
+contorno fiel da peça (isso é o modo *Faithful outline*, ver [Parâmetros](#parâmetros)).
+Unidades sempre em mm.
+
+## Instalação
+
+Python ≥ 3.11 (testado em 3.14, Windows), com `numpy` e `opencv-python` num venv local. O app
+usa só a biblioteca padrão além desses dois.
+
+```bash
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt     # Linux/macOS: .venv/bin/python
+```
+
+Há também um `pyproject.toml` (`pip install .` instala o comando `ptoo`), mas o fluxo do projeto
+é rodar de dentro do repositório com `.venv/Scripts/python -m ptoo`.
+
+## 1. A base de calibração
+
+```bash
+.venv/Scripts/python -m ptoo target --out base.svg
+```
+
+Imprima o `base.svg` em A4 **a 100%** (sem "ajustar à página"). A moldura de marcadores ArUco dá
+a escala e corrige a perspectiva; a peça vai no **miolo branco**. O arquivo é byte a byte o da
+v1: bases já impressas continuam valendo. Se você imprimiu com outro dicionário ArUco, informe-o
+em *ArUco dictionary* (`--dict` na CLI).
+
+## 2. A foto (ou o scan)
+
+- **De cima, o mais perpendicular possível.** Peça alta tem paralaxe: o topo flutua sobre o
+  papel e o contorno sai menor. O app mede a inclinação e avisa (`photo_tilted`).
+- **A folha inteira no quadro**, todos os marcadores visíveis, luz uniforme.
+- **Peça no centro do miolo branco**, sem encostar na borda dele. Se encostar, o contorno é
+  cortado ali e o app avisa (`outline_at_image_edge`, com o lado e o comprimento do contato).
+- **Melhor precisão: o traço a caneta.** Contorne a peça a caneta sobre a base, tire a peça e
+  escaneie a folha inteira. O scan não tem sombra nem paralaxe. No app escolha a predefinição
+  *Pen trace* (ou *Image → Pen trace scan*); na CLI, `--method trace`.
+
+## 3. O app
+
+```bash
+.venv/Scripts/python -m ptoo gui [foto.jpg | foto.ptoo.json]
+```
+
+Abre no navegador, só neste computador (`http://127.0.0.1:<porta>`). *Open image…* (ou arrastar
+um arquivo para a área de desenho) abre uma foto, um scan ou um projeto.
+
+- **Predefinições.** Uma foto nova começa em **Photo · general** — a que, medida nas fotos de
+  exemplo, deu um pocket que contém todas as peças com poucos nós (ver
+  [design.md §Predefinições](design.md#predefinições)). As outras:
+  *Photo · tight pocket* (peças arredondadas simples), *Photo · fine detail* (peças pequenas com
+  detalhe fino; mais nós), *Photo · rounded rectangle* (caixas: informe o raio de canto medido),
+  *Pen trace* (scan do traço) e *Plain defaults* (os defaults puros, iguais aos da CLI sem
+  opções — costumam deixar o pocket menor que a peça). Campos alterados em relação à
+  predefinição ficam marcados no painel.
+- **Prévia ao vivo.** Cada mudança de parâmetro roda de novo só o que depende dele (o resto vem
+  do cache) e redesenha o contorno (ciano) sobre a foto retificada. A linha tracejada magenta é
+  a silhueta em que o pocket foi ajustado; *Mask overlay* mostra a segmentação crua.
+- **Barra de métricas** (embaixo): nº de Béziers, tamanho da peça e do pocket, a **folga**
+  (pocket − peça, em largura e altura) e **Contains** — a fração da peça dentro do pocket. Abaixo
+  de **0,99** fica vermelho e há aviso. *Firm edge* é a fração da borda com apoio visual.
+- **Avisos** do último run ficam atrás do botão **⚠ N warnings** (ver [Avisos](#avisos)).
+- **Vista:** roda do mouse = zoom; espaço + arrastar (ou botão do meio) = mover; duplo-clique
+  num ponto vazio (ou *Fit*, ou `F`) = enquadrar.
+- **Save SVG** (Ctrl+S) grava, ao lado da foto:
+  - `<foto>.svg` — o pocket, exatamente a curva da tela;
+  - `_overlay_<foto>.png` — a **imagem de conferência**: a curva salva (ciano) sobre a foto
+    retificada, com a segmentação em vermelho fino e os trechos incertos em laranja. Olhe-a
+    antes de confiar no SVG;
+  - `<foto>.ptoo.json` — o **projeto** (ver [Projetos](#projetos)).
+
+  Imagem enviada pelo navegador (sem caminho em disco) não tem projeto: o SVG é baixado.
+  *Download SVG* baixa só o SVG.
+
+### Editar o contorno
+
+Os nós aparecem sobre o contorno; o que se vê é o que o Save grava.
+
+| Ferramenta / tecla | O que faz |
+|---|---|
+| **Select** (V) | Clique num nó; Shift+clique soma; arrastar no vazio seleciona por retângulo. Arraste nós para movê-los; arraste as alças redondas de um nó selecionado para curvar. Setas: 0,1 mm (Shift: 1 mm). Ctrl+A seleciona tudo. |
+| **Insert** (P) | Clique no contorno para inserir um nó. |
+| **Measure** (M) | Arraste entre dois pontos; gruda nos nós (Ctrl = ponto livre). |
+| **Pin** (K, ou duplo-clique no nó) | Fixa/solta os nós selecionados. |
+| **Line** (L) | Reta entre os dois nós selecionados. |
+| **Align \|** / **Align —** | Põe os nós selecionados numa vertical / horizontal. |
+| **Mirror** | Com eixo de simetria definido, refaz um lado como espelho do outro; enquanto o contorno é simétrico, as edições valem para os dois lados. |
+| **Rotate** | Giro fino da foto junto com a peça, em graus. |
+| Del, Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y), Esc | Excluir, desfazer, refazer, cancelar / limpar a seleção. |
+
+Uma edição muda só a curva perto dela; o resto continua como foi detectado. Nó movido, reta e
+alça mexida viram **restrições** (pins, em laranja; segmentos fixos): ao mudar um parâmetro, a
+detecção roda de novo e as **mantém**. O que não é restrição (nó só inserido ou excluído,
+espelhamento) é recalculado — o app pergunta antes de perder essas edições. *Release pins* solta
+todos os pins; *Reset edits* volta ao último run. Um pin que não cai num nó do contorno
+recalculado aparece como losango laranja: ele continua puxando a silhueta.
+
+## 4. A linha de comando
+
+```bash
+.venv/Scripts/python -m ptoo run foto.jpg --preset photo_detailed
+.venv/Scripts/python -m ptoo run foto.jpg --shadow remove --min-dist 4 --symmetry vertical
+.venv/Scripts/python -m ptoo run foto.ptoo.json
+```
+
+Grava `foto.svg`, `_overlay_foto.png` (a mesma imagem de conferência do app) e o projeto
+`foto.ptoo.json`, e imprime uma linha de métricas:
+
+```
+POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07) | contains 0.9999 | firm 95%
+```
+
+- **Sem opções**, `run` usa os defaults puros dos parâmetros (iguais aos da v1, para paridade).
+  `--preset NOME` parte de uma predefinição do app (`photo_detailed` = *Photo · general*);
+  as outras opções valem por cima dela.
+- `--out`, `--name` (nome gravado no SVG), `--no-overlay`, `--no-project`, `--json` (o
+  resultado completo em JSON). `run --help` lista todos os parâmetros e predefinições.
+- **Avisos** saem no stderr como `WARNING: …`.
+- **Códigos de saída:** `0` ok · `2` entrada ou parâmetro inválido · `3` base de calibração não
+  encontrada na imagem · `4` nenhum contorno detectado (o overlay é gravado mesmo assim).
+
+## Projetos
+
+O projeto `<foto>.ptoo.json` (ao lado da foto) guarda tudo para chegar ao mesmo contorno de
+novo: a imagem (caminho **relativo** — a pasta pode mudar de lugar inteira), todos os
+parâmetros, as restrições (giro, pins, segmentos fixos), a curva editada quando houver, e o
+SVG/métricas da última gravação.
+
+- `ptoo gui foto.ptoo.json` — ou só `gui foto.jpg`, se o projeto existe — reabre o app
+  exatamente onde parou (a curva bit a bit).
+- `ptoo run foto.ptoo.json` regrava o SVG da curva salva. Opções de parâmetro (ou `--preset`)
+  mudam só aqueles parâmetros e rodam a detecção de novo **mantendo** as restrições.
+- `ptoo run foto.jpg` grava o projeto, mas **nunca** sobrescreve um existente (avisa:
+  rode o projeto para usá-lo); `--no-project` não grava.
+- Projeto de versão mais nova que o programa é recusado com mensagem clara.
+
+**Vindo da v1:** uma foto com o sidecar `<foto>.adjust.json` da v1 e sem projeto abre com o
+ajuste dele aplicado (giro, pins, segmentos fixos), com aviso `v1_adjust_imported`. O `pan_mm`
+da v1 é descartado (`v1_pan_ignored`): ele nunca mudava o SVG da v1. Salve para gravar o projeto.
+
+## Parâmetros
+
+Os mesmos no painel do app e na CLI. Default = o valor dos defaults puros.
+
+| App | CLI | Default | Efeito / quando mexer |
+|---|---|---|---|
+| Image | `--method photo\|trace` | photo | foto (segmentação) ou scan do traço a caneta |
+| Shadow | `--shadow off\|remove\|texture` | off | `remove`: peça colorida, recupera a borda arredondada e para na sombra cinza de contato. `texture`: corpo cinza sem cor com sombra projetada (recorta a sombra lisa). |
+| Brightness threshold | `--val-frac F` | 0,30 | pixel é peça se o brilho ≤ F × papel. **Suba** (~0,68–0,8) para corpo cinza de pouco contraste que sai pequeno; cuidado com a sombra vazando. |
+| Unsupported edges | `--humble auto\|on\|off` | auto | troca trechos de borda sem apoio visual por cordas e os marca em laranja. `auto` só liga com menos de 50% da borda firme. Ignorado no modo fiel e no traço. |
+| Pen line cleanup | `--trace-smooth-mm MM` | 0,5 | traço: limpa hachura e tremido da linha de caneta |
+| Auto-level | `--level auto\|off` | auto no traço, off na foto | endireita peça apoiada levemente torta (0,5–5°) |
+| Symmetry | `--symmetry none\|vertical\|horizontal\|both` | none | espelha a silhueta no eixo pelo centro (peça simétrica com borda ruidosa) |
+| Silhouette smoothing | `--mask-smooth-mm MM` | 0 | suaviza a silhueta antes do ajuste (~2 limpa borda preta ondulada) |
+| Keep convex bumps | `--mask-smooth-keep-bumps` | não | a suavização só tira reentrâncias; preserva abas e botões. Use quando aparecer `mask_smooth_removed_bump`. |
+| Declared shape | `--shape off\|rect` | off | `rect`: pocket construído como retângulo arredondado exato |
+| Corner radius | `--corner-radius MM` | 0 | raio medido dos cantos (0 = detectar) |
+| Anchor spacing | `--min-dist MM` | 10 | **alavanca principal**: menor = mais âncoras = pocket mais justo e que contém mais (Béziers longas arqueiam para dentro e cortam a peça) |
+| Outline smoothing | `--smooth-mm MM` | 8 | low-pass do contorno; baixar (~2–2,5) sobe o *Contains*, subir tira serrilhado |
+| Allowed penetration | `--pocket-eps MM` | 0,5 | quanto o pocket pode cortar a peça; 0 = nunca |
+| Straight-run tolerance | `--line-tol MM` | 0,3 | detecção de retas (0 = desliga) |
+| Arc tolerance | `--arc-tol MM` | 0,3 | detecção de arcos (0 = desliga) |
+| Faithful outline | `--faithful` | não | contorno fiel (bbox = peça) em vez de pocket |
+| Hull simplification | `--simplify MM` | 2 | só no modo fiel: densidade das âncoras do fecho convexo |
+| ArUco dictionary | `--dict NOME` | DICT_4X4_50 | tem de casar com o da base impressa |
+
+### Sintoma → o que fazer
+
+| Sintoma | Ação |
+|---|---|
+| *Contains* abaixo de 0,99 | baixe *Anchor spacing*; depois *Outline smoothing*; depois *Allowed penetration* |
+| pocket folgado demais | baixe *Anchor spacing* (contraintuitivo, mas é o espaçamento grande que arqueia) |
+| contorno serrilhado | suba *Outline smoothing* (+1..2) ou use *Silhouette smoothing* ~2 |
+| a segmentação "come" a borda arredondada de peça colorida | *Shadow → Remove* |
+| corpo cinza com sombra projetada inflando um lado | *Shadow → Remove (texture)* |
+| corpo cinza sem sombra sai pequeno (só um pedaço) | suba *Brightness threshold* |
+| a suavização arredondou uma aba real | *Keep convex bumps* |
+| peça apoiada levemente torta | *Auto-level → On*; ajuste fino em *Rotate* |
+| erro localizado que volta a cada ajuste | mova o nó até a borda certa (vira pin) |
+| trecho complexo que o ajuste nunca acerta | edite os nós e fixe as pontas com *Line*/pins: o trecho fica literal |
+| a peça é um retângulo arredondado | *Photo · rounded rectangle* + raio medido |
+| sombra dura, metal claro sumindo no papel, peça alta | o traço a caneta (*Pen trace*) |
+| "calibration base not found" (exit 3) | base impressa a 100%, todos os marcadores na foto, dicionário certo |
+
+## Avisos
+
+Cada aviso tem um **código** estável (aparece ao lado da mensagem no app e no JSON da CLI).
+
+| Código | Significado | O que fazer |
+|---|---|---|
+| `pocket_undercontained` | *Contains* < 0,99 | ver a tabela de sintomas |
+| `outline_at_image_edge` | a peça encosta na borda do miolo branco; o contorno é cortado ali | centralize a peça e fotografe de novo |
+| `photo_tilted` | a foto foi tirada inclinada (paralaxe) | fotografe mais de cima, ou use o traço |
+| `humble_active` / `humble_flag` | pouca borda com apoio visual, cordas aplicadas / um trecho incerto (laranja, com posição e comprimento) | confira os trechos laranja; edite se precisar |
+| `humble_note` | o contorno humilde não se aplicou (o motivo vem na mensagem) | — |
+| `humble_ignored` | *Always chord* pedido no modo fiel ou no traço | — |
+| `mask_smooth_removed_bump` | a suavização tirou uma saliência real | *Keep convex bumps* ou menos suavização |
+| `level_applied` / `level_skipped` / `level_out_of_range` | auto-nível aplicado / não aplicável / ângulo fora da faixa | ajuste fino em *Rotate* |
+| `shape_fallback` | a silhueta não bate com o retângulo declarado; foi usado o caminho genérico | confira a segmentação e o raio |
+| `trace_ambiguous` | o traço fecha uma segunda região além da maior (que foi usada) | confira o scan: traço fechado, sem rabiscos fechados |
+| `bezier_symmetry_skipped` | o contorno cruza o eixo mais de duas vezes: a curva não foi espelhada (a simetria da silhueta vale) | confira o eixo |
+| `fixed_segment_ignored` / `_not_spliced` / `_not_emitted` | um segmento fixo não pôde ser aplicado (pontas no mesmo vértice, ou o contorno novo se afastou demais dele) | refaça o trecho no editor |
+| `v1_adjust_imported` / `v1_pan_ignored` / `v1_adjust_unreadable` | sidecar da v1 aplicado / pan descartado / sidecar ilegível | salve para gravar o projeto |

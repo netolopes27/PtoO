@@ -3,14 +3,15 @@
 Turns a photo (or a scan of a pen trace) of a part resting on a printed ArUco calibration base
 into an **SVG outline in millimeters**: the fit pocket for a custom gridfinity bin.
 
-This is **version 2**: a local web app with live parameter preview, plus a batch command line.
-The node editor of v1 is not in v2 yet. Until it lands, use the frozen
-[v1](v1/README.md) (`v1/`, tag `v1-final`) when you need to move nodes by hand.
+This is **version 2**: a local web app with live parameter preview and a node editor, plus a
+batch command line, both saving a project file you can reopen. Version 1 (command line only) is
+kept frozen in `v1/` (tag `v1-final`) for reference.
 
 ## Setup
 
-Python 3.14, with `numpy` and `opencv-python` in a local virtual environment (nothing else is
-needed: the app uses only the standard library on top of those two).
+Python 3.11 or newer (tested on 3.14), with `numpy` and `opencv-python` in a local virtual
+environment (nothing else is needed: the app uses only the standard library on top of those
+two).
 
 ```bash
 python -m venv .venv
@@ -137,10 +138,13 @@ found in the image, `4` no outline detected.
 .venv/Scripts/python tests/run_tests.py -q
 ```
 
-The suite includes a parity check against v1 on 11 real photos (`tests/test_parity.py`) and a
-run of the whole suite in a copy of the tree without `v1/`. If [Node.js](https://nodejs.org)
+The suite includes parity checks against v1 on real photos — same metrics and byte-identical
+SVG paths, with and without v1 adjustment files (`tests/test_parity*.py`) — and a run of the
+whole suite in a copy of the tree without `v1/`. If [Node.js](https://nodejs.org)
 is installed it also runs `node --test tests/js/`, which checks the app's JavaScript copy of the
 edit geometry (`ptoo/web/curve.js`) against the Python reference with the shared vectors in
 `tests/golden/editcurve_vectors.json`. Project rules for contributors and
-coding agents: [AGENTS.md](AGENTS.md). The v2 plan and progress (pt-BR):
-[docs/plano-v2.md](docs/plano-v2.md).
+coding agents: [AGENTS.md](AGENTS.md). Documentation in Portuguese: the user manual
+([docs/manual.md](docs/manual.md)), the design ([docs/design.md](docs/design.md)), the history
+([docs/historico.md](docs/historico.md)) and the plan for what is left
+([docs/plano-v2.md](docs/plano-v2.md)).

@@ -3,7 +3,7 @@
 # constraints.py — restrições do usuário: giro, pins e segmentos fixos
 # -----------------------------------------------------------------------------
 # Copiado do photo_to_outline.py da v1 (F1): o que o editor grava e o pipeline
-# respeita a cada reajuste (plano §4.3) — o giro manual (afim em torno do
+# respeita a cada reajuste (design.md §Edições e reajuste) — o giro manual (afim em torno do
 # centro), os PINS (nó reposicionado deforma a silhueta localmente) e os
 # SEGMENTOS FIXOS (trecho entre dois pins costurado literal na silhueta e
 # emitido literal nas cúbicas). Mudanças da cópia: avisos estruturados (diag)

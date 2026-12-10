@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# test_no_v1.py — a v2 roda sem `v1/` (plano §3, checagem de fim de fase)
+# test_no_v1.py — a v2 roda sem `v1/` (design.md §Regras, checagem de fim de fase)
 # -----------------------------------------------------------------------------
 # Duas camadas:
 #   1. Estática: nenhum arquivo da v2 (código, testes, front, dados de teste)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# project.py — o arquivo de projeto `<nome>.ptoo.json` (plano §4.6, F4)
+# project.py — o arquivo de projeto `<nome>.ptoo.json` (design.md §Projeto)
 # -----------------------------------------------------------------------------
 # Na v1 os parâmetros viviam na linha de comando e só o ajuste manual ia para o
 # sidecar `.adjust.json`. O projeto da v2 guarda TUDO o que refaz a sessão:
@@ -168,7 +168,7 @@ def v1_adjust_path(image_path):
 
 def edits_from_v1_adjust(doc, where="v1 adjustment"):
     """Sidecar da v1 (dict) → (Edits, notas em inglês). O `pan_mm` é descartado: na v1
-    ele não chegava ao SVG (plano §4.3), então ignorá-lo mantém a paridade."""
+    ele não chegava ao SVG (design.md §Edições e reajuste), então ignorá-lo mantém a paridade."""
     if not isinstance(doc, dict):
         raise ProjectError("bad_project", f"{where}: not a v1 adjustment file")
     try:

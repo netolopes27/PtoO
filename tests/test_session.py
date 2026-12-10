@@ -186,7 +186,7 @@ class TestEdit(SessionCase):
         self.assertEqual(st["cubics"], self.st["cubics"])
 
     def test_rerun_keeps_constraints(self):
-        # §4.3: um run sem `edits` reaplica as restrições da curva editada.
+        # design.md §Edições e reajuste: um run sem `edits` reaplica as restrições da curva editada.
         sil = self.s.result.silhouette
         far = max(sil, key=lambda q: q[0])
         pin = [far[0] + 0.8, far[1]]

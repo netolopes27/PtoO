@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 # =============================================================================
-# server.py — o app web local (plano §4.4, D1): HTTP/JSON sobre a session.py
+# server.py — o app web local (design.md §App web, D1): HTTP/JSON sobre a session.py
 # -----------------------------------------------------------------------------
 # ThreadingHTTPServer em 127.0.0.1 (porta livre), stdlib pura. Serve o front
 # estático de ptoo/web/ e uma API JSON que só repassa para UMA Session — nenhuma
-# lógica de pipeline ou de edição mora aqui (§4.5).
+# lógica de pipeline ou de edição mora aqui (design.md §Sessão).
 #
 #   GET  /                    index.html          GET  /web/<arquivo>   estáticos
 #   GET  /api/ui              grupos, campos, predefinições (fonte: presets.py)

@@ -1,5 +1,5 @@
 // =============================================================================
-// editor.js — editor de nós do app (F3, plano §4.4)
+// editor.js — editor de nós do app (F3, design.md §App web)
 // -----------------------------------------------------------------------------
 // Ferramentas: Select (V), Insert node (P), Measure (M). Seleção por clique
 // (Shift soma) e por retângulo; arrastar nós e alças de Bézier; Del exclui; setas

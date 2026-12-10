@@ -3,7 +3,7 @@
 # pipeline.py — o pipeline da v2: Params / Edits / Result + estágios com cache
 # -----------------------------------------------------------------------------
 # Substitui o generate_outline da v1 (~30 kwargs, 4 flags return_* que mudavam a
-# tupla, cache global _ANCHORED_CACHE). Plano §4.2:
+# tupla, cache global _ANCHORED_CACHE). design.md §Pipeline:
 #
 #   rectify(img, dict)            ← caro, 1× por imagem
 #     → segment(params.seg)       ← método: photo | trace
@@ -21,11 +21,11 @@
 #
 # Diferenças deliberadas em relação à v1 (cada uma com o porquê):
 #   - sem `pan_mm`: comprovadamente não mudava o SVG; o ajuste fino da v2 é uma
-#     restrição real (pins/segmentos) ou não existe (§4.3);
+#     restrição real (pins/segmentos) ou não existe (design.md §Edições e reajuste);
 #   - sem `clearance`/`min_radius`: no modo pocket só alimentavam uma poligonal
 #     que o SVG ancorado não usa (A/B na v1: SVG byte-idêntico com --clearance 2
 #     --min-radius 4); a folga de encaixe é aplicada a jusante, como na v1;
-#   - sem `--polyline` e sem o caminho por contenção não-ancorado (§5).
+#   - sem `--polyline` e sem o caminho por contenção não-ancorado (historico.md, o que ficou da v1).
 # =============================================================================
 
 import dataclasses
@@ -137,7 +137,7 @@ def _segment_json(seg):
 
 @dataclass(frozen=True)
 class Edits:
-    """Restrições do editor (plano §4.3), no referencial final em mm:
+    """Restrições do editor (design.md §Edições e reajuste), no referencial final em mm:
     giro manual (`rot_deg` em torno de `center`), pins (pontos por onde a silhueta
     passa) e segmentos fixos ({a, b, line, cubic}: trecho literal entre dois pins)."""
     rot_deg: float = 0.0

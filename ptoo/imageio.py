@@ -4,7 +4,7 @@
 # -----------------------------------------------------------------------------
 # Copiado da v1 (load_image, write_image, encode_png_b64 do photo_to_outline.py)
 # com as mensagens em inglês (D3) e o `encode_png` em bytes que a API da sessão
-# serve (§4.5).
+# serve (design.md §Sessão).
 #
 # Regra do projeto: NUNCA cv2.imread/cv2.imwrite — no Windows eles passam o
 # caminho pela locale ANSI e falham SEM exceção em qualquer caminho com acento.

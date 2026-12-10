@@ -6,8 +6,16 @@ de comportamento entra **aqui**, nunca duplicado nos stubs.
 
 ## Estado
 
-A v2 está em **implementação** (F0 a F4 fechadas): o plano, as fases e as decisões em aberto vivem em
-[docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar; progresso no §8).
+A v2 está **utilizável** (F0 a F5 fechadas). Docs autoritativos — cada assunto tem um dono, não
+duplique entre eles:
+
+- [README.md](README.md) — guia de uso curto (inglês).
+- [docs/design.md](docs/design.md) — arquitetura, regras, pipeline, sessão, projeto, testes e
+  decisões fechadas.
+- [docs/manual.md](docs/manual.md) — uso completo: app, editor, CLI, parâmetros, avisos.
+- [docs/historico.md](docs/historico.md) — evolução da v2 e as medições de cada fase.
+- [docs/plano-v2.md](docs/plano-v2.md) — só o que falta (F6–F7), decisões em aberto e o
+  rastreador; ao fechar uma fase, o que ela decidiu migra para os docs acima e sai do plano.
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
 calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a
@@ -19,7 +27,7 @@ ser o app principal; a CLI de lote e, no futuro, um servidor MCP são adaptadore
 .venv/Scripts/python tests/run_tests.py           # suíte da v2 (verde = exit 0; -q = resumo)
 .venv/Scripts/python -m ptoo --help               # subcomandos: gui | run | target | mcp
 .venv/Scripts/python -m ptoo target --out base.svg   # base de calibração (A4 a 100%)
-.venv/Scripts/python -m ptoo run foto.jpg --min-dist 4   # SVG + _overlay_foto.png ao lado da foto
+.venv/Scripts/python -m ptoo run foto.jpg --preset photo_detailed   # SVG + overlay + projeto ao lado
 ```
 
 A suíte inclui `tests/test_no_v1.py`, que roda tudo de novo numa cópia da árvore **sem** `v1/`.

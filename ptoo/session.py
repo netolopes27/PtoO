@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# session.py — a ÚNICA API do PtoO v2 (plano §4.5)
+# session.py — a ÚNICA API do PtoO v2 (design.md §Sessão)
 # -----------------------------------------------------------------------------
 # Os três adaptadores (app web, CLI de lote, MCP) falam só com esta classe; nenhum
 # tem lógica própria de pipeline ou de edição. Entradas e saídas são serializáveis
@@ -8,21 +8,21 @@
 # saem estruturados (código + texto em inglês + dados).
 #
 # Estado de uma sessão:
-#   - a imagem aberta e o seu Pipeline (cache por estágio — §4.2);
+#   - a imagem aberta e o seu Pipeline (cache por estágio — design.md §Pipeline);
 #   - o último Result (curva AJUSTADA + métricas) e as restrições com que rodou;
 #   - a curva EDITÁVEL (editcurve.EditCurve), que nasce da ajustada na primeira
 #     edição (ou já no run, se houver restrições) e passa a ser a curva corrente
 #     (WYSIWYG: o SVG salvo é exatamente ela);
 #   - o histórico de desfazer/refazer das edições.
 #
-# Edições × reajuste (§4.3, F3.4): o que o usuário faz vira RESTRIÇÃO sempre que
+# Edições × reajuste (design.md §Edições e reajuste): o que o usuário faz vira RESTRIÇÃO sempre que
 # possível — nó reposicionado vira pin; endireitar fixa as duas pontas da reta;
 # mexer numa alça fixa o nó e os vizinhos (os dois trechos saem literais). Um
 # `run` sem `edits` explícito reaplica essas restrições; o que não é restrição
 # (nó inserido e não movido, nó calculado excluído, espelhar) é recalculado — o
 # estado conta essas "edições livres" para o app avisar antes de perdê-las.
 #
-# Projeto (§4.6, F4): `save` grava o SVG E o `<nome>.ptoo.json` ao lado da imagem;
+# Projeto (design.md §Projeto): `save` grava o SVG E o `<nome>.ptoo.json` ao lado da imagem;
 # `open_project` refaz a sessão inteira (parâmetros, restrições e a curva editada).
 # =============================================================================
 
@@ -210,7 +210,7 @@ class Session:
         """Roda o pipeline. `params`/`edits` em JSON (dict parcial) ou objetos.
 
         Sem `edits`, reaplica as restrições correntes (giro + pins + segmentos fixos
-        da curva editada, ou as do último run) — é o reajuste do §4.3. `edits={}`
+        da curva editada, ou as do último run) — é o reajuste do design.md §Edições e reajuste. `edits={}`
         roda sem nenhuma restrição."""
         self._need_pipeline()
         try:

@@ -193,6 +193,8 @@ function buildPanel(ui) {
 function readParams() {
   const out = {};
   for (const [key, w] of app.widgets) out[key] = w.get();
+  // os cliques da IA não são campo do painel: vêm da ferramenta sobre a foto (F6.3)
+  out.ai_points = (app.state && app.state.params.ai_points) || [];
   return out;
 }
 
@@ -202,8 +204,16 @@ function writeParams(params) {
 
 function refreshPanel() {
   const p = readParams();
+  const ai = p.method === "ai";
+  $("ai-group").hidden = !ai;
+  if (app.editor && app.lastMethod !== p.method) {
+    // entrar no método IA já liga a ferramenta de cliques; sair dele volta ao Select
+    if (ai) app.editor.cmd.tool("ai");
+    else if (app.editor.tool === "ai") app.editor.cmd.tool("select");
+  }
+  app.lastMethod = p.method;
   for (const [key, w] of app.widgets) {
-    w.box.hidden = !!(w.field.method && w.field.method !== p.method);
+    w.box.hidden = !!(w.field.method && !w.field.method.includes(p.method));
     w.box.classList.toggle("changed",
       JSON.stringify(p[key]) !== JSON.stringify(app.presetBase[key]));
   }
@@ -506,18 +516,25 @@ async function busyCall(fn) {
   finally { $("busy").hidden = true; }
 }
 
+function setAiPoints(points) {
+  // cliques da IA como se veem na tela (mm); a sessão os leva ao referencial da segmentação
+  if (!confirmFreeEditLoss("Changing the AI clicks")) return;
+  busyCall(() => api("/api/ai_points", { points, params: readParams() }));
+}
+
 function setupEditor() {
   app.editor = createEditor({
     svg: $("curve"), view: $("view"), api, notify, pathFromCubics,
     state: () => app.state,
     render: (st) => render(st),
     getScale: () => app.view.s,
+    aiPoints: setAiPoints,
     status: (text) => { $("edit-status").textContent = text; },
     toolChanged: (name) => {
       for (const b of document.querySelectorAll("[data-tool]")) {
         b.classList.toggle("active", b.dataset.tool === name);
       }
-      $("view").classList.remove("tool-select", "tool-insert", "tool-measure");
+      $("view").classList.remove("tool-select", "tool-insert", "tool-measure", "tool-ai");
       $("view").classList.add(`tool-${name}`);
     },
   });
@@ -535,6 +552,9 @@ function setupEditor() {
   $("mirror-low").addEventListener("click", () => c.mirror("low"));
   $("mirror-high").addEventListener("click", () => c.mirror("high"));
   $("reset-edits").addEventListener("click", c.reset);
+  $("ai-clear").addEventListener("click", () => {
+    if (app.state && (app.state.ai_points || []).length) setAiPoints([]);
+  });
   $("rot").addEventListener("change", (e) => {
     const deg = Number(e.target.value);
     if (!Number.isFinite(deg) || !app.state) return;

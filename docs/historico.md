@@ -149,3 +149,37 @@ Não vieram: a view tkinter; `--edit` (o app é o editor), `--inkscape`, `--poly
   continua a `photo_detailed` (pior contém 0,9991; pior folga −0,327 mm no multímetro, a mesma
   da receita vencedora da v1 no 5.1); o limite do teste passou de −0,30 para −0,35 mm. Números
   no 4.13, para referência: contém ≥ 0,9983, folga ≥ −0,26 mm.
+
+## F6.3 — Segmentação por IA no app
+
+- **Modelo:** MobileSAM no `cv2.dnn` (D7), baixado na 1ª vez, conferido pelo SHA-256. O
+  codificador (~0,5 s) roda 1× por foto (estágio `embed` em cache); cada clique custa só o
+  decodificador (~0,05 s).
+- **A borda, medida no thermpro contra o scan do traço** (viés = deslocamento médio da borda;
+  dispersão = desvio-padrão da distância, a fidelidade da forma; o traço fica ~1 mm por lado
+  para fora da peça):
+
+  | Máscara | Tamanho (mm) | Viés | Dispersão |
+  |---|---|---|---|
+  | clássica (`shadow remove`) | 68,12 × 71,25 | −0,91 | 0,38 |
+  | modelo, caixa automática | 67,50 × 70,12 | −1,40 | 0,40 |
+  | modelo, 6 cliques | 67,62 × 70,38 | −1,26 | 0,34 |
+  | modelo + watershed numa faixa de 1–3 mm | 67,6 × 69,75–70,5 | −1,19…−1,27 | 0,33–0,48 |
+  | modelo + clássica (faixa ≥ 1 mm) | 68,12 × 71,25 | −0,91 | 0,38 |
+
+  O modelo corta por dentro da borda arredondada; o refino por gradiente, que o plano previa,
+  não ajudou. Ficou: o modelo decide a peça e a clássica só pode crescer a borda até 1,5 mm.
+- **Nas 8 amostras** (predefinição inicial), a IA muda o resultado onde a clássica falha:
+  - **Trena:** a clássica pega só o clipe (golden da v1: 25 × 35 mm); a IA pega a peça inteira,
+    60 × 59 mm (*Contains* 1,0, 32 Béziers).
+  - **Multímetro:** a clássica serrilha por dentro do corpo creme e perde a alavanca azul; a IA
+    segue a borda externa e inclui a alavanca (72,6 mm de largura contra 69,4).
+  - **Raspberry Pi e zoerax:** 90,25 e 139,75 mm, perto das correções feitas à mão na v1
+    (90,53 e 140,06) e longe da clássica (88,25 e 142,38).
+- **Caixa automática iterativa:** caixa fixa não serve para todas (com folga de 10–20 mm a trena
+  sai inteira, mas o multímetro engorda de 39 para 57 mm). Refazer a caixa da própria máscara
+  até estabilizar resolve as duas (trena em 3 passos, as outras no 1º).
+- **No app:** método *Photo · AI*, ferramenta **AI clicks** (clique = peça, Alt+clique = não é
+  peça, clique num ponto o remove, *Clear clicks*). Os cliques ficam no projeto em
+  coordenadas da segmentação e acompanham giro e nível. Conferido no app com a trena: cliques,
+  Alt+clique no gancho da fita e giro de 5° com os pontos acompanhando a foto.

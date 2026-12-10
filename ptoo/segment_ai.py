@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+# =============================================================================
+# segment_ai.py — estágio 2 (modo IA): o modelo diz O QUE é peça, o clássico diz ONDE é a borda
+# -----------------------------------------------------------------------------
+# F6.3. Modelo: MobileSAM (codificador de imagem + decodificador de máscara do SAM,
+# exportados em ONNX por Acly/MobileSAM), rodando no `cv2.dnn` do OpenCV 5 (D7). Na
+# F6.1 o MobileSAM foi o mais rápido (~0,5 s por foto no codificador, ~0,05 s por
+# indicação) e o mais confiante; o EfficientSAM-Ti dava borda igual e o dobro do tempo.
+#
+# A peça é indicada por:
+#   - CLIQUES (pontos em mm no canvas retificado, rótulo 1 = peça, 0 = não é peça) —
+#     vários espalhados: 1 clique no centro pega só uma parte (o visor, no thermpro);
+#   - ou, sem cliques, uma CAIXA automática: parte da segmentação clássica + AI_BOX_PAD_MM
+#     e é refeita a partir da própria máscara do modelo até estabilizar. Medido nas 8
+#     amostras: a trena (que a clássica nunca pegou inteira: o golden da v1 tinha só o
+#     clipe, 25×35 mm) converge para a peça toda, ~60×59 mm, em 3 passos; as outras
+#     estabilizam no 1º. Caixa fixa maior não serve: o multímetro engorda (39 → 57 mm).
+#
+# A borda (F6.3, medida no thermpro contra o scan do traço): o modelo trabalha em 1024
+# px no maior lado (~0,23 mm/px) e corta por DENTRO da borda arredondada — 0,3–0,5 mm
+# por lado mais justo que a clássica, com a mesma fidelidade de forma (dispersão da
+# distância ao traço 0,33–0,45 mm contra 0,38). O refino por gradiente (watershed numa
+# faixa) não ganhou nada e, com faixa ≥ 1,5 mm, encolhia a altura. Ficou: o modelo
+# decide QUAL região é a peça, e a segmentação clássica só pode CRESCER a borda dela até
+# AI_BAND_MM (`grow_with_classic`) — nunca cortar. Onde a clássica acerta (thermpro) o
+# resultado é a clássica; onde ela vaza (sombra) o vazamento fica limitado à faixa; onde
+# ela não vê a peça (creme sobre papel branco, trena cinza) vale a borda do modelo.
+# Nas amostras, a IA concorda com as correções à mão da v1: Raspberry Pi 90,25 mm (o
+# projeto corrigido tem 90,53; a clássica, 88,25) e zoerax 139,75 (140,06; 142,38).
+#
+# Os modelos não vão no git nem no pacote: são baixados na 1ª vez que forem usados
+# (conferidos pelo SHA-256) para `model_dir()` — `PTOO_MODEL_DIR` muda o lugar.
+# =============================================================================
+
+import hashlib
+import os
+import sys
+import threading
+import urllib.request
+
+import cv2
+import numpy as np
+
+from ptoo import diag
+from ptoo.rectify import GridDetectionError
+
+MODEL_NAME = "MobileSAM"
+MODELS = {
+    "encoder": {"file": "mobile_sam_image_encoder.onnx", "size": 28157093,
+                "sha256": "580f5fb648ea1062c0aabc26217aed56921985f03f0cbbd852bba81d760cc749",
+                "url": "https://huggingface.co/Acly/MobileSAM/resolve/main/"
+                       "mobile_sam_image_encoder.onnx"},
+    "decoder": {"file": "sam_mask_decoder_single.onnx", "size": 16501323,
+                "sha256": "93915fc7c993ab9d59ab8c9ccd3bce37f7509c81ab4150a74abd4d2abbd8570d",
+                "url": "https://huggingface.co/Acly/MobileSAM/resolve/main/"
+                       "sam_mask_decoder_single.onnx"},
+}
+ENCODER_SIDE = 1024          # o codificador do SAM vê a foto com o maior lado em 1024 px
+AI_BOX_PAD_MM = 3.0          # folga da caixa automática em volta da máscara (F6.1/F6.3)
+AI_BOX_ITERATIONS = 4        # a caixa é refeita da máscara do modelo até isto (trena: 3)
+AI_BOX_STABLE_MM = 1.0       # caixa que mudou menos que isto em cada lado = estável
+AI_BAND_MM = 1.5             # até onde a segmentação clássica pode crescer a borda do modelo
+AI_LOW_SCORE = 0.85          # confiança prevista pelo modelo abaixo disto → aviso
+
+
+class ModelUnavailableError(RuntimeError):
+    """O modelo não está no disco e não pôde ser baixado (ou veio corrompido)."""
+
+
+# -----------------------------------------------------------------------------
+# Arquivos do modelo
+# -----------------------------------------------------------------------------
+def model_dir():
+    """Onde os modelos ficam: `PTOO_MODEL_DIR`, senão a pasta de cache do usuário."""
+    env = os.environ.get("PTOO_MODEL_DIR")
+    if env:
+        return env
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        base = os.environ["LOCALAPPDATA"]
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "ptoo", "models")
+
+
+def _download(spec, dest, opener=urllib.request.urlopen):
+    tmp = dest + ".part"
+    h = hashlib.sha256()
+    try:
+        with opener(spec["url"], timeout=60) as resp, open(tmp, "wb") as out:
+            for chunk in iter(lambda: resp.read(1 << 20), b""):
+                h.update(chunk)
+                out.write(chunk)
+    except OSError as exc:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise ModelUnavailableError(
+            f"could not download the {MODEL_NAME} model ({spec['file']}): {exc}") from None
+    if h.hexdigest() != spec["sha256"]:
+        os.remove(tmp)
+        raise ModelUnavailableError(
+            f"the downloaded {spec['file']} does not match its SHA-256 — not used")
+    os.replace(tmp, dest)
+
+
+def models_present(directory=None):
+    d = directory or model_dir()
+    return all(os.path.isfile(os.path.join(d, s["file"])) for s in MODELS.values())
+
+
+def ensure_models(directory=None, download=True, opener=urllib.request.urlopen):
+    """Caminhos dos arquivos do modelo, baixando os que faltam (conferidos pelo SHA-256)."""
+    d = directory or model_dir()
+    paths = {}
+    for role, spec in MODELS.items():
+        path = os.path.join(d, spec["file"])
+        if not os.path.isfile(path):
+            if not download:
+                raise ModelUnavailableError(f"the {MODEL_NAME} model is not in {d}")
+            os.makedirs(d, exist_ok=True)
+            _download(spec, path, opener)
+            diag.warn("ai_model_downloaded",
+                      f"Downloaded the {MODEL_NAME} model file {spec['file']} "
+                      f"({spec['size'] / 1e6:.0f} MB) to {d}.", file=spec["file"], dir=d)
+        paths[role] = path
+    return paths
+
+
+# -----------------------------------------------------------------------------
+# O modelo no cv2.dnn
+# -----------------------------------------------------------------------------
+class SamModel:
+    """Codificador + decodificador carregados uma vez por processo. O `cv2.dnn.Net` não é
+    thread-safe: cada chamada segura o lock."""
+
+    def __init__(self, paths):
+        self._enc = cv2.dnn.readNetFromONNX(paths["encoder"], cv2.dnn.ENGINE_OPENCV)
+        self._dec = cv2.dnn.readNetFromONNX(paths["decoder"], cv2.dnn.ENGINE_OPENCV)
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def _forward(net, feeds):
+        for k, v in feeds.items():
+            net.setInput(v, k)
+        names = list(net.getUnconnectedOutLayersNames())
+        return dict(zip(names, net.forward(names)))
+
+    def embed(self, rect_bgr):
+        """Embedding da foto (o passo caro, ~0,5 s): {embedding, scale, size_hw}."""
+        h, w = rect_bgr.shape[:2]
+        s = ENCODER_SIDE / max(h, w)
+        rgb = cv2.cvtColor(rect_bgr, cv2.COLOR_BGR2RGB)
+        small = cv2.resize(rgb, (round(w * s), round(h * s)), interpolation=cv2.INTER_LINEAR)
+        with self._lock:
+            out = self._forward(self._enc, {"input_image": small.astype(np.float32)})
+        return {"embedding": out["image_embeddings"], "scale": s, "size_hw": (h, w)}
+
+    def predict(self, emb, points_px=(), labels=(), box_px=None):
+        """Logits da máscara no tamanho da foto. Pontos em px do canvas (rótulo 1/0);
+        `box_px` = (x0, y0, x1, y1). Devolve (logits float32 HxW, confiança prevista)."""
+        s = emb["scale"]
+        pts = [(x * s, y * s) for x, y in points_px]
+        lab = [float(v) for v in labels]
+        if box_px is not None:
+            x0, y0, x1, y1 = box_px
+            pts += [(x0 * s, y0 * s), (x1 * s, y1 * s)]
+            lab += [2.0, 3.0]
+        else:
+            pts.append((0.0, 0.0))                  # ponto de enchimento do SAM sem caixa
+            lab.append(-1.0)
+        h, w = emb["size_hw"]
+        feeds = {"image_embeddings": emb["embedding"],
+                 "point_coords": np.array([pts], np.float32),
+                 "point_labels": np.array([lab], np.float32),
+                 "mask_input": np.zeros((1, 1, 256, 256), np.float32),
+                 "has_mask_input": np.zeros(1, np.float32),
+                 "orig_im_size": np.array([h, w], np.float32)}
+        with self._lock:
+            out = self._forward(self._dec, feeds)
+        return out["masks"][0, 0].astype(np.float32), float(np.ravel(out["iou_predictions"])[0])
+
+
+_MODEL = None
+_MODEL_LOCK = threading.Lock()
+
+
+def get_model(directory=None):
+    global _MODEL
+    with _MODEL_LOCK:
+        if _MODEL is None:
+            _MODEL = SamModel(ensure_models(directory))
+        return _MODEL
+
+
+# -----------------------------------------------------------------------------
+# Máscara
+# -----------------------------------------------------------------------------
+def _ellipse(mm, ppmm):
+    d = max(3, int(round(2 * mm * ppmm)) | 1)
+    return cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (d, d))
+
+
+def clean_mask(mask):
+    """Maior componente, sem buracos (o contorno da peça é cheio)."""
+    m = (np.asarray(mask) > 0).astype(np.uint8) * 255
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(m, connectivity=8)
+    if n <= 1:
+        return m
+    m = np.where(labels == 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA])), 255, 0).astype(np.uint8)
+    h, w = m.shape
+    ff = m.copy()
+    cv2.floodFill(ff, np.zeros((h + 2, w + 2), np.uint8), (0, 0), 255)
+    return cv2.bitwise_or(m, cv2.bitwise_not(ff))
+
+
+def grow_with_classic(ai_mask, classic_mask, ppmm, band_mm=AI_BAND_MM):
+    """O modelo decide a peça; a segmentação clássica só pode CRESCER a borda dele até
+    `band_mm` (nunca cortar). Sem clássica ou com faixa 0: a máscara do modelo."""
+    if classic_mask is None or band_mm <= 0:
+        return ai_mask
+    near = cv2.bitwise_and(classic_mask, cv2.dilate(ai_mask, _ellipse(band_mm, ppmm)))
+    return clean_mask(cv2.bitwise_or(ai_mask, near))
+
+
+def _bbox(mask, pad_px):
+    ys, xs = np.nonzero(mask)
+    return (float(xs.min() - pad_px), float(ys.min() - pad_px),
+            float(xs.max() + pad_px), float(ys.max() + pad_px))
+
+
+def mm_to_px(points_mm, mmpp):
+    """(x, y) em mm (Y p/ cima, o referencial do contorno) → px do canvas."""
+    return [(x / mmpp, -y / mmpp) for x, y in points_mm]
+
+
+def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_MM):
+    """Máscara (0/255) da peça indicada por `points` [(x_mm, y_mm, rótulo)] ou, sem
+    pontos, pela caixa automática a partir de `classic_mask`. Devolve (máscara, relatório)."""
+    ppmm = 1.0 / mmpp
+    if points:
+        pts = mm_to_px([(p[0], p[1]) for p in points], mmpp)
+        logits, score = model.predict(emb, pts, [1 if p[2] else 0 for p in points])
+        raw = clean_mask(logits > 0)
+        prompt, steps = "clicks", 1
+    else:
+        if classic_mask is None or not classic_mask.any():
+            raise GridDetectionError(
+                "AI segmentation: the photo segmentation found nothing to start from — "
+                "click on the part")
+        pad = AI_BOX_PAD_MM * ppmm
+        box = _bbox(classic_mask, pad)
+        raw, score, steps = None, 0.0, 0
+        for steps in range(1, AI_BOX_ITERATIONS + 1):
+            logits, score = model.predict(emb, box_px=box)
+            raw = clean_mask(logits > 0)
+            if not raw.any():
+                break
+            new = _bbox(raw, pad)
+            if max(abs(a - b) for a, b in zip(new, box)) <= AI_BOX_STABLE_MM * ppmm:
+                break
+            box = new
+        prompt = "box"
+    if raw is None or not raw.any():
+        raise GridDetectionError("AI segmentation found no part — click on the part")
+    mask = grow_with_classic(raw, classic_mask, ppmm, band_mm)
+    if score < AI_LOW_SCORE:
+        diag.warn("ai_low_confidence",
+                  f"AI segmentation is unsure of this part (score {score:.2f}); check the "
+                  f"outline and click on the part (Alt+click: not part).",
+                  score=round(score, 3), limit=AI_LOW_SCORE)
+    return mask, {"score": round(score, 4), "prompt": prompt, "steps": steps}

@@ -30,7 +30,7 @@ RUN_PARAMS = (
     ("mask_smooth_keep_bumps", "mask_smooth_keep_bumps"), ("smooth_mm", "smooth_mm"),
     ("min_dist", "min_dist_mm"), ("pocket_eps", "pocket_eps_mm"), ("line_tol", "line_tol_mm"),
     ("arc_tol", "arc_tol_mm"), ("shape", "shape"), ("corner_radius", "corner_radius_mm"),
-    ("faithful", "faithful"), ("simplify", "simplify_mm"),
+    ("faithful", "faithful"), ("simplify", "simplify_mm"), ("ai_band", "ai_band_mm"),
 )
 
 
@@ -208,17 +208,23 @@ def _add_run_args(sp):
     g = sp.add_argument_group("input")
     g.add_argument("--method", choices=PL.METHODS,
                    help="photo = segment the part in a photo; trace = the inside of a pen "
-                        "line traced around the part (default: photo)")
+                        "line traced around the part; ai = a model finds the part in the "
+                        "photo (downloads the ~45 MB model on first use; click the part in "
+                        "the app, or a project keeps the clicks) (default: photo)")
     g.add_argument("--dict", help=f"ArUco dictionary of the base (default: {d.dict_name})")
     g = sp.add_argument_group("segmentation")
-    g.add_argument("--shadow", choices=PL.SHADOWS, help="photo: shadow handling (default: off)")
+    g.add_argument("--shadow", choices=PL.SHADOWS,
+                   help="photo/ai: shadow handling (default: off)")
     g.add_argument("--val-frac", type=float,
-                   help=f"photo: brightness threshold fraction (default: {d.val_frac})")
+                   help=f"photo/ai: brightness threshold fraction (default: {d.val_frac})")
     g.add_argument("--humble", choices=PL.HUMBLES,
-                   help="photo: chords across edge stretches without visual support "
+                   help="photo/ai: chords across edge stretches without visual support "
                         "(default: auto)")
     g.add_argument("--trace-smooth-mm", type=float,
                    help=f"trace: pen-line cleanup, mm (default: {d.trace_smooth_mm})")
+    g.add_argument("--ai-band", type=float,
+                   help=f"ai: how far the photo segmentation may push the model edge "
+                        f"outward, mm (default: {d.ai_band_mm})")
     g = sp.add_argument_group("shape")
     g.add_argument("--level", choices=PL.LEVELS,
                    help="auto-level the part (default: auto for trace, off for photo)")

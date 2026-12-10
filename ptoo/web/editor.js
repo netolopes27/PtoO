@@ -164,6 +164,13 @@ export function createEditor(host) {
                    width: Math.abs(a[0] - b[0]), height: Math.abs(a[1] - b[1]),
                    class: "sel-rect" });
     }
+    // cliques da IA (F6.3): verde = peça, vermelho = não é peça
+    if (s.params && s.params.method === "ai") {
+      for (const p of s.ai_points || []) {
+        const q = toPx(p);
+        el("circle", { cx: q[0], cy: q[1], r: 5 * k, class: `ai-pt ${p[2] ? "pos" : "neg"}` });
+      }
+    }
     drawMeasure();
     host.status(statusText(curve));
   }
@@ -189,6 +196,12 @@ export function createEditor(host) {
 
   function statusText(curve) {
     const s = st();
+    if (ed.tool === "ai") {
+      const n = (s.ai_points || []).length;
+      const how = s.ai ? (s.ai.prompt === "box" ? "automatic box" : `${n} click${n === 1 ? "" : "s"}`) : "";
+      return `AI: click several spots on the part · Alt+click: not part · click a dot to ` +
+             `remove it` + (s.ai ? ` · ${how}, score ${s.ai.score.toFixed(2)}` : "");
+    }
     const parts = [`${curve.nodes.length} nodes`];
     if (ed.sel.size) parts.push(`${ed.sel.size} selected`);
     const npin = curve.pinned.size + (s.extra_pins || []).length;
@@ -226,7 +239,20 @@ export function createEditor(host) {
   }
 
   // ---------------------------------------------------------------- ponteiro
+  function aiClick(mm, exclude) {
+    // clique perto de um ponto existente o remove; senão acrescenta (Alt = não é peça)
+    const pts = (st().ai_points || []).map((p) => [...p]);
+    const i = pts.findIndex((p) => screenDistMm(p, mm) <= HIT_PX);
+    if (i >= 0) pts.splice(i, 1); else pts.push([mm[0], mm[1], exclude ? 0 : 1]);
+    host.aiPoints(pts);
+  }
+
   function pointerDown(e) {
+    if (ed.tool === "ai") {
+      if (!st() || e.button !== 0 || ed.space) return false;
+      ed.drag = { kind: "ai", mm: eventMm(e), exclude: e.altKey };
+      return true;
+    }
     if (!hasCurve() || e.button !== 0 || ed.space) return false;
     const mm = eventMm(e);
     const curve = baseCurve();
@@ -285,6 +311,7 @@ export function createEditor(host) {
   function pointerMove(e) {
     const d = ed.drag;
     if (!d) return false;
+    if (d.kind === "ai") return true;
     const mm = eventMm(e);
     if (d.kind === "measure") {
       ed.measure.b = snap(mm, baseCurve(), e);
@@ -335,6 +362,7 @@ export function createEditor(host) {
     const d = ed.drag;
     if (!d) return false;
     ed.drag = null;
+    if (d.kind === "ai") { aiClick(d.mm, d.exclude); return true; }
     if (d.kind === "measure") { draw(); return true; }
     if (d.kind === "rect") {
       if (!d.moved) { if (!d.add) ed.sel.clear(); draw(); return true; }
@@ -463,6 +491,9 @@ export function createEditor(host) {
       case "v": cmd.tool("select"); return true;
       case "p": cmd.tool("insert"); return true;
       case "m": cmd.tool("measure"); return true;
+      case "a":
+        if (st() && st().params.method === "ai") { cmd.tool("ai"); return true; }
+        return false;
       case "k": cmd.pin(); return true;
       case "l": cmd.straighten(); return true;
     }

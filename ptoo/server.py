@@ -17,6 +17,7 @@
 #                             (sem "edits": reaplica as restrições correntes)
 #   POST /api/edit            {"op": ...}                       → state
 #   POST /api/rotate          {"deg": graus absolutos}          → state
+#   POST /api/ai_points       {"points": [[x, y, 1|0]…], "params"?: {...}} → state (F6.3)
 #   POST /api/clear_constraints                                 → state
 #   POST /api/save            {"path"?: "...", "name"?: "..."}
 #                             → {"path", "beziers", "project"} (SVG + .ptoo.json)
@@ -196,6 +197,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(s.edit(doc))
                 if url.path == "/api/rotate":
                     return self._json(s.rotate(doc.get("deg")))
+                if url.path == "/api/ai_points":
+                    return self._json(s.set_ai_points(doc.get("points"), doc.get("params")))
                 if url.path == "/api/clear_constraints":
                     return self._json(s.clear_constraints())
                 if url.path == "/api/save":

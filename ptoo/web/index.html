@@ -39,6 +39,10 @@
         <button class="btn" data-tool="insert" title="Insert node (P): click on the outline to add a node">Insert</button>
         <button class="btn" data-tool="measure" title="Measure (M): drag between two points; snaps to nodes, hold Ctrl for free points">Measure</button>
       </div>
+      <div id="ai-group" class="group" hidden>
+        <button class="btn" data-tool="ai" title="AI clicks (A): click several spots on the part to guide the model; Alt+click marks a spot that is not part; click a dot to remove it. Without clicks the model starts from the photo segmentation.">AI clicks</button>
+        <button id="ai-clear" class="btn" title="Remove every AI click (back to the automatic start)">Clear clicks</button>
+      </div>
       <div class="group">
         <button id="undo" class="btn" title="Undo (Ctrl+Z)">Undo</button>
         <button id="redo" class="btn" title="Redo (Ctrl+Shift+Z)">Redo</button>

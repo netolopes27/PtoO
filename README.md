@@ -34,6 +34,12 @@ the paper). Even light, the whole sheet in frame. For the most accurate result, 
 part with a pen instead and scan the sheet (`Pen trace` in the app, `--method trace` in the CLI):
 a scan has no shadow and no parallax.
 
+If the photo segmentation does not catch the whole part (a cream or shiny part on the white
+paper, a grey body), use the **AI** method (`Photo · AI` in the app, `--method ai` in the CLI):
+a model finds the part, and in the app you can click several spots on it to guide it (Alt+click
+marks a spot that is not part). The model (~45 MB) is downloaded and checked on first use;
+`PTOO_MODEL_DIR` sets where it is kept.
+
 ## 3. Get the outline
 
 ### App
@@ -125,7 +131,7 @@ found in the image, `4` no outline detected.
 
 | Parameter | App | CLI | Effect |
 |---|---|---|---|
-| Image type | Image | `--method photo\|trace` | photo segmentation or pen-trace scan |
+| Image type | Image | `--method photo\|trace\|ai` | photo segmentation, pen-trace scan or AI on the photo |
 | Shadow | Shadow | `--shadow off\|remove\|texture` | treat the cast shadow next to the part |
 | Anchor spacing | Anchor spacing | `--min-dist MM` | smaller = tighter pocket, more nodes |
 | Symmetry | Symmetry | `--symmetry vertical\|…` | mirror the silhouette across its center |

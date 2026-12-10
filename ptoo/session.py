@@ -37,6 +37,7 @@ from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
 from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics
 from ptoo.rectify import GridDetectionError
+from ptoo.segment_ai import ModelUnavailableError
 from ptoo.svg import _svg_from_cubics, render_check_overlay
 
 HISTORY_MAX = 200
@@ -229,6 +230,8 @@ class Session:
             res = self._pipeline.run(p, e)
         except GridDetectionError as exc:
             raise SessionError("grid_not_found", str(exc)) from None
+        except ModelUnavailableError as exc:
+            raise SessionError("ai_model_unavailable", str(exc)) from None
         self._result = res
         self._clear_edit_state()
         self._v1_pending = None
@@ -321,7 +324,10 @@ class Session:
                "free_edits": self._free, "can_undo": bool(self._undo),
                "can_redo": bool(self._redo),
                "symmetry": {"axis": axis, "c": c, "active": active},
-               "project": self.project_path}
+               "project": self.project_path,
+               "ai": r.ai_report,
+               "ai_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
+                             for q in r.params.ai_points] if r.params.method == "ai" else []}
         if self._curve:
             doc["curve"] = self._curve.to_json()       # o editor.js re-traça a partir dela
         return doc
@@ -525,6 +531,27 @@ class Session:
                   segments=[_rotate_segment(s, delta, center)
                             for s in cur.segments_for_constraints()])
         return self.run(self._result.params, e)
+
+    def set_ai_points(self, points, params=None):
+        """Cliques da IA como o usuário os vê ([[x_mm, y_mm, rótulo]], após nível e giro):
+        leva cada um ao referencial da segmentação e refaz com o método 'ai' (as
+        restrições correntes são reaplicadas). `params` (dict parcial) = o painel."""
+        self._need_result()
+        try:
+            base = (self._result.params if params is None else
+                    params if isinstance(params, Params) else Params.from_json(params))
+            seg = []
+            for p in points or []:
+                x, y = _xy(p[:2], "AI point")
+                lab = p[2] if len(p) > 2 else 1
+                if lab not in (0, 1, True, False):
+                    raise ValueError("AI point label must be 1 (part) or 0 (not part)")
+                sx, sy = self._result.display_to_segment_mm((x, y))
+                seg.append((round(sx, 4), round(sy, 4), int(lab)))
+            p = base.replace(method="ai", ai_points=tuple(seg))
+        except (TypeError, ValueError, IndexError) as exc:
+            raise SessionError("bad_params", str(exc)) from None
+        return self.run(p)
 
     def clear_constraints(self):
         """Solta todos os pins e segmentos fixos (o giro fica) e refaz o ajuste."""

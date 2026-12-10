@@ -144,25 +144,28 @@ def estimate_level_angle(mask, ppmm=PX_PER_MM):
     return dev, (cx, cy), None
 
 
-def level_rect_and_mask(rect, mask, ppmm=PX_PER_MM, debug_dir=None):
+def level_rect_and_mask(rect, mask, ppmm=PX_PER_MM, debug_dir=None, return_matrix=False):
     """F3 (--level auto): "coloca no nível" a peça apoiada levemente torta na base —
     estima o desvio (estimate_level_angle) e gira `rect` E `mask` com a MESMA matriz
     (centro da peça; máscara em NEAREST), SEM re-segmentar: overlay e todos os
     estágios seguintes consomem o par já nivelado de graça. Aplica só na faixa
     LEVEL_MIN_DEG ≤ |desvio| ≤ LEVEL_MAX_DEG (abaixo: já nivelado, não mexe — saída
-    idêntica; acima: warn e segue sem girar). Devolve (rect, mask, desvio | None)."""
+    idêntica; acima: warn e segue sem girar). Devolve (rect, mask, desvio | None) e, com
+    `return_matrix`, também a matriz 2×3 do giro (px → px; None sem giro) — o pipeline a
+    usa para levar os cliques da IA da tela ao referencial da segmentação (F6.3)."""
+    out = (lambda r, m, d, M=None: (r, m, d, M) if return_matrix else (r, m, d))
     dev, center, reason = estimate_level_angle(mask, ppmm=ppmm)
     if dev is None:
         diag.warn("level_skipped", f"Auto-level: no correction — {reason}.", reason=reason)
-        return rect, mask, None
+        return out(rect, mask, None)
     if abs(dev) < LEVEL_MIN_DEG:
-        return rect, mask, None
+        return out(rect, mask, None)
     if abs(dev) > LEVEL_MAX_DEG:
         diag.warn("level_out_of_range",
                   f"Auto-level: estimated tilt {dev:+.2f}° is outside the fine range "
                   f"(±{LEVEL_MAX_DEG:.0f}°) — place the part straighter; no correction.",
                   tilt_deg=round(dev, 2), limit_deg=LEVEL_MAX_DEG)
-        return rect, mask, None
+        return out(rect, mask, None)
     # Sinal validado em sintético: girar por +desvio (getRotationMatrix2D) ZERA o
     # resíduo (o referencial mm tem Y p/ cima e a imagem p/ baixo — a convenção do
     # OpenCV já absorve a inversão; ver TestAutoLevel).
@@ -174,7 +177,7 @@ def level_rect_and_mask(rect, mask, ppmm=PX_PER_MM, debug_dir=None):
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
         write_image(os.path.join(debug_dir, "02a_leveled.png"), mask2)
-    return rect2, mask2, dev
+    return out(rect2, mask2, dev, M)
 
 
 def symmetrize_mask(mask, axis, ppmm=PX_PER_MM, search_mm=SYM_SEARCH_MM, debug_dir=None):

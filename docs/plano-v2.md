@@ -16,13 +16,13 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 - **F6 — Segmentação por IA.** Terceiro método ao lado de foto e traço: o usuário clica na peça
   (e, se precisar, num ponto de sombra como "não é peça") e um modelo do tipo SAM devolve a
   máscara. A IA decide **o que** é peça — o ponto fraco do pipeline clássico (sombra, reflexo,
-  metal claro no papel branco) — e o refino clássico da v1 (watershed/gradiente numa faixa
-  estreita) decide **onde** fica a borda, porque o modelo trabalha em ~1024 px (~0,2–0,5 mm
-  por pixel no miolo). Bordas aprendidas (HED/PiDiNet) entram como reforço do "apoio visual" do
+  metal claro no papel branco) — e a segmentação clássica ajusta **onde** fica a borda,
+  porque o modelo trabalha em ~1024 px (~0,2–0,5 mm por pixel no miolo); a F6.3 mediu como
+  (ver [design.md](design.md#segmentação-por-ia-f63)). Bordas aprendidas (HED/PiDiNet) entram como reforço do "apoio visual" do
   `humble`. A prova de viabilidade (F6.1) decidiu a D7: o modelo roda no `cv2.dnn` do
   OpenCV 5.1, sem dependência nova (ver [design.md](design.md#decisões)). Modelo baixado na 1ª
-  vez que for usado, fora do git; inferência uma vez por foto (cache do estágio). Indicar a peça
-  com vários cliques espalhados ou uma caixa — 1 clique no centro pega só uma parte dela. **Critério:** só vira padrão se medir melhor
+  vez que for usado, fora do git; inferência uma vez por foto (cache do estágio). **Critério:**
+  só vira padrão se medir melhor
   que a segmentação clássica, tendo como referência o **scan do traço a caneta** da mesma peça
   (sem sombra nem paralaxe) — o que pede mais pares foto + scan além do thermpro.
 - **F7 — Servidor MCP** (`python -m ptoo mcp`, stdio, só local). Expõe a `session.py` como
@@ -54,14 +54,14 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
 
-**Próximo passo:** F6.2 — mais pares foto + scan do traço (trabalho físico do usuário); a
-F6.3 pode começar antes, com o thermpro.
+**Próximo passo:** F6.2 — mais pares foto + scan do traço (trabalho físico do usuário), para a
+F6.4 medir a IA contra a segmentação clássica nas peças difíceis.
 
 ### F6 — Segmentação por IA
 
 - [x] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
-- [ ] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
+- [x] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
 - [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão
 
 ### F7 — Servidor MCP

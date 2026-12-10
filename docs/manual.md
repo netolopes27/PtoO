@@ -50,6 +50,8 @@ em *ArUco dictionary* (`--dict` na CLI).
 - **Melhor precisão: o traço a caneta.** Contorne a peça a caneta sobre a base, tire a peça e
   escaneie a folha inteira. O scan não tem sombra nem paralaxe. No app escolha a predefinição
   *Pen trace* (ou *Image → Pen trace scan*); na CLI, `--method trace`.
+- **Peça que a segmentação não pega** (creme ou metal claro sobre o papel branco, corpo cinza,
+  só um pedaço da peça vira contorno): use a **IA** — ver [Segmentação por IA](#segmentação-por-ia).
 
 ## 3. O app
 
@@ -86,6 +88,31 @@ um arquivo para a área de desenho) abre uma foto, um scan ou um projeto.
 
   Imagem enviada pelo navegador (sem caminho em disco) não tem projeto: o SVG é baixado.
   *Download SVG* baixa só o SVG.
+
+### Segmentação por IA
+
+*Image → Photo · AI (click the part)* (na CLI, `--method ai`). Um modelo (MobileSAM) decide
+**qual** região da foto é a peça; a segmentação da foto só pode **crescer** a borda dele até
+*Edge growth* (1,5 mm; nunca corta), porque o modelo trabalha em resolução menor e corta por
+dentro de bordas arredondadas. Os campos *Shadow* e *Brightness threshold* continuam valendo
+para essa parte.
+
+- **Sem cliques**, a IA parte de uma caixa em volta da segmentação da foto e a refaz a partir da
+  própria máscara até estabilizar — nas fotos de exemplo isso já pega a peça inteira (a trena,
+  que a segmentação da foto nunca pegou, sai inteira).
+- **Cliques:** ao escolher a IA, a ferramenta **AI clicks** (`A`) fica ativa na barra de
+  edição. Clique em **vários pontos espalhados** da peça (verde) — um clique só no centro pode
+  pegar só uma parte dela, como o visor. **Alt+clique** marca um ponto que **não** é peça
+  (vermelho), por exemplo uma sombra ou um gancho que não deve entrar. Clicar num ponto o
+  remove; *Clear clicks* volta à caixa automática. A barra de status mostra se a IA usou a
+  caixa ou os cliques e a confiança do modelo.
+- Os cliques ficam no projeto (`ai_points`) e acompanham o giro (*Rotate*) e o nível.
+- **O modelo** (~45 MB, dois arquivos `.onnx`) é baixado na primeira vez que a IA é usada,
+  conferido pelo SHA-256, para a pasta de cache do usuário (`%LOCALAPPDATA%\ptoo\models` no
+  Windows, `~/.cache/ptoo/models` nos outros). `PTOO_MODEL_DIR` muda a pasta (por exemplo, para
+  usar arquivos já baixados, sem internet). Sem internet e sem o modelo, o run dá o erro
+  `ai_model_unavailable` (exit 2 na CLI). A primeira foto leva ~1–2 s a mais (carregar o modelo e codificar a
+  foto); depois, mudar parâmetros não roda o modelo de novo.
 
 ### Editar o contorno
 
@@ -159,7 +186,8 @@ Os mesmos no painel do app e na CLI. Default = o valor dos defaults puros.
 
 | App | CLI | Default | Efeito / quando mexer |
 |---|---|---|---|
-| Image | `--method photo\|trace` | photo | foto (segmentação) ou scan do traço a caneta |
+| Image | `--method photo\|trace\|ai` | photo | foto (segmentação), scan do traço a caneta ou foto com IA |
+| Edge growth | `--ai-band MM` | 1,5 | IA: até onde a segmentação da foto cresce a borda do modelo (0 = só o modelo) |
 | Shadow | `--shadow off\|remove\|texture` | off | `remove`: peça colorida, recupera a borda arredondada e para na sombra cinza de contato. `texture`: corpo cinza sem cor com sombra projetada (recorta a sombra lisa). |
 | Brightness threshold | `--val-frac F` | 0,30 | pixel é peça se o brilho ≤ F × papel. **Suba** (~0,68–0,8) para corpo cinza de pouco contraste que sai pequeno; cuidado com a sombra vazando. |
 | Unsupported edges | `--humble auto\|on\|off` | auto | troca trechos de borda sem apoio visual por cordas e os marca em laranja. `auto` só liga com menos de 50% da borda firme. Ignorado no modo fiel e no traço. |
@@ -194,7 +222,10 @@ Os mesmos no painel do app e na CLI. Default = o valor dos defaults puros.
 | erro localizado que volta a cada ajuste | mova o nó até a borda certa (vira pin) |
 | trecho complexo que o ajuste nunca acerta | edite os nós e fixe as pontas com *Line*/pins: o trecho fica literal |
 | a peça é um retângulo arredondado | *Photo · rounded rectangle* + raio medido |
-| sombra dura, metal claro sumindo no papel, peça alta | o traço a caneta (*Pen trace*) |
+| peça clara/cinza/metálica que a segmentação não pega inteira | *Photo · AI* (e cliques na peça) |
+| a IA pegou só uma parte da peça | mais cliques espalhados na peça |
+| a IA incluiu algo que não é peça (sombra, gancho, cabo) | Alt+clique nele |
+| sombra dura, peça alta | o traço a caneta (*Pen trace*) |
 | "calibration base not found" (exit 3) | base impressa a 100%, todos os marcadores na foto, dicionário certo |
 
 ## Avisos
@@ -215,4 +246,6 @@ Cada aviso tem um **código** estável (aparece ao lado da mensagem no app e no 
 | `trace_ambiguous` | o traço fecha uma segunda região além da maior (que foi usada) | confira o scan: traço fechado, sem rabiscos fechados |
 | `bezier_symmetry_skipped` | o contorno cruza o eixo mais de duas vezes: a curva não foi espelhada (a simetria da silhueta vale) | confira o eixo |
 | `fixed_segment_ignored` / `_not_spliced` / `_not_emitted` | um segmento fixo não pôde ser aplicado (pontas no mesmo vértice, ou o contorno novo se afastou demais dele) | refaça o trecho no editor |
+| `ai_low_confidence` | o modelo não tem certeza da peça (confiança < 0,85) | confira o contorno; clique em vários pontos da peça |
+| `ai_model_downloaded` | o modelo da IA foi baixado agora (arquivo e pasta na mensagem) | — |
 | `v1_adjust_imported` / `v1_pan_ignored` / `v1_adjust_unreadable` | sidecar da v1 aplicado / pan descartado / sidecar ilegível | salve para gravar o projeto |

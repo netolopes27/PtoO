@@ -92,7 +92,7 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
 .edit-status { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 2px 8px;
   border-radius: 3px; background: rgba(0,0,0,.65); color: var(--text);
   font-variant-numeric: tabular-nums; pointer-events: none; }
-#view.tool-select, #view.tool-insert, #view.tool-measure { cursor: crosshair; }
+#view.tool-select, #view.tool-insert, #view.tool-measure, #view.tool-ai { cursor: crosshair; }
 #view.pan-ready { cursor: grab; }
 #view.panning { cursor: grabbing; }
 #curve .node { fill: #fff; stroke: #000; vector-effect: non-scaling-stroke; stroke-width: 1; }
@@ -112,3 +112,8 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
 #curve .measure-end { fill: #ffe600; }
 #curve .measure-label { fill: #ffe600; paint-order: stroke; stroke: #000; stroke-width: 3px;
   font-weight: 600; }
+
+/* cliques da IA (F6.3) */
+#curve .ai-pt { stroke: #000; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#curve .ai-pt.pos { fill: #2ee66b; }
+#curve .ai-pt.neg { fill: var(--bad); }

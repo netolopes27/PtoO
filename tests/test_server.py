@@ -16,6 +16,7 @@ import tempfile
 import threading
 import unittest
 
+from ptoo import pipeline as PL
 from ptoo import presets
 from ptoo.imageio import encode_png
 from ptoo.pipeline import Params
@@ -178,6 +179,28 @@ class TestApiFlow(ServerCase):
         status, doc = self.jreq("POST", "/api/rotate", {"deg": "a lot"})
         self.assertEqual((status, doc["error"]["code"]), (400, "bad_request"))
 
+    def test_ai_points_go_through_the_session(self):
+        from unittest import mock
+
+        from ptoo import segment_ai as A
+        from ptoo.pipeline import Pipeline
+        from tests.test_segment_ai import FakeModel
+        pl = Pipeline(self.rect)
+        pl.run(Params(**FAST))
+        truth = pl._memo["segment"][1]["mask"]
+        ys, xs = truth.nonzero()
+        inside = [float(xs.mean()) * 0.125, -float(ys.mean()) * 0.125, 1]
+        with mock.patch.object(A, "get_model", return_value=FakeModel(truth)):
+            self.jreq("POST", "/api/open", {"path": self.img})
+            _, st = self.jreq("POST", "/api/run", {"params": {**FAST, "method": "ai"}})
+            self.assertEqual((st["ai"]["prompt"], st["ai_points"]), ("box", []))
+            status, st = self.jreq("POST", "/api/ai_points",
+                                   {"points": [inside], "params": {**FAST, "method": "ai"}})
+            self.assertEqual((status, st["ai"]["prompt"]), (200, "clicks"))
+            self.assertEqual(st["params"]["ai_points"], [inside])
+            status, doc = self.jreq("POST", "/api/ai_points", {"points": [[1, 2, 9]]})
+            self.assertEqual((status, doc["error"]["code"]), (400, "bad_params"))
+
     def test_concurrent_runs_are_serialized(self):
         self.jreq("POST", "/api/open", {"path": self.img})
         results = []
@@ -194,10 +217,19 @@ class TestApiFlow(ServerCase):
 
 class TestUiSpec(unittest.TestCase):
     def test_every_field_is_a_params_field_once(self):
+        # menos os cliques da IA, que vêm da ferramenta sobre a foto (F6.3)
         keys = [f["key"] for g in presets.GROUPS for f in g["fields"]]
         params = {f.name for f in dataclasses.fields(Params)}
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(set(keys), params)
+        self.assertEqual(set(keys), params - {"ai_points"})
+
+    def test_field_methods_are_lists_of_pipeline_methods(self):
+        for g in presets.GROUPS:
+            for f in g["fields"]:
+                if "method" in f:
+                    with self.subTest(field=f["key"]):
+                        self.assertIsInstance(f["method"], list)
+                        self.assertLessEqual(set(f["method"]), set(PL.METHODS))
 
     def test_choices_match_the_pipeline(self):
         d = Params()

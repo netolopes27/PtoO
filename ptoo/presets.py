@@ -3,7 +3,9 @@
 # presets.py — o painel de parâmetros do app como DADOS (fonte única do front)
 # -----------------------------------------------------------------------------
 # Grupos e campos (rótulo, faixa, ajuda — texto que o usuário vê, em inglês: D3)
-# e as predefinições. O front monta o painel a partir de `ui_spec()`; nada de
+# e as predefinições. `method` num campo = os métodos em que ele vale (lista).
+# `ai_points` (os cliques da IA) é parâmetro mas não é campo: vem da ferramenta de
+# cliques sobre a foto. O front monta o painel a partir de `ui_spec()`; nada de
 # parâmetro é escrito à mão no JS. Todo campo é um campo de `Params` (teste).
 #
 # Predefinições = receitas vencedoras da v1 (runs.tsv, as mesmas do golden em
@@ -28,23 +30,32 @@ from ptoo.contour import CONTAIN_COVERAGE
 GROUPS = [
     {"id": "input", "label": "Input", "fields": [
         {"key": "method", "label": "Image", "kind": "choice",
-         "choices": [["photo", "Photo of the part"], ["trace", "Pen trace scan"]],
+         "choices": [["photo", "Photo of the part"], ["trace", "Pen trace scan"],
+                     ["ai", "Photo · AI (click the part)"]],
          "help": "Photo: the part is segmented from the photo. Pen trace: the outline is the "
-                 "inside of a pen line drawn around the part (no shadow, no parallax)."},
+                 "inside of a pen line drawn around the part (no shadow, no parallax). AI: a "
+                 "model finds the part (light, grey or shiny parts on the white paper); "
+                 "click several spots on the part with the AI tool to guide it."},
     ]},
     {"id": "segmentation", "label": "Segmentation", "fields": [
-        {"key": "shadow", "label": "Shadow", "kind": "choice", "method": "photo",
+        {"key": "ai_band_mm", "label": "Edge growth", "kind": "number", "method": ["ai"],
+         "unit": "mm", "min": 0, "max": 4, "step": 0.25,
+         "help": "How far the photo segmentation may push the AI edge outward (it never "
+                 "cuts into it). The model edge sits slightly inside rounded edges; "
+                 "0 = the model edge only."},
+        {"key": "shadow", "label": "Shadow", "kind": "choice", "method": ["photo", "ai"],
          "choices": [["off", "Keep"], ["remove", "Remove"], ["texture", "Remove (texture)"]],
          "help": "How to treat the cast shadow next to the part."},
         {"key": "val_frac", "label": "Brightness threshold", "kind": "number",
-         "method": "photo", "min": 0.05, "max": 0.95, "step": 0.01,
+         "method": ["photo", "ai"], "min": 0.05, "max": 0.95, "step": 0.01,
          "help": "Fraction of the paper brightness below which a pixel is part. Raise it "
                  "for light parts, lower it for dark shadows."},
-        {"key": "humble", "label": "Unsupported edges", "kind": "choice", "method": "photo",
+        {"key": "humble", "label": "Unsupported edges", "kind": "choice",
+         "method": ["photo", "ai"],
          "choices": [["auto", "Auto"], ["on", "Always chord"], ["off", "Never"]],
          "help": "Replace edge stretches without visual support by straight chords."},
         {"key": "trace_smooth_mm", "label": "Pen line cleanup", "kind": "number",
-         "method": "trace", "unit": "mm", "min": 0, "max": 3, "step": 0.1,
+         "method": ["trace"], "unit": "mm", "min": 0, "max": 3, "step": 0.1,
          "help": "Removes hatching and retrace jitter from the pen line."},
     ]},
     {"id": "shape", "label": "Shape / Symmetry", "fields": [

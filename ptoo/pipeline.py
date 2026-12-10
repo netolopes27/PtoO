@@ -6,7 +6,8 @@
 # tupla, cache global _ANCHORED_CACHE). design.md §Pipeline:
 #
 #   rectify(img, dict)            ← caro, 1× por imagem
-#     → segment(params.seg)       ← método: photo | trace
+#     → embed                     ← só no método ai: o codificador do modelo, 1× por foto
+#     → segment(params.seg)       ← método: photo | trace | ai
 #     → mask_ops(params.mask)     ← level, symmetry, regularize, humble
 #     → orient(edits.rot)         ← giro manual: gira foto + máscara juntas
 #     → outline(edits.pins/segs)  ← pins e segmentos fixos deformam/costuram a silhueta
@@ -44,12 +45,13 @@ from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
 from ptoo.geom import flatten_beziers, size
 from ptoo.maskops import (MASK_SMOOTH_MM, humble_rewrite, level_rect_and_mask,
                           regularize_silhouette, symmetrize_mask)
-from ptoo.rectify import DICT_NAME, rectify
+from ptoo import segment_ai as AI
+from ptoo.rectify import DICT_NAME, GridDetectionError, rectify
 from ptoo.segment_photo import SEG_VAL_FRAC, normalize_illumination, segment_tool
 from ptoo.segment_trace import TRACE_SMOOTH_MM, segment_trace
 from ptoo.svg import _svg_from_cubics, render_overlay
 
-METHODS = ("photo", "trace")
+METHODS = ("photo", "trace", "ai")
 SHADOWS = ("off", "remove", "texture")
 LEVELS = ("off", "auto")
 SYMMETRIES = ("none", "vertical", "horizontal", "both")
@@ -62,8 +64,11 @@ class Params:
     """Parâmetros do pipeline (defaults = os da CLI da v1). Serializável em JSON.
 
     `level=None` = automático por método: 'auto' no traço, 'off' na foto (como a v1).
-    `shadow`, `val_frac` e `humble` só valem no método 'photo'; `trace_smooth_mm` só
-    no 'trace'."""
+    `shadow`, `val_frac` e `humble` valem nos métodos 'photo' e 'ai' (na IA, a
+    segmentação clássica cresce a borda do modelo); `trace_smooth_mm` só no 'trace'.
+    `ai_points` = cliques da IA [(x_mm, y_mm, rótulo 1 = peça / 0 = não é peça)] no
+    referencial da SEGMENTAÇÃO (canvas retificado, antes de nível e giro; Y p/ cima);
+    vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda."""
     method: str = "photo"
     dict_name: str = DICT_NAME
     # segmentação — foto
@@ -72,6 +77,9 @@ class Params:
     humble: str = "auto"
     # segmentação — traço
     trace_smooth_mm: float = TRACE_SMOOTH_MM
+    # segmentação — IA
+    ai_points: tuple = ()
+    ai_band_mm: float = AI.AI_BAND_MM
     # máscara
     level: str | None = None
     symmetry: str = "none"
@@ -98,7 +106,14 @@ class Params:
         if self.level is not None and self.level not in LEVELS:
             raise ValueError(f"level must be one of {', '.join(LEVELS)} or null "
                              f"(got {self.level!r})")
-        for name in ("val_frac", "trace_smooth_mm", "mask_smooth_mm", "smooth_mm",
+        try:
+            pts = tuple((float(x), float(y), int(lab)) for x, y, lab in self.ai_points)
+        except (TypeError, ValueError):
+            raise ValueError("ai_points must be a list of [x_mm, y_mm, label]") from None
+        if any(lab not in (0, 1) for _x, _y, lab in pts):
+            raise ValueError("ai_points labels must be 1 (part) or 0 (not part)")
+        object.__setattr__(self, "ai_points", pts)
+        for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "mask_smooth_mm", "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
                      "corner_radius_mm", "simplify_mm"):
             v = getattr(self, name)
@@ -112,7 +127,9 @@ class Params:
         return "auto" if self.method == "trace" else "off"
 
     def to_json(self):
-        return dataclasses.asdict(self)
+        d = dataclasses.asdict(self)
+        d["ai_points"] = [list(p) for p in self.ai_points]
+        return d
 
     @classmethod
     def from_json(cls, data):
@@ -197,6 +214,18 @@ class Result:
     level_deg: float | None
     metrics: dict
     notices: list = field(default_factory=list)
+    display_affine: object = None   # 2×3 px→px: canvas da segmentação → o exibido (nível+giro)
+    ai_report: dict | None = None   # método ai: {score, prompt, steps}
+
+    def segment_to_display_mm(self, pt):
+        """Ponto em mm do referencial da segmentação → o que se vê (após nível e giro)."""
+        return _affine_mm(self.display_affine, pt, self.mm_per_px)
+
+    def display_to_segment_mm(self, pt):
+        """O inverso: um clique na tela (mm) → o referencial da segmentação (ai_points)."""
+        A = self.display_affine
+        inv = None if A is None else cv2.invertAffineTransform(np.asarray(A, np.float64))
+        return _affine_mm(inv, pt, self.mm_per_px)
 
     def svg(self, name="outline"):
         return _svg_from_cubics(self.cubics, name)
@@ -214,6 +243,27 @@ class Result:
                 "notices": [n.to_json() for n in self.notices]}
 
 
+def _affine_mm(A, pt, mmpp):
+    if A is None:
+        return (float(pt[0]), float(pt[1]))
+    x, y = pt[0] / mmpp, -pt[1] / mmpp
+    A = np.asarray(A, np.float64)
+    u = A[0, 0] * x + A[0, 1] * y + A[0, 2]
+    v = A[1, 0] * x + A[1, 1] * y + A[1, 2]
+    return (float(u * mmpp), float(-v * mmpp))
+
+
+def _compose(B, A):
+    """B∘A para matrizes 2×3 (None = identidade)."""
+    if A is None:
+        return B
+    if B is None:
+        return A
+    b = np.vstack([np.asarray(B, np.float64), [0, 0, 1]])
+    a = np.vstack([np.asarray(A, np.float64), [0, 0, 1]])
+    return (b @ a)[:2]
+
+
 # -----------------------------------------------------------------------------
 # Estágios — funções puras de (entradas, fatia de parâmetros) → saída
 # -----------------------------------------------------------------------------
@@ -222,22 +272,36 @@ def _stage_rectify(image, dict_name):
     return {"rect": rect, "mmpp": mmpp_x, "confidence": conf}
 
 
-def _stage_segment(rect, mmpp, p):
+def _stage_embed(rect):
+    return AI.get_model().embed(rect)
+
+
+def _stage_segment(rect, mmpp, p, embed=None):
     ppmm = 1.0 / mmpp
     if p.method == "trace":
         return {"mask": segment_trace(rect, ppmm=ppmm, smooth_mm=p.trace_smooth_mm),
                 "flat": None}
     flat = normalize_illumination(rect)
     deshadow = p.shadow if p.shadow != "off" else False
-    return {"mask": segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac), "flat": flat}
+    if p.method != "ai":
+        return {"mask": segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac),
+                "flat": flat}
+    try:                               # a clássica cresce a borda do modelo (e dá a caixa)
+        classic = segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac)
+    except GridDetectionError:
+        classic = None
+    mask, report = AI.segment_ai(embed(), AI.get_model(), mmpp, points=p.ai_points,
+                                 classic_mask=classic, band_mm=p.ai_band_mm)
+    return {"mask": mask, "flat": flat, "ai": report}
 
 
 def _stage_mask(rect, flat, mask, mmpp, p):
     """level → symmetry → regularize → humble (mesma ordem da v1)."""
     ppmm = 1.0 / mmpp
-    level_deg = None
+    level_deg = level_M = None
     if p.effective_level != "off":
-        rect, mask, level_deg = level_rect_and_mask(rect, mask, ppmm=ppmm)
+        rect, mask, level_deg, level_M = level_rect_and_mask(rect, mask, ppmm=ppmm,
+                                                             return_matrix=True)
         if level_deg is not None:
             diag.warn("level_applied", f"Auto-level: part rotated {level_deg:+.2f}°.",
                       angle_deg=round(level_deg, 2))
@@ -275,13 +339,13 @@ def _stage_mask(rect, flat, mask, mmpp, p):
                     mask = mask_h
                     raw_mask = mask
     return {"rect": rect, "mask": mask, "raw_mask": raw_mask,
-            "humble_report": humble_report, "level_deg": level_deg}
+            "humble_report": humble_report, "level_deg": level_deg, "level_M": level_M}
 
 
 def _stage_orient(st, mmpp, edits):
     """Giro manual: foto e máscaras giram JUNTAS (a relação foto↔contorno não muda)."""
     if not edits.rot_deg:
-        return st
+        return {**st, "rot_M": None}
     M = adjust_rot_affine(edits.rot_deg, edits.center, mmpp, mmpp)
     rect, mask, raw = st["rect"], st["mask"], st["raw_mask"]
     ah, aw = rect.shape[:2]
@@ -292,7 +356,7 @@ def _stage_orient(st, mmpp, edits):
                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
     raw = mask if same_ref else cv2.warpAffine(raw, M, (aw, ah), flags=cv2.INTER_NEAREST,
                                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-    return {**st, "rect": rect, "mask": mask, "raw_mask": raw}
+    return {**st, "rect": rect, "mask": mask, "raw_mask": raw, "rot_M": M}
 
 
 EDGE_CONTACT_MIN_MM = 0.5    # contato com a borda da área branca abaixo disto é ruído (F5.4)
@@ -387,7 +451,7 @@ class Pipeline:
     """Uma imagem de entrada + memo de uma entrada por estágio. Não é thread-safe: a
     sessão serializa as chamadas a um mesmo Pipeline."""
 
-    STAGES = ("rectify", "segment", "mask", "orient", "outline", "fit")
+    STAGES = ("rectify", "embed", "segment", "mask", "orient", "outline", "fit")
 
     def __init__(self, image):
         self.image = image
@@ -418,9 +482,14 @@ class Pipeline:
             mmpp = r["mmpp"]
             seg_slice = ((p.method, p.trace_smooth_mm) if p.method == "trace"
                          else (p.method, p.shadow, round(p.val_frac, 9)))
+            if p.method == "ai":
+                seg_slice += (p.ai_points, round(p.ai_band_mm, 9))
             k_seg = (k_rect, seg_slice)
-            s = self._stage("segment", k_seg, lambda: _stage_segment(r["rect"], mmpp, p))
-            humble_slice = (p.humble, p.faithful) if p.method == "photo" else (p.humble,)
+            embed = lambda: self._stage("embed", k_rect, lambda: _stage_embed(r["rect"]))
+            s = self._stage("segment", k_seg,
+                            lambda: _stage_segment(r["rect"], mmpp, p, embed))
+            humble_slice = ((p.humble, p.faithful) if p.method in ("photo", "ai")
+                            else (p.humble,))
             k_mask = (k_seg, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
                       p.mask_smooth_keep_bumps, humble_slice)
             ms = self._stage("mask", k_mask,
@@ -452,4 +521,6 @@ class Pipeline:
                       mask=st["mask"], silhouette=ol["sil"], silhouette_ref=ol["sil_ref"],
                       cubics=ft["cubics"], fit_report=ft["report"],
                       humble_report=st["humble_report"], level_deg=st["level_deg"],
-                      metrics=metrics, notices=list(notes))
+                      metrics=metrics, notices=list(notes),
+                      display_affine=_compose(st["rot_M"], st["level_M"]),
+                      ai_report=s.get("ai"))

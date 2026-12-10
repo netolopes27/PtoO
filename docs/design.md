@@ -54,6 +54,7 @@ ptoo/
   rectify.py         ArUco + homografia + recorte do miolo branco
   segment_photo.py   normalização de luz + segmentação da foto (sombra off/remove/texture)
   segment_trace.py   segmentação do scan do traço a caneta
+  segment_ai.py      segmentação por IA: modelo (baixado e conferido), cliques/caixa, borda
   maskops.py         level, symmetry, regularize, humble (agem na máscara)
   contour.py         máscara → polígono em mm; métricas (coverage = "contains")
   constraints.py     giro, pins, segmentos fixos (aplicados à silhueta e às cúbicas)
@@ -89,7 +90,9 @@ restrições) que usa mais a chave do estágio anterior:
 
 ```
 rectify(img, dict)            ← caro, 1× por imagem
-  → segment(method, …)        ← photo: normalize_illumination + segment_tool; trace: segment_trace
+  → embed                     ← só no método ai: o codificador do modelo, 1× por foto
+  → segment(method, …)        ← photo: normalize_illumination + segment_tool; trace: segment_trace;
+                                 ai: modelo (cliques ou caixa automática) + borda crescida pela clássica
   → mask(level, symmetry, mask_smooth, humble)
   → orient(edits.rot)         ← giro manual: foto + máscaras giram juntas
   → outline(edits.pins/segs)  ← extract_outline + pins + segmentos fixos; aviso de borda
@@ -101,6 +104,33 @@ Mudar `min_dist_mm` refaz só `fit` + `metrics`; é o que viabiliza a prévia ao
 no objeto (sem estado global) e guarda também os avisos de cada estágio, reemitidos quando o
 estágio vem do cache. Mesma ordem e mesmos números da v1 em cada estágio — o detalhe de cada
 algoritmo está nos cabeçalhos dos módulos.
+
+### Segmentação por IA (F6.3)
+
+`segment_ai.py`: MobileSAM (codificador + decodificador do SAM em ONNX, exportados por
+Acly/MobileSAM) no `cv2.dnn` do OpenCV 5 (D7). Os arquivos não vão no git nem no pacote: são
+baixados na 1ª vez que a IA é usada, conferidos pelo SHA-256 fixado no código, para a pasta de
+cache do usuário (`PTOO_MODEL_DIR` muda). O estágio `embed` (o codificador, ~0,5 s) é
+memoizado pela chave da retificação: cliques e parâmetros não rodam o modelo de novo; só o
+decodificador (~0,05 s por indicação).
+
+- **Indicação:** `Params.ai_points` = cliques `(x_mm, y_mm, 1 peça | 0 não é peça)` no
+  referencial da **segmentação** (antes de nível e giro). Sem cliques, uma caixa automática que
+  parte da segmentação clássica (+3 mm) e é refeita da máscara do modelo até estabilizar.
+- **Borda:** o modelo decide a região; a segmentação clássica (com `shadow`/`val_frac`) só pode
+  **crescer** a borda dele até `ai_band_mm` (1,5 mm), nunca cortar.
+- **Tela ↔ segmentação:** `Result.display_affine` (nível ∘ giro, px → px) leva os cliques da
+  tela para `ai_points` e de volta (`Session.set_ai_points`, `/api/ai_points`).
+
+Medições (F6.3; números no [histórico](historico.md#f63--segmentação-por-ia-no-app)):
+
+| Medição | Resultado |
+|---|---|
+| Borda do modelo puro, thermpro, contra o scan do traço | 0,3–0,5 mm por lado mais justa que a clássica; mesma fidelidade de forma |
+| Refino por gradiente (watershed numa faixa) | não ganhou nada; com faixa ≥ 1,5 mm encolhia a peça — descartado |
+| Modelo + clássica crescendo a borda, thermpro | igual à clássica (5 px de diferença) |
+| Trena (a clássica nunca a pegou: golden da v1 = só o clipe) | inteira, 60 × 59 mm, em 3 passos da caixa |
+| Raspberry Pi, zoerax | 90,25 / 139,75 mm — perto das correções à mão da v1 (90,53 / 140,06), longe da clássica (88,25 / 142,38) |
 
 Ficaram **fora** dos `Params` por serem inertes no SVG ancorado (A/B na v1:
 `--clearance 2 --min-radius 4` dava SVG byte-idêntico): `clearance` e `min_radius`. Também
@@ -201,11 +231,12 @@ o contorno um `<svg>` por cima; zoom/pan por transform CSS.
 
 API HTTP (espelho da sessão; detalhe no cabeçalho de `server.py`): `GET /api/ui`,
 `GET /api/state`, `POST /api/open`, `/api/upload`, `/api/run`, `/api/edit`, `/api/rotate`,
-`/api/clear_constraints`, `/api/save`, `GET /api/rectified.png`, `/api/overlay.png`,
+`/api/ai_points`, `/api/clear_constraints`, `/api/save`, `GET /api/rectified.png`, `/api/overlay.png`,
 `/api/outline.svg`. Só aceita o próprio `Host` (contra DNS rebinding).
 
 O painel é montado de `presets.ui_spec()`: nenhum parâmetro é escrito à mão no JS; todo campo é
-um campo de `Params` (teste). `editor.js` implementa ferramentas, seleção, arrasto com prévia,
+um campo de `Params` (teste), e todo parâmetro é campo menos `ai_points`, que vem da ferramenta
+**AI clicks** do editor (clique = peça, Alt+clique = não é peça, clique num ponto o remove). `editor.js` implementa ferramentas, seleção, arrasto com prévia,
 alças, medir e atalhos; `app.js` liga painel, prévia ao vivo (com debounce), métricas, avisos e
 salvar (com aviso de alterações não salvas).
 

@@ -61,20 +61,24 @@ fluxo termina no SVG em mm.
 
 ```
 ptoo/                    pacote da v2
-  __main__.py            `python -m ptoo` → subcomandos: gui | run | target
+  __main__.py            `python -m ptoo` → subcomandos: gui | run | target | mcp
   imageio.py             load_image / write_image (unicode-safe, EXIF)
   target.py              layout da base ArUco (ex-calibration_target.py, puro)
   target_svg.py          renderiza base.svg (ex-make_calibration_target.py)
   rectify.py             detecção ArUco + homografia + recorte do miolo
   segment_photo.py       normalize_illumination + segment_tool (+ shadow remove/texture)
   segment_trace.py       segment_trace (scan do traço a caneta)
+  segment_ai.py          (F6) segmentação por modelo, clique na peça + refino clássico
   maskops.py             level, symmetry, regularize, humble
   geom.py                geometria pura (cópia do geom.py da v1)
   fit/                   anchored.py, primitives.py, shapes.py, contained.py
   svg.py                 emissão do SVG final e do overlay
   project.py             arquivo de projeto .ptoo.json (+ importador do .adjust.json da v1)
   pipeline.py            Params / Result + estágios com cache
+  session.py             operações da sessão (abrir, rodar, editar, métricas, salvar) —
+                         a ÚNICA API; app, CLI e MCP são adaptadores finos sobre ela
   server.py              servidor HTTP local (stdlib) + API JSON
+  mcp_server.py          (F7) servidor MCP (stdio) para agentes de IA
   web/                   index.html, app.js, editor.js, style.css (sem build)
 tests/
   fixtures/              thermpro.jpg, thermpro_traced.jpg, … (cópias)
@@ -139,6 +143,24 @@ restaura a sessão inteira; a CLI aceita o projeto (`python -m ptoo run foo.ptoo
 importador lê o `.adjust.json` da v1 (o formato é copiado para o código da v2, não lido de
 `v1/`).
 
+### 4.5 Uma API, três adaptadores (prepara IA e MCP)
+
+Para a automação futura não exigir retrabalho, a fronteira é desenhada já na F1:
+`ptoo/session.py` expõe as operações como funções de Python comuns, com entrada e saída
+**serializáveis em JSON** (parâmetros, cúbicas, métricas, avisos estruturados com código —
+não só texto) e imagens como bytes PNG. Sobre ela:
+
+```
+                 ┌── server.py      (app web: HTTP/JSON)
+session.py ──────┼── __main__ run   (CLI de lote)
+                 └── mcp_server.py  (agentes de IA: MCP/stdio, F7)
+```
+
+Regra: nenhum adaptador tem lógica própria de pipeline; se o MCP precisar de algo que o app
+não tem, a operação nasce em `session.py` e fica disponível para os três. Isso também é o que
+deixa a segmentação por IA (F6) aparecer no app, na CLI e no MCP de uma vez, como mais um
+valor do seletor de método.
+
 ## 5. O que copiar da v1 (inventário)
 
 | Da v1 | Para a v2 | Observação |
@@ -164,7 +186,8 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   fixtures, `tests/golden/v1_metrics.json` gerado rodando a v1 nas amostras, runner de testes.
   Porta `geom` e `target` (+ `base.svg` byte-idêntico) com seus testes.
 - **F1 — Pipeline.** Pacote `ptoo/` com os estágios copiados da v1, `Params`/`Result`, cache por
-  estágio, sem estado global; CLI de lote `python -m ptoo run`. Paridade com o golden.
+  estágio, sem estado global; `session.py` como a API única (§4.5); CLI de lote
+  `python -m ptoo run` já sobre ela. Paridade com o golden.
 - **F2 — App: visualizar e calibrar.** Servidor + front: abrir imagem, ver a retificação,
   painel de parâmetros com prévia ao vivo, métricas, salvar SVG. Ainda sem edição de nós.
 - **F3 — App: editor.** Ferramentas, seleção, alças, undo/redo, atalhos, medir, simetria,
@@ -173,6 +196,25 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   do `.adjust.json` da v1, overlay de conferência no salvar.
 - **F5 — Acabamento.** README (inglês) e docs (pt-BR) da v2, `pyproject.toml`, predefinições,
   e o que sobrar do roadmap da v1 (abaixo) que fizer sentido.
+
+- **F6 — Segmentação por IA** (depois da v2 funcionando, para a comparação ser justa). Terceiro
+  método de segmentação ao lado de foto e traço: o usuário clica na peça (e, se precisar, num
+  ponto de sombra como "não é peça") e um modelo do tipo SAM devolve a máscara; a IA decide
+  **o que** é peça (o ponto fraco do pipeline clássico: sombra, reflexo, metal claro no papel
+  branco) e o refino clássico da v1 (watershed/gradiente numa faixa estreita) decide **onde**
+  fica a borda, porque o modelo trabalha em ~1024 px (~0,2–0,5 mm por pixel no miolo).
+  Bordas aprendidas (HED/PiDiNet) entram como reforço do "apoio visual" do `humble`.
+  1º passo: **prova de viabilidade** — o modelo roda no `cv2.dnn` (sem dependência nova) ou exige
+  `onnxruntime`? (D7). Modelo baixado na 1ª vez que o app usar, fora do git; inferência roda
+  uma vez por foto (cache do estágio). Só vira padrão se **medir melhor** que a segmentação
+  clássica e que o `--traced` nas amostras (golden).
+- **F7 — Servidor MCP** (`python -m ptoo mcp`, stdio). Expõe a `session.py` como ferramentas
+  para agentes (Claude Code, Gemini, …): abrir imagem, ler/alterar parâmetros, rodar, ler
+  métricas, **ver o overlay como imagem** (o agente enxerga o contorno sobre a foto), editar
+  nós/pins, salvar SVG + projeto e processar uma pasta em lote. É o sucessor natural da skill
+  `/ptoo` (D5): o laço "rodar → olhar → ajustar" passa a ser um agente usando essas
+  ferramentas, em vez de um procedimento que monta linhas de comando e lê stdout. Somente
+  local (stdio), sem rede.
 
 Pendências herdadas do roadmap da v1 para reavaliar na v2: base escura (peça clara/metálica),
 `pan_mm` que hoje não tem efeito no SVG (virar efeito real ou sair), aviso de contorno tocando a
@@ -193,6 +235,14 @@ borda da imagem, variantes de segmentação do traço.
   desenvolvimento, o app não precisa dele para rodar). O arrastar de nós roda no navegador e é a
   lógica mais fácil de quebrar sem perceber.
 - **D5 — Skill `/ptoo`: descontinuada na v2.** A calibração ao vivo no app faz o papel dela; fica
-  só em `v1/`. Se fizer falta, é reescrita depois sobre `python -m ptoo run`.
+  só em `v1/`. A automação por agente volta pela F7 (servidor MCP), não como skill.
 - **D6 — Itens já mapeados: migrados** (fotos + `.adjust.json` → projetos `.ptoo.json` em
   `samples/`, pelo importador da F4). As mesmas fotos alimentam o golden de paridade da F0.
+
+### Em aberto (decidir quando a fase chegar)
+
+- **D7 — Dependência da IA (F6).** Se o modelo não rodar no `cv2.dnn`, aceitar `onnxruntime`
+  no venv (~20–50 MB) como primeira exceção à regra "só numpy + opencv"? E qual modelo
+  (MobileSAM leve vs SAM 2 mais preciso) — decidido pela medição da prova de viabilidade.
+- **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
+  dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).

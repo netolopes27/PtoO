@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **planejamento** (nada implementado ainda). Este documento é a fonte única do plano;
+Status: **em implementação** (F0). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -294,7 +294,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F0.1 — esqueleto do pacote e runner de testes.
+**Próximo passo:** F0.2 — fixtures e fotos de amostra.
 
 ### Planejamento — concluído
 
@@ -303,7 +303,7 @@ consulta em `v1/` (nunca importada).
 
 ### F0 — Fundação
 
-- [ ] F0.1 Esqueleto: `ptoo/__init__.py`, `ptoo/__main__.py` (subcomandos vazios),
+- [x] F0.1 Esqueleto: `ptoo/__init__.py`, `ptoo/__main__.py` (subcomandos vazios),
   `tests/run_tests.py`, `requirements.txt` copiado, `.gitignore` revisado
 - [ ] F0.2 Fixtures: `thermpro.jpg`, `thermpro_traced.jpg` → `tests/fixtures/`; fotos de
   `v1/images/*.jpg` → `samples/`

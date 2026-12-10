@@ -6,8 +6,8 @@ de comportamento entra **aqui**, nunca duplicado nos stubs.
 
 ## Estado
 
-A v2 está em **planejamento**: o plano, as fases e as decisões em aberto vivem em
-[docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar). Nada foi implementado.
+A v2 está em **implementação** (F0): o plano, as fases e as decisões em aberto vivem em
+[docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar; progresso no §8).
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
 calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a

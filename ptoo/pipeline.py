@@ -412,8 +412,8 @@ class Pipeline:
             if metrics["mode"] == "pocket" and metrics["contain"] < CONTAIN_COVERAGE:
                 diag.warn("pocket_undercontained",
                           f"The pocket does not fully contain the part (contains "
-                          f"{metrics['contain']:.4f} < {CONTAIN_COVERAGE:.2f}); lower the "
-                          f"minimum anchor distance.",
+                          f"{metrics['contain']:.4f} < {CONTAIN_COVERAGE:.2f}); use a smaller "
+                          f"anchor spacing (min-dist).",
                           contain=round(metrics["contain"], 4), limit=CONTAIN_COVERAGE)
             for f in metrics.get("flags", []):
                 diag.warn("humble_flag",

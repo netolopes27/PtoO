@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F2.1 — `server.py`: ThreadingHTTPServer em 127.0.0.1 (porta livre, abre o navegador) expondo a `session.py` por HTTP/JSON.
+**Próximo passo:** F2.5 — docs mínimos de uso (README em inglês) e **merge `v2` → `master`** (D2), com o OK do usuário.
 
 ### Planejamento — concluído
 
@@ -345,10 +345,11 @@ consulta em `v1/` (nunca importada).
 
 ### F2 — App: visualizar e calibrar
 
-- [ ] F2.1 `server.py` (127.0.0.1, porta livre, abre o navegador) sobre a `session.py`
-- [ ] F2.2 Front: abrir imagem, foto retificada, zoom/pan por CSS
-- [ ] F2.3 Painel de parâmetros com predefinições e prévia ao vivo; barra de métricas
-- [ ] F2.4 Salvar SVG
+- [x] F2.1 `server.py` (127.0.0.1, porta livre, abre o navegador) sobre a `session.py`
+- [x] F2.2 Front: abrir imagem, foto retificada, zoom/pan por CSS
+- [x] F2.3 Painel de parâmetros com predefinições e prévia ao vivo; barra de métricas
+- [x] F2.4 Salvar SVG
+  - Conferido no navegador sobre o thermpro: a receita do golden no painel dá a mesma linha da v1 (24 Béziers, pocket 67.68 × 70.95, contém 0.9999, firme 95%) e o SVG salvo tem essa medida. Predefinições e campos do painel são dados em `ptoo/presets.py`. Imagem enviada pelo navegador não tem caminho: o SVG é baixado.
 - [ ] F2.5 Docs mínimos de uso; **merge `v2` → `master`** (D2)
 
 ### F3 — App: editor

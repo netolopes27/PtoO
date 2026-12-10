@@ -1,0 +1,466 @@
+// =============================================================================
+// app.js — front do app local (F2): abrir imagem, ver a retificação, calibrar os
+// parâmetros com prévia ao vivo, métricas e salvar o SVG. Sem edição de nós (F3).
+// -----------------------------------------------------------------------------
+// Toda a lógica de pipeline mora no Python (session.py); aqui só desenhamos o que
+// a API devolve. O painel é montado de /api/ui (presets.py) — nenhum parâmetro é
+// escrito à mão neste arquivo. Texto visível: inglês (D3).
+// =============================================================================
+
+const $ = (id) => document.getElementById(id);
+const SVGNS = "http://www.w3.org/2000/svg";
+
+const app = {
+  ui: null,            // /api/ui
+  widgets: new Map(),  // key → {field, get(), set(v), box}
+  presetBase: {},      // defaults + valores da predefinição escolhida
+  state: null,         // último estado da sessão (/api/run)
+  photoKey: null,      // muda quando a foto retificada muda (imagem nova, nível)
+  imageToken: 0,       // conta imagens abertas (invalida a foto em cache)
+  runCount: 0,
+  view: { s: 1, tx: 0, ty: 0, fitted: false },
+};
+
+// ------------------------------------------------------------------ API
+async function api(path, body, opts = {}) {
+  const init = { method: body === undefined ? "GET" : "POST", headers: {} };
+  if (body instanceof Blob || body instanceof ArrayBuffer) {
+    init.headers["Content-Type"] = "application/octet-stream";
+    init.body = body;
+  } else if (body !== undefined) {
+    init.headers["Content-Type"] = "application/json";
+    init.body = JSON.stringify(body);
+  }
+  if (opts.signal) init.signal = opts.signal;
+  const res = await fetch(path, init);
+  const doc = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(doc.error ? doc.error.message : `HTTP ${res.status}`);
+    err.code = doc.error ? doc.error.code : "http";
+    throw err;
+  }
+  return doc;
+}
+
+// ------------------------------------------------------------------ avisos
+function notify(message, kind = "warn", ms = 6000) {
+  const box = document.createElement("div");
+  box.className = `notice ${kind}`;
+  box.textContent = message;
+  $("notices").appendChild(box);
+  if (ms) setTimeout(() => box.remove(), ms);
+  return box;
+}
+
+function showRunNotices(list) {
+  // avisos do último run: recolhidos num botão na barra de métricas (não cobrem o desenho)
+  const n = (list || []).length;
+  const btn = $("warn-toggle");
+  btn.hidden = n === 0;
+  btn.textContent = `⚠ ${n} warning${n === 1 ? "" : "s"}`;
+  const box = $("warnings");
+  box.replaceChildren(...(list || []).map((w) => {
+    const p = document.createElement("p");
+    p.textContent = w.message;
+    const c = document.createElement("code");
+    c.textContent = w.code;
+    p.appendChild(c);
+    return p;
+  }));
+  if (n === 0) box.hidden = true;
+  btn.setAttribute("aria-expanded", String(!box.hidden));
+}
+
+// ------------------------------------------------------------------ painel
+function fieldWidget(field) {
+  const box = document.createElement("div");
+  box.className = "field";
+  const label = document.createElement("label");
+  label.textContent = field.label;
+  if (field.unit) {
+    const u = document.createElement("span");
+    u.className = "unit";
+    u.textContent = field.unit;
+    label.appendChild(u);
+  }
+  box.title = field.help || "";
+  box.appendChild(label);
+  let get, set;
+  if (field.kind === "choice") {
+    const sel = document.createElement("select");
+    for (const [value, text] of field.choices) {
+      const o = document.createElement("option");
+      o.value = JSON.stringify(value);
+      o.textContent = text;
+      sel.appendChild(o);
+    }
+    sel.addEventListener("change", () => paramsChanged(0));
+    box.appendChild(sel);
+    get = () => JSON.parse(sel.value);
+    set = (v) => { sel.value = JSON.stringify(v ?? null); };
+  } else if (field.kind === "bool") {
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.addEventListener("change", () => paramsChanged(0));
+    label.prepend(cb);
+    label.classList.add("check");
+    label.style.justifyContent = "flex-start";
+    get = () => cb.checked;
+    set = (v) => { cb.checked = !!v; };
+  } else if (field.kind === "number") {
+    const row = document.createElement("div");
+    row.className = "row";
+    const range = document.createElement("input");
+    range.type = "range";
+    const num = document.createElement("input");
+    num.type = "number";
+    for (const el of [range, num]) {
+      el.min = field.min; el.max = field.max; el.step = field.step;
+    }
+    num.min = 0;                                   // o campo aceita além da faixa do slider
+    num.removeAttribute("max");
+    range.addEventListener("input", () => { num.value = range.value; paramsChanged(150); });
+    num.addEventListener("input", () => {           // digitando: espera a pausa
+      if (num.value !== "" && num.checkValidity()) { range.value = num.value; paramsChanged(400); }
+    });
+    num.addEventListener("change", () => { range.value = num.value; paramsChanged(0); });
+    row.append(range, num);
+    box.appendChild(row);
+    get = () => Number(num.value);
+    set = (v) => { num.value = v; range.value = v; };
+  } else {
+    const txt = document.createElement("input");
+    txt.type = "text";
+    txt.addEventListener("change", () => paramsChanged(0));
+    box.appendChild(txt);
+    get = () => txt.value.trim();
+    set = (v) => { txt.value = v; };
+  }
+  return { field, get, set, box };
+}
+
+function buildPanel(ui) {
+  const presetSel = $("preset");
+  for (const p of ui.presets) {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = p.label;
+    presetSel.appendChild(o);
+  }
+  presetSel.addEventListener("change", () => applyPreset(presetSel.value, true));
+  const form = $("params");
+  for (const g of ui.groups) {
+    let container;
+    if (g.advanced) {
+      container = document.createElement("details");
+      const sum = document.createElement("summary");
+      sum.textContent = g.label;
+      container.appendChild(sum);
+    } else {
+      container = document.createElement("fieldset");
+      const leg = document.createElement("legend");
+      leg.textContent = g.label;
+      container.appendChild(leg);
+    }
+    for (const f of g.fields) {
+      const w = fieldWidget(f);
+      app.widgets.set(f.key, w);
+      container.appendChild(w.box);
+    }
+    form.appendChild(container);
+  }
+  form.addEventListener("submit", (e) => e.preventDefault());
+}
+
+function readParams() {
+  const out = {};
+  for (const [key, w] of app.widgets) out[key] = w.get();
+  return out;
+}
+
+function writeParams(params) {
+  for (const [key, w] of app.widgets) w.set(params[key]);
+}
+
+function refreshPanel() {
+  const p = readParams();
+  for (const [key, w] of app.widgets) {
+    w.box.hidden = !!(w.field.method && w.field.method !== p.method);
+    w.box.classList.toggle("changed",
+      JSON.stringify(p[key]) !== JSON.stringify(app.presetBase[key]));
+  }
+}
+
+function applyPreset(id, run) {
+  const preset = app.ui.presets.find((p) => p.id === id) || app.ui.presets[0];
+  app.presetBase = { ...app.ui.defaults, ...preset.params };
+  writeParams(app.presetBase);
+  $("preset").value = preset.id;
+  $("preset-help").textContent = preset.help;
+  refreshPanel();
+  if (run) paramsChanged(0);
+}
+
+function closestPreset(params) {
+  // a predefinição com menos campos diferentes dos parâmetros da sessão
+  let best = app.ui.presets[0].id, bestDiff = Infinity;
+  for (const p of app.ui.presets) {
+    const base = { ...app.ui.defaults, ...p.params };
+    const diff = Object.keys(base).filter(
+      (k) => JSON.stringify(base[k]) !== JSON.stringify(params[k])).length;
+    if (diff < bestDiff) { best = p.id; bestDiff = diff; }
+  }
+  return best;
+}
+
+// ------------------------------------------------------------------ rodar (prévia ao vivo)
+const runner = { timer: null, inflight: false, again: false };
+
+function paramsChanged(delay) {
+  refreshPanel();
+  if (!app.state && !app.opened) return;
+  clearTimeout(runner.timer);
+  runner.timer = setTimeout(runNow, delay);
+}
+
+async function runNow() {
+  if (runner.inflight) { runner.again = true; return; }
+  runner.inflight = true;
+  $("busy").hidden = false;
+  try {
+    const st = await api("/api/run", { params: readParams() });
+    app.runCount += 1;
+    render(st);
+  } catch (e) {
+    showRunNotices([]);
+    notify(e.message, "error", 9000);
+  } finally {
+    runner.inflight = false;
+    $("busy").hidden = true;
+    if (runner.again) { runner.again = false; runNow(); }
+  }
+}
+
+// ------------------------------------------------------------------ desenhar
+function toPx(pt, mmpp) { return [pt[0] / mmpp, -pt[1] / mmpp]; }
+function fmt(v) { return v.toFixed(2); }
+
+function pathFromCubics(cubics, mmpp) {
+  if (!cubics.length) return "";
+  const P = (pt) => toPx(pt, mmpp).map(fmt).join(",");
+  let d = `M${P(cubics[0][0])}`;
+  for (const [, c1, c2, p3] of cubics) d += `C${P(c1)} ${P(c2)} ${P(p3)}`;
+  return d + "Z";
+}
+
+function render(st) {
+  app.state = st;
+  const [w, h] = st.rectified_size_px;
+  const svg = $("curve");
+  svg.setAttribute("width", w);
+  svg.setAttribute("height", h);
+  svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  svg.replaceChildren();
+  const sil = document.createElementNS(SVGNS, "polygon");
+  sil.setAttribute("class", "sil");
+  sil.setAttribute("points", st.silhouette.map((p) => toPx(p, st.mm_per_px).map(fmt).join(","))
+    .join(" "));
+  sil.style.display = $("show-sil").checked ? "" : "none";
+  const d = pathFromCubics(st.cubics, st.mm_per_px);
+  const halo = document.createElementNS(SVGNS, "path");
+  halo.setAttribute("class", "halo");
+  halo.setAttribute("d", d);
+  const pocket = document.createElementNS(SVGNS, "path");
+  pocket.setAttribute("class", "pocket");
+  pocket.setAttribute("d", d);
+  svg.append(halo, sil, pocket);
+
+  const key = `${app.imageToken}|${st.level_deg}|${JSON.stringify(st.edits.rot_deg)}`;
+  if (key !== app.photoKey || $("show-mask").checked) {
+    app.photoKey = key;
+    updatePhoto();
+  }
+  $("empty").hidden = true;
+  $("save").disabled = !st.cubics.length;
+  $("download").hidden = !st.cubics.length;
+  $("download").setAttribute("download", `${st.name || "outline"}.svg`);
+  renderMetrics(st);
+  showRunNotices(st.notices);
+}
+
+function updatePhoto() {
+  const img = $("photo");
+  const which = $("show-mask").checked ? "overlay" : "rectified";
+  img.src = `/api/${which}.png?v=${app.imageToken}-${app.runCount}`;
+}
+
+function renderMetrics(st) {
+  const m = st.metrics;
+  const parts = [];
+  const add = (label, value, cls) =>
+    parts.push(`<span>${label} <b${cls ? ` class="${cls}"` : ""}>${value}</b></span>`);
+  add(m.mode === "pocket" ? "Pocket" : "Faithful", `${m.beziers} Béziers`);
+  add("Part", `${fmt(m.obj_mm[0])} × ${fmt(m.obj_mm[1])} mm`);
+  if (m.pocket_mm) {
+    add("Pocket", `${fmt(m.pocket_mm[0])} × ${fmt(m.pocket_mm[1])} mm`);
+    const c = m.clearance_mm.map((v) => (v >= 0 ? "+" : "") + fmt(v)).join(" / ");
+    add("Clearance", `${c} mm`);
+  }
+  const lim = app.ui.contain_limit;
+  add(m.mode === "pocket" ? "Contains" : "Fit", m.contain.toFixed(4),
+      m.contain >= lim ? "ok" : "bad");
+  if ("shape" in m) {
+    add("Shape", m.shape ? `${m.shape.shape} r=${fmt(m.shape.r)} +${fmt(m.shape.infl)}`
+                         : "fallback", m.shape ? "" : "bad");
+  }
+  if ("firm_frac" in m) {
+    add("Firm edge", `${Math.round(m.firm_frac * 100)}%`);
+    if (m.flags && m.flags.length) add("Uncertain", `${m.flags.length}`, "bad");
+  }
+  if (st.level_deg !== null && st.level_deg !== undefined) add("Leveled", `${st.level_deg.toFixed(2)}°`);
+  $("metrics").innerHTML = parts.join("");
+}
+
+// ------------------------------------------------------------------ zoom / pan
+function applyView() {
+  const { s, tx, ty } = app.view;
+  $("stage").style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+}
+
+function fitView() {
+  const img = $("photo");
+  const view = $("view");
+  if (!img.naturalWidth) return;
+  const pad = 16;
+  const s = Math.min((view.clientWidth - 2 * pad) / img.naturalWidth,
+                     (view.clientHeight - 2 * pad) / img.naturalHeight);
+  app.view = { s, fitted: true,
+    tx: (view.clientWidth - img.naturalWidth * s) / 2,
+    ty: (view.clientHeight - img.naturalHeight * s) / 2 };
+  applyView();
+}
+
+function setupView() {
+  const view = $("view");
+  view.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = view.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.exp(-e.deltaY * 0.0015);
+    const s = Math.min(40, Math.max(0.02, app.view.s * k));
+    const f = s / app.view.s;
+    app.view = { s, tx: mx - (mx - app.view.tx) * f, ty: my - (my - app.view.ty) * f,
+                 fitted: false };
+    applyView();
+  }, { passive: false });
+  let drag = null;
+  view.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    drag = { x: e.clientX, y: e.clientY, tx: app.view.tx, ty: app.view.ty };
+    view.setPointerCapture(e.pointerId);
+    view.classList.add("panning");
+  });
+  view.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    app.view.tx = drag.tx + e.clientX - drag.x;
+    app.view.ty = drag.ty + e.clientY - drag.y;
+    app.view.fitted = false;
+    applyView();
+  });
+  const end = () => { drag = null; view.classList.remove("panning"); };
+  view.addEventListener("pointerup", end);
+  view.addEventListener("pointercancel", end);
+  view.addEventListener("dblclick", fitView);
+  $("fit").addEventListener("click", fitView);
+  $("photo").addEventListener("load", () => { if (app.view.fitted || !app.photoFitted) {
+    app.photoFitted = true; fitView(); } });
+  window.addEventListener("resize", () => { if (app.view.fitted) fitView(); });
+
+  // arrastar e soltar uma imagem
+  view.addEventListener("dragover", (e) => { e.preventDefault(); view.classList.add("dragover"); });
+  view.addEventListener("dragleave", () => view.classList.remove("dragover"));
+  view.addEventListener("drop", (e) => {
+    e.preventDefault();
+    view.classList.remove("dragover");
+    const f = e.dataTransfer.files[0];
+    if (f) openFile(f);
+  });
+}
+
+// ------------------------------------------------------------------ abrir / salvar
+async function openFile(file) {
+  $("busy").hidden = false;
+  try {
+    const info = await api(`/api/upload?name=${encodeURIComponent(file.name)}`, file);
+    opened(info);
+    await runNow();
+  } catch (e) {
+    notify(e.message, "error", 9000);
+  } finally {
+    $("busy").hidden = true;
+  }
+}
+
+function opened(info) {
+  app.opened = true;
+  app.state = null;
+  app.imageToken += 1;
+  app.photoFitted = false;
+  $("image-name").textContent = info.image || info.name;
+  document.title = `${info.name} — PtoO`;
+}
+
+async function save() {
+  if (!app.state || !app.state.cubics.length) return;
+  const st = await api("/api/state");
+  if (!st.default_svg_path) {                // imagem enviada pelo navegador: baixa
+    $("download").click();
+    return;
+  }
+  try {
+    const r = await api("/api/save", {});
+    notify(`Saved ${r.path} (${r.beziers} Béziers)`, "info", 6000);
+  } catch (e) {
+    notify(e.message, "error", 9000);
+  }
+}
+
+// ------------------------------------------------------------------ início
+async function main() {
+  app.ui = await api("/api/ui");
+  buildPanel(app.ui);
+  setupView();
+  $("file").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (f) openFile(f);
+    e.target.value = "";
+  });
+  $("save").addEventListener("click", save);
+  $("warn-toggle").addEventListener("click", () => {
+    $("warnings").hidden = !$("warnings").hidden;
+    $("warn-toggle").setAttribute("aria-expanded", String(!$("warnings").hidden));
+  });
+  $("show-mask").addEventListener("change", updatePhoto);
+  $("show-sil").addEventListener("change", () => {
+    const sil = $("curve").querySelector(".sil");
+    if (sil) sil.style.display = $("show-sil").checked ? "" : "none";
+  });
+  window.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
+    else if (e.key === "f" && e.target === document.body) fitView();
+  });
+
+  const st = await api("/api/state");
+  if (st.open && st.params) {                // a sessão já tem resultado: retoma
+    opened(st);
+    applyPreset(closestPreset(st.params), false);   // base da marcação de "alterado"
+    writeParams({ ...app.ui.defaults, ...st.params });
+    refreshPanel();
+    render(st);
+  } else {
+    applyPreset("default", false);
+    if (st.open) { opened(st); await runNow(); }   // `ptoo gui foto.jpg`
+  }
+}
+
+main().catch((e) => notify(`Cannot start the app: ${e.message}`, "error", 0));

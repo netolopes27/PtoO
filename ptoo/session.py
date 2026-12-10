@@ -25,7 +25,7 @@ import os
 from ptoo import diag
 from ptoo import editcore as E
 from ptoo.contour import CONTAIN_COVERAGE
-from ptoo.imageio import encode_png, load_image
+from ptoo.imageio import decode_image, encode_png, load_image
 from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics
 from ptoo.rectify import GridDetectionError
 from ptoo.svg import _svg_from_cubics
@@ -77,13 +77,33 @@ class Session:
             img = load_image(path)
         except FileNotFoundError:
             raise SessionError("image_not_found", f"cannot read image: {path}") from None
-        self.image_path = os.path.abspath(path)
-        self.name = name or os.path.splitext(os.path.basename(path))[0]
+        return self._set_image(img, os.path.abspath(path),
+                               name or os.path.splitext(os.path.basename(path))[0])
+
+    def open_bytes(self, data, name="outline"):
+        """Abre uma imagem recebida em bytes (upload do app): não há caminho em disco,
+        então salvar exige um destino explícito."""
+        try:
+            img = decode_image(data)
+        except ValueError:
+            raise SessionError("bad_image", f"{name}: not a readable image") from None
+        return self._set_image(img, None, os.path.splitext(os.path.basename(name))[0]
+                               or "outline")
+
+    def _set_image(self, img, path, name):
+        self.image_path = path
+        self.name = name
         self._pipeline = Pipeline(img)
         self._result = None
         self._edited = None
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
+
+    def default_svg_path(self):
+        """Onde o SVG vai por padrão: ao lado da imagem (None se ela veio por upload)."""
+        if not self.image_path:
+            return None
+        return os.path.splitext(self.image_path)[0] + ".svg"
 
     def _need_pipeline(self):
         if self._pipeline is None:
@@ -146,6 +166,9 @@ class Session:
         doc = {"name": self.name, "image": self.image_path,
                "params": r.params.to_json(), "edits": r.edits.to_json(),
                "mm_per_px": r.mm_per_px, "level_deg": r.level_deg,
+               "rectified_size_px": [int(r.rectified.shape[1]), int(r.rectified.shape[0])],
+               "silhouette": [[round(float(x), 3), round(float(y), 3)]
+                              for (x, y) in r.silhouette],
                "cubics": [[[float(x), float(y)] for (x, y) in b] for b in self.cubics],
                "metrics": m, "notices": notices, "edited": bool(self._edited)}
         if self._edited:

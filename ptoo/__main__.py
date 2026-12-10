@@ -139,6 +139,21 @@ def cmd_run(args):
     return 0
 
 
+def cmd_gui(args):
+    """`ptoo gui`: sobe o app web local e abre o navegador."""
+    from ptoo import server
+    from ptoo.session import SessionError
+    try:
+        return server.serve(image=args.image, port=args.port,
+                            open_browser=not args.no_browser, verbose=args.verbose)
+    except SessionError as e:
+        print(f"ERROR: {e.message}", file=sys.stderr)
+        return EXIT_USAGE
+    except OSError as e:
+        print(f"ERROR: cannot start the app server: {e.strerror or e}", file=sys.stderr)
+        return EXIT_USAGE
+
+
 def _add_run_args(sp):
     from ptoo import pipeline as PL   # escolhas e defaults vêm da fonte única (Params)
     d = PL.Params()
@@ -198,8 +213,15 @@ def build_parser():
     sub = p.add_subparsers(dest="command", metavar="command")
     sub.required = True
 
-    sp = sub.add_parser("gui", help="open the local web app")
-    sp.set_defaults(func=_not_implemented("gui"))
+    sp = sub.add_parser(
+        "gui", help="open the local web app",
+        description="Start the PtoO app on this computer (http://127.0.0.1, a free port) and "
+                    "open it in the browser.")
+    sp.add_argument("image", nargs="?", help="image to open right away")
+    sp.add_argument("--port", type=int, default=0, help="port (default: any free port)")
+    sp.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    sp.add_argument("--verbose", action="store_true", help="log every HTTP request")
+    sp.set_defaults(func=cmd_gui)
 
     sp = sub.add_parser(
         "run", help="batch-process an image without the app",

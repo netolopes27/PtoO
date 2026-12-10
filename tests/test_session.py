@@ -59,6 +59,23 @@ class TestOpenAndRun(SessionCase):
         self.assertEqual(info["name"], "peça")
         self.assertEqual(info["size_px"], [400, 400])
 
+    def test_open_bytes(self):
+        with open(self.img, "rb") as fh:
+            data = fh.read()
+        s = Session()
+        info = s.open_bytes(data, name="upload.png")
+        self.assertEqual((info["name"], info["image"]), ("upload", None))
+        self.assertIsNone(s.default_svg_path())
+        st = s.run(FAST)
+        self.assertEqual(st["cubics"], self.st["cubics"])
+        self.assertError("bad_image", Session().open_bytes, b"not an image", "x.png")
+        self.assertTrue(self.s.default_svg_path().endswith("peça.svg"))
+
+    def test_state_has_what_the_app_draws(self):
+        self.assertEqual(self.st["rectified_size_px"], [400, 400])
+        self.assertGreater(len(self.st["silhouette"]), 8)
+        self.assertEqual(len(self.st["silhouette"][0]), 2)
+
     def test_errors_have_stable_codes(self):
         self.assertError("image_not_found", Session().open, os.path.join(self.tmp, "x.jpg"))
         self.assertError("no_image", Session().run)

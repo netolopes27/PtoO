@@ -31,6 +31,16 @@ def load_image(path):
     return img
 
 
+def decode_image(data):
+    """Bytes de um arquivo de imagem (upload do app) → BGR, com a mesma orientação EXIF
+    do `load_image`. ValueError se não for uma imagem."""
+    buf = np.frombuffer(bytes(data), np.uint8)
+    img = cv2.imdecode(buf, cv2.IMREAD_COLOR) if buf.size else None
+    if img is None:
+        raise ValueError("not a readable image")
+    return img
+
+
 def write_image(path, img):
     """Contraparte de `load_image` — grava pelo mesmo caminho (unicode OK) e ERRA ALTO
     (o imwrite devolvia False em silêncio: acento, permissão, disco cheio). O formato

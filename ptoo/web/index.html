@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PtoO</title>
+<link rel="stylesheet" href="/web/style.css">
+<script type="module" src="/web/app.js"></script>
+</head>
+<body>
+<header class="toolbar">
+  <span class="brand">PtoO</span>
+  <label class="btn" title="Open a photo or pen-trace scan on the calibration base">
+    Open image…<input id="file" type="file" accept="image/*" hidden>
+  </label>
+  <span id="image-name" class="muted"></span>
+  <span class="spacer"></span>
+  <label class="check" title="Show the segmented mask drawn on the photo">
+    <input id="show-mask" type="checkbox"> Mask overlay</label>
+  <label class="check" title="Show the silhouette the pocket was fitted to">
+    <input id="show-sil" type="checkbox" checked> Silhouette</label>
+  <button id="fit" class="btn" title="Fit the image in the view (double-click the view)">Fit</button>
+  <button id="save" class="btn primary" disabled>Save SVG</button>
+  <a id="download" class="btn" href="/api/outline.svg" hidden>Download SVG</a>
+</header>
+<main>
+  <aside id="panel">
+    <div class="preset-row">
+      <label for="preset">Preset</label>
+      <select id="preset"></select>
+    </div>
+    <p id="preset-help" class="help"></p>
+    <form id="params" autocomplete="off"></form>
+  </aside>
+  <section id="view" tabindex="0">
+    <div id="stage">
+      <img id="photo" alt="" draggable="false">
+      <svg id="curve" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+    <div id="empty" class="empty">
+      <p>Open a photo (or a pen-trace scan) of the part on the printed calibration base.</p>
+      <p class="muted">Drop an image here, or use <b>Open image…</b></p>
+    </div>
+    <div id="busy" class="busy" hidden>Working…</div>
+  </section>
+</main>
+<footer class="metrics">
+  <div id="metrics" class="metrics-list"><span class="muted">No outline yet.</span></div>
+  <button id="warn-toggle" class="btn warn" hidden aria-expanded="false"></button>
+</footer>
+<div id="warnings" class="warnings" hidden></div>
+<div id="notices" class="notices"></div>
+</body>
+</html>

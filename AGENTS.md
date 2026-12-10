@@ -1,0 +1,37 @@
+# AGENTS.md
+
+**Guia ÚNICO para agentes de código** (Claude Code, Gemini CLI, ZCode, …) da **v2** do PtoO.
+[CLAUDE.md](CLAUDE.md) e [GEMINI.md](GEMINI.md) são stubs que importam este arquivo — conteúdo
+de comportamento entra **aqui**, nunca duplicado nos stubs.
+
+## Estado
+
+A v2 está em **planejamento**: o plano, as fases e as decisões em aberto vivem em
+[docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar). Nada foi implementado.
+
+**PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
+calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a
+ser o app principal; a CLI vira front-end de lote do mesmo pipeline.
+
+## v1 — só referência
+
+`v1/` guarda a v1 inteira, **congelada** (tag `v1-final`). Regras:
+
+- **Nunca** importe, leia ou referencie `v1/` a partir do código ou dos testes da v2. O que a v2
+  precisar é **copiado** para a raiz (duplicação temporária, permitida enquanto `v1/` existir).
+- Não edite `v1/`. Ela pode ser apagada a qualquer momento sem quebrar a v2.
+- Para consultar o comportamento da v1, rode-a de dentro da pasta:
+  `cd v1` e `../.venv/Scripts/python tests/run_image_tests.py` (ou a CLI dela).
+
+## Convenções (herdadas da v1)
+
+- **Idioma:** código em **inglês**; documentação e comentários em **português do Brasil**
+  (exceto o README, em inglês). Unidades sempre **mm**.
+- **TDD-first:** ao mudar comportamento, ajuste o teste antes. "Concluído" = suíte verde.
+- **Sem pip global:** `numpy` + `opencv-python` só no venv `./.venv/`; o resto é stdlib. Sempre
+  rode com `.venv/Scripts/python`.
+- **Nunca use `cv2.imread`/`cv2.imwrite`**: falham em caminhos com acento sem exceção; I/O de
+  imagem passa por funções próprias (`np.fromfile` + `cv2.imdecode`/`imencode`).
+- **Mensagem de commit:** assunto no imperativo, em pt-BR, dizendo o que muda; corpo com o
+  porquê (medição, teste, A/B).
+- **Rascunhos** em `scratch/` (ignorado pelo git).

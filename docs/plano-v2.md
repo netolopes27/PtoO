@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F1.1 — `imageio.py` (unicode-safe, EXIF) + testes. F0 fechada (50 testes).
+**Próximo passo:** F1.2 — `rectify.py` + testes sintéticos ArUco.
 
 ### Planejamento — concluído
 
@@ -324,7 +324,7 @@ consulta em `v1/` (nunca importada).
 
 ### F1 — Pipeline e sessão
 
-- [ ] F1.1 `imageio.py` (unicode-safe, EXIF) + testes
+- [x] F1.1 `imageio.py` (unicode-safe, EXIF) + testes
 - [ ] F1.2 `rectify.py` + testes sintéticos ArUco
 - [ ] F1.3 `segment_photo.py` e `segment_trace.py` + testes
 - [ ] F1.4 `maskops.py` (level, symmetry, regularize, humble) + testes

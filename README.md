@@ -44,9 +44,11 @@ a scan has no shadow and no parallax.
 The app opens in your browser (it runs only on this computer, at `http://127.0.0.1:<port>`).
 
 - **Open image…** (or drop a file on the view) loads a photo or a pen-trace scan.
-- Pick a **preset** close to your part, then adjust the parameters: every change re-runs the
-  detection and redraws the outline (cyan) over the rectified photo. The dashed magenta line is
-  the silhouette the pocket was fitted to; **Mask overlay** shows the raw segmentation.
+- A new photo starts on the **Photo · general** preset (on the sample photos it gave a pocket
+  that holds the part with few nodes). Pick another **preset** if one fits your part better,
+  then adjust the parameters: every change re-runs the detection and redraws the outline (cyan)
+  over the rectified photo. The dashed magenta line is the silhouette the pocket was fitted to;
+  **Mask overlay** shows the raw segmentation.
 - The bar at the bottom shows the part and pocket size, the clearance and **Contains**: the
   fraction of the part inside the pocket (it must stay at 0.99 or above). Warnings about the run
   are behind the **⚠ warnings** button.
@@ -86,11 +88,19 @@ before losing them. **Release pins** drops all pins; **Reset edits** goes back t
 ```
 
 It writes `photo.svg`, `_overlay_photo.png` (the saved outline in cyan and the segmentation in
-thin red over the rectified photo: look at it before trusting the SVG) and the project `photo.ptoo.json`, and prints one line of
-metrics:
+thin red over the rectified photo: look at it before trusting the SVG) and the project
+`photo.ptoo.json`, and prints one line of metrics:
 
 ```
 POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07) | contains 0.9999 | firm 95%
+```
+
+Without options `run` uses the plain parameter defaults. `--preset NAME` starts from one of the
+app presets instead (`photo_detailed` is the app's **Photo · general**), and any other option
+overrides it:
+
+```bash
+.venv/Scripts/python -m ptoo run photo.jpg --preset photo_detailed --val-frac 0.68
 ```
 
 ### Projects
@@ -106,7 +116,7 @@ outline itself. Paths inside it are relative, so the folder can be moved.
 - `python -m ptoo run photo.jpg` never overwrites an existing project (it prints a note);
   `--no-project` skips writing one.
 
-`python -m ptoo run --help` lists every parameter (the same ones as the app panel). `--json`
+`python -m ptoo run --help` lists every parameter and preset (the same as the app panel). `--json`
 prints the full result. Exit codes: `0` ok, `2` bad input or parameter, `3` calibration base not
 found in the image, `4` no outline detected.
 

@@ -587,7 +587,7 @@ async function main() {
     render(st);
     if (st.project) app.savedSig = curveSig(st);   // projeto reaberto = já salvo
   } else {
-    applyPreset("default", false);
+    applyPreset(app.ui.start_preset, false);       // a predefinição inicial (F5.3)
     if (st.open) { opened(st); await runNow(); }   // `ptoo gui foto.jpg`
   }
 }

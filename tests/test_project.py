@@ -283,3 +283,21 @@ class TestSaveWritesCheckOverlay(SessionCase):
     def _png(self):
         from ptoo.imageio import encode_png
         return encode_png(self.rect)
+
+
+
+class TestRunCliPreset(SessionCase):
+    def test_preset_is_the_same_as_its_flags_and_flags_win(self):
+        from ptoo import presets
+        code, _, err = run_cli(["run", self.img, "--preset", "photo_fine", "--min-dist", "3",
+                                "--no-overlay"])
+        self.assertEqual(code, 0, err)
+        got = _json(os.path.join(self.tmp, "peça.ptoo.json"))["params"]
+        want = Params().replace(**{**presets.preset_params("photo_fine"),
+                                   "min_dist_mm": 3.0}).to_json()
+        self.assertEqual(got, want)
+
+    def test_unknown_preset_is_a_usage_error(self):
+        code, _, err = run_cli(["run", self.img, "--preset", "nope"])
+        self.assertEqual(code, 2)
+        self.assertIn("photo_detailed", err)

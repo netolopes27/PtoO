@@ -300,7 +300,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F5.3 — revisão das predefinições com o uso real.
+**Próximo passo:** F5.1 — README (inglês) e `docs/` (pt-BR) da v2; plano esvaziado nos docs autoritativos.
 
 ### Planejamento — concluído
 
@@ -421,7 +421,16 @@ consulta em `v1/` (nunca importada).
   `opencv-python>=5.0`, mas o venv em que a suíte passa tem a 4.13.0.92: as duas faixas viram
   `>=4.13,<6`. `tests/test_packaging.py` confere tudo lendo o pyproject (sem setuptools no venv,
   nada é baixado para construir o pacote).
-- [ ] F5.3 Revisão das predefinições com o uso real
+- [x] F5.3 Revisão das predefinições com o uso real
+  — as 5 predefinições de foto rodaram nas 8 amostras (com limiar, eixo e raio de cada peça).
+  Os defaults puros deixam o pocket menor que a peça em 5 de 8 (até −1,08 mm na trena, que não
+  tinha receita vencedora na v1); `photo_tight` e `photo_rect` caem para contém ≈ 0,98 nos Pi;
+  `photo_fine` segura todas mas com até 118 nós; `photo_detailed` segura todas (contém
+  ≥ 0,998, folga ≥ −0,26 mm) com menos nós e é a vencedora da v1 em 4. Ela vira a
+  predefinição INICIAL do app ("Photo · general", 1ª da lista; thermpro: folga −0,22/+0,18 →
+  0/+0,03 mm); os defaults puros viram "Plain defaults", no fim. `ptoo run` sem flags segue
+  nos defaults (paridade com a v1) e ganha `--preset`. `tests/test_presets_real.py` segura a
+  escolha (~11 s).
 - [x] F5.4 Roadmap herdado (§6) reavaliado
   — aviso `outline_at_image_edge` quando a máscara encosta na borda da área branca (≥ 0,5 mm
   por lado, com o comprimento em mm): medido nas 8 amostras e nos 2 fixtures, só a zoerax

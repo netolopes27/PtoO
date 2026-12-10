@@ -10,6 +10,14 @@
 # tests/golden/v1_metrics.json), sem o que era específico de uma peça (eixo de
 # simetria, raio de canto, limiar de brilho). Aplicar uma predefinição parte dos
 # defaults e aplica os valores dela.
+#
+# Revisão com o uso real (F5.3): cada predefinição de foto rodou nas 8 amostras
+# de samples/ (com o limiar, o eixo e o raio de cada peça). Os defaults puros
+# deixam o pocket MENOR que a peça em 5 das 8 (até −1,08 mm na trena); a
+# "detailed" é a mais robusta com poucos nós — contém ≥ 0,998 em todas, folga
+# ≥ −0,26 mm — e é a vencedora da v1 em 4 delas. Por isso é a predefinição
+# INICIAL do app (START_PRESET, a 1ª da lista). `ptoo run` sem flags continua nos
+# defaults puros (paridade com a v1); `--preset` escolhe uma destas.
 # =============================================================================
 
 from ptoo import pipeline as PL
@@ -86,15 +94,17 @@ GROUPS = [
 
 _BASE = {"shadow": "remove", "smooth_mm": 2.5, "pocket_eps_mm": 0.0, "mask_smooth_mm": 2.0}
 
+START_PRESET = "photo_detailed"
+
 PRESETS = [
-    {"id": "default", "label": "Default", "params": {},
-     "help": "The plain defaults: loose pocket, no shadow removal."},
+    {"id": "photo_detailed", "label": "Photo · general",
+     "params": {**_BASE, "min_dist_mm": 10.0, "mask_smooth_keep_bumps": True},
+     "help": "The starting point for a photo: the pocket held every sample part with few "
+             "nodes. Good for parts with buttons, connectors and tabs (v1 winners: "
+             "multimeter, Raspberry Pi)."},
     {"id": "photo_tight", "label": "Photo · tight pocket",
      "params": {**_BASE, "min_dist_mm": 4.0},
      "help": "Simple rounded parts photographed with a shadow (v1 winner: thermpro)."},
-    {"id": "photo_detailed", "label": "Photo · detailed part",
-     "params": {**_BASE, "min_dist_mm": 10.0, "mask_smooth_keep_bumps": True},
-     "help": "Parts with buttons, connectors and tabs (v1 winners: multimeter, Raspberry Pi)."},
     {"id": "photo_fine", "label": "Photo · fine detail",
      "params": {**_BASE, "min_dist_mm": 2.0, "mask_smooth_keep_bumps": True},
      "help": "Small parts with fine features (v1 winners: zoerax, one blade)."},
@@ -106,10 +116,22 @@ PRESETS = [
      "params": {"method": "trace", "min_dist_mm": 4.0, "smooth_mm": 2.5,
                 "pocket_eps_mm": 0.0, "mask_smooth_mm": 2.0},
      "help": "Scan of a pen line traced around the part (v1 winner: thermpro traced)."},
+    {"id": "default", "label": "Plain defaults", "params": {},
+     "help": "The bare parameter defaults (no shadow removal), the same as `ptoo run` "
+             "without options. On most sample photos the pocket came out smaller than "
+             "the part."},
 ]
+
+
+def preset_params(preset_id):
+    """Os valores de uma predefinição (sobre os defaults); KeyError se não existe."""
+    for p in PRESETS:
+        if p["id"] == preset_id:
+            return dict(p["params"])
+    raise KeyError(preset_id)
 
 
 def ui_spec():
     """O que o front precisa para montar o painel: grupos, defaults e predefinições."""
     return {"groups": GROUPS, "defaults": PL.Params().to_json(), "presets": PRESETS,
-            "contain_limit": CONTAIN_COVERAGE}
+            "start_preset": START_PRESET, "contain_limit": CONTAIN_COVERAGE}

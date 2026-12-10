@@ -214,7 +214,8 @@ class TestUiSpec(unittest.TestCase):
 
     def test_presets_are_valid_params(self):
         ids = [p["id"] for p in presets.PRESETS]
-        self.assertEqual(ids[0], "default")
+        self.assertEqual(ids[0], presets.START_PRESET)     # o app começa nela (F5.3)
+        self.assertIn("default", ids)                       # = `ptoo run` sem flags
         self.assertEqual(len(ids), len(set(ids)))
         for p in presets.PRESETS:
             with self.subTest(preset=p["id"]):
@@ -225,6 +226,10 @@ class TestUiSpec(unittest.TestCase):
         spec = json.loads(json.dumps(presets.ui_spec()))
         self.assertEqual(spec["defaults"], Params().to_json())
         self.assertEqual(spec["contain_limit"], 0.99)
+        self.assertEqual(spec["start_preset"], presets.START_PRESET)
+        self.assertEqual(presets.preset_params("default"), {})
+        with self.assertRaises(KeyError):
+            presets.preset_params("nope")
 
     def test_web_files_exist(self):
         for name in ("index.html", "app.js", "editor.js", "curve.js", "style.css"):

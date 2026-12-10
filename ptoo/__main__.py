@@ -112,8 +112,11 @@ def cmd_run(args):
     from ptoo import project as PR
     from ptoo.session import Session, SessionError   # OpenCV só quando precisa
 
+    from ptoo.presets import preset_params
     changes = {field: getattr(args, flag) for flag, field in RUN_PARAMS
                if getattr(args, flag) is not None}
+    if args.preset:                          # a predefinição é a base; as flags vencem
+        changes = {**preset_params(args.preset), **changes}
     is_project = PR.is_project_path(args.image)
     ses = Session()
     project = None
@@ -197,6 +200,11 @@ def _add_run_args(sp):
     sp.add_argument("--no-project", action="store_true",
                     help="do not write the .ptoo.json project next to the image")
     sp.add_argument("--json", action="store_true", help="print the result as JSON")
+    from ptoo.presets import PRESETS
+    sp.add_argument("--preset", choices=[p["id"] for p in PRESETS], metavar="NAME",
+                    help="start from one of the app presets; the options below override it "
+                         f"({', '.join(p['id'] for p in PRESETS)}). Without it: the plain "
+                         "defaults. photo_detailed is where the app starts")
     g = sp.add_argument_group("input")
     g.add_argument("--method", choices=PL.METHODS,
                    help="photo = segment the part in a photo; trace = the inside of a pen "

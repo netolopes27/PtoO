@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F1.9 — `session.py`: API única em JSON (abrir imagem, rodar com Params/Edits, editar nós, exportar SVG) + `python -m ptoo run`.
+**Próximo passo:** F1.10 — paridade com tests/golden/v1_metrics.json (11 casos) dentro de uma tolerância declarada.
 
 ### Planejamento — concluído
 
@@ -339,7 +339,7 @@ consulta em `v1/` (nunca importada).
 - [x] F1.7 `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global
   - Fora dos `Params` por serem inertes no SVG ancorado (A/B na v1: `--clearance 2 --min-radius 4` deu SVG byte-idêntico): `clearance`, `min_radius`; também `pan_mm` (§4.3) e `--polyline` (§5). `Edits` = giro + pins + segmentos fixos.
 - [x] F1.8 `editcore.py` (núcleo puro do editor da v1) + testes
-- [ ] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`
+- [x] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`
 - [ ] F1.10 Paridade com o golden dentro da tolerância declarada
 
 ### F2 — App: visualizar e calibrar

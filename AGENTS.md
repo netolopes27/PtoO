@@ -19,6 +19,7 @@ ser o app principal; a CLI de lote e, no futuro, um servidor MCP são adaptadore
 .venv/Scripts/python tests/run_tests.py           # suíte da v2 (verde = exit 0; -q = resumo)
 .venv/Scripts/python -m ptoo --help               # subcomandos: gui | run | target | mcp
 .venv/Scripts/python -m ptoo target --out base.svg   # base de calibração (A4 a 100%)
+.venv/Scripts/python -m ptoo run foto.jpg --min-dist 4   # SVG + _overlay_foto.png ao lado da foto
 ```
 
 A suíte inclui `tests/test_no_v1.py`, que roda tudo de novo numa cópia da árvore **sem** `v1/`.

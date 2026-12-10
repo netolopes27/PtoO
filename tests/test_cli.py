@@ -40,7 +40,7 @@ class TestCliSkeleton(unittest.TestCase):
         self.assertIn("usage", err.lower())
 
     def test_unimplemented_subcommands_exit_2_in_english(self):
-        for name in ("gui", "run", "mcp"):
+        for name in ("gui", "mcp"):
             with self.subTest(name=name):
                 code, _, err = run_cli([name])
                 self.assertEqual(code, 2)

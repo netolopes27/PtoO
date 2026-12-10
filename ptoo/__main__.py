@@ -12,11 +12,26 @@
 # =============================================================================
 
 import argparse
+import json
+import os
 import sys
 
 from ptoo import __version__, target
 
 EXIT_USAGE = 2
+EXIT_GRID = 3          # base de calibração não encontrada na imagem
+EXIT_EMPTY = 4         # detecção degenerada: nenhuma curva para gravar
+
+# flag da CLI → campo de Params (só os que o usuário passou entram; o resto é default)
+RUN_PARAMS = (
+    ("method", "method"), ("dict", "dict_name"), ("shadow", "shadow"),
+    ("val_frac", "val_frac"), ("humble", "humble"), ("trace_smooth_mm", "trace_smooth_mm"),
+    ("level", "level"), ("symmetry", "symmetry"), ("mask_smooth_mm", "mask_smooth_mm"),
+    ("mask_smooth_keep_bumps", "mask_smooth_keep_bumps"), ("smooth_mm", "smooth_mm"),
+    ("min_dist", "min_dist_mm"), ("pocket_eps", "pocket_eps_mm"), ("line_tol", "line_tol_mm"),
+    ("arc_tol", "arc_tol_mm"), ("shape", "shape"), ("corner_radius", "corner_radius_mm"),
+    ("faithful", "faithful"), ("simplify", "simplify_mm"),
+)
 
 
 def _force_utf8():
@@ -64,6 +79,116 @@ def cmd_target(args):
     return 0
 
 
+def format_metrics(m):
+    """Linha de métricas compacta e estável (a mesma informação da linha POCKET da v1)."""
+    ow, oh = m["obj_mm"]
+    obj = f"obj {ow:.2f}x{oh:.2f}"
+    if m["mode"] == "pocket":
+        line = f"POCKET {m['beziers']} beziers | {obj}"
+        if "pocket_mm" in m:
+            (pw, ph), (cw, ch) = m["pocket_mm"], m["clearance_mm"]
+            line += f" | pocket {pw:.2f}x{ph:.2f} (clearance {cw:+.2f}/{ch:+.2f})"
+        line += f" | contains {m['contain']:.4f}"
+        if "shape" in m:
+            shp = m["shape"]
+            line += (f" | shape {shp['shape']} r={shp['r']:.2f} infl +{shp['infl']:.2f}"
+                     if shp else " | shape FALLBACK")
+    else:
+        line = f"FAITHFUL {m['beziers']} beziers | {obj} | fit {m['contain']:.4f}"
+    if "firm_frac" in m:
+        line += f" | firm {m['firm_frac']:.0%}"
+        if m.get("flags"):
+            line += f" | flags {len(m['flags'])}"
+    return line
+
+
+def cmd_run(args):
+    """`ptoo run`: abre a imagem, roda o pipeline e grava o SVG (+ overlay PNG)."""
+    from ptoo.session import Session, SessionError   # OpenCV só quando precisa
+
+    changes = {field: getattr(args, flag) for flag, field in RUN_PARAMS
+               if getattr(args, flag) is not None}
+    out = args.out or os.path.splitext(args.image)[0] + ".svg"
+    overlay = None if args.no_overlay else os.path.join(
+        os.path.dirname(out) or ".", f"_overlay_{os.path.splitext(os.path.basename(out))[0]}.png")
+    ses = Session()
+    try:
+        ses.open(args.image, name=args.name)
+        state = ses.run(changes)
+        for n in state["notices"]:
+            print(f"WARNING: {n['message']}", file=sys.stderr)
+        if not state["cubics"]:
+            print("ERROR: degenerate detection (no outline) — nothing written. Check the "
+                  "overlay and the segmentation parameters.", file=sys.stderr)
+            if overlay:
+                ses.save_overlay(overlay)
+            return EXIT_EMPTY
+        if overlay:
+            ses.save_overlay(overlay)
+        ses.save_svg(out)
+    except SessionError as e:
+        print(f"ERROR: {e.message}", file=sys.stderr)
+        return EXIT_GRID if e.code == "grid_not_found" else EXIT_USAGE
+    if args.json:
+        print(json.dumps({"image": args.image, "svg": out, "overlay": overlay, **state}))
+        return 0
+    print(f"OK  {args.image}  ->  {out}")
+    if overlay:
+        print(f"    overlay {overlay}")
+    print(f"    {format_metrics(state['metrics'])}")
+    return 0
+
+
+def _add_run_args(sp):
+    from ptoo import pipeline as PL   # escolhas e defaults vêm da fonte única (Params)
+    d = PL.Params()
+    sp.add_argument("image", help="photo (or pen-trace scan) of the part on the calibration base")
+    sp.add_argument("--out", help="output SVG (default: next to the image, same name)")
+    sp.add_argument("--name", help="name written in the SVG (default: image file name)")
+    sp.add_argument("--no-overlay", action="store_true",
+                    help="do not write the _overlay_<name>.png check image")
+    sp.add_argument("--json", action="store_true", help="print the result as JSON")
+    g = sp.add_argument_group("input")
+    g.add_argument("--method", choices=PL.METHODS,
+                   help="photo = segment the part in a photo; trace = the inside of a pen "
+                        "line traced around the part (default: photo)")
+    g.add_argument("--dict", help=f"ArUco dictionary of the base (default: {d.dict_name})")
+    g = sp.add_argument_group("segmentation")
+    g.add_argument("--shadow", choices=PL.SHADOWS, help="photo: shadow handling (default: off)")
+    g.add_argument("--val-frac", type=float,
+                   help=f"photo: brightness threshold fraction (default: {d.val_frac})")
+    g.add_argument("--humble", choices=PL.HUMBLES,
+                   help="photo: chords across edge stretches without visual support "
+                        "(default: auto)")
+    g.add_argument("--trace-smooth-mm", type=float,
+                   help=f"trace: pen-line cleanup, mm (default: {d.trace_smooth_mm})")
+    g = sp.add_argument_group("shape")
+    g.add_argument("--level", choices=PL.LEVELS,
+                   help="auto-level the part (default: auto for trace, off for photo)")
+    g.add_argument("--symmetry", choices=PL.SYMMETRIES, help="mirror symmetry (default: none)")
+    g.add_argument("--mask-smooth-mm", type=float,
+                   help=f"silhouette smoothing, mm (default: {d.mask_smooth_mm})")
+    g.add_argument("--mask-smooth-keep-bumps", action="store_true", default=None,
+                   help="keep convex bumps when smoothing the silhouette")
+    g = sp.add_argument_group("pocket")
+    g.add_argument("--min-dist", type=float,
+                   help=f"minimum anchor spacing, mm — smaller = tighter (default: "
+                        f"{d.min_dist_mm})")
+    g.add_argument("--smooth-mm", type=float, help=f"outline low-pass, mm (default: {d.smooth_mm})")
+    g.add_argument("--pocket-eps", type=float,
+                   help=f"allowed penetration into the part, mm (default: {d.pocket_eps_mm})")
+    g.add_argument("--line-tol", type=float,
+                   help=f"straight-run detection tolerance, mm (default: {d.line_tol_mm})")
+    g.add_argument("--arc-tol", type=float,
+                   help=f"arc detection tolerance, mm (default: {d.arc_tol_mm})")
+    g.add_argument("--shape", choices=PL.SHAPES, help="declared shape model (default: off)")
+    g.add_argument("--corner-radius", type=float, help="measured corner radius, mm")
+    g.add_argument("--faithful", action="store_true", default=None,
+                   help="faithful outline (bbox = part) instead of a pocket")
+    g.add_argument("--simplify", type=float,
+                   help=f"faithful: hull simplification, mm (default: {d.simplify_mm})")
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="ptoo",
@@ -76,8 +201,14 @@ def build_parser():
     sp = sub.add_parser("gui", help="open the local web app")
     sp.set_defaults(func=_not_implemented("gui"))
 
-    sp = sub.add_parser("run", help="batch-process an image or project without the app")
-    sp.set_defaults(func=_not_implemented("run"))
+    sp = sub.add_parser(
+        "run", help="batch-process an image without the app",
+        description="Detect the part on the calibration base and write the pocket outline "
+                    "as an SVG in millimeters, plus an overlay PNG to check the detection. "
+                    "Exit codes: 0 ok, 2 usage/input error, 3 calibration base not found, "
+                    "4 no outline detected.")
+    _add_run_args(sp)
+    sp.set_defaults(func=cmd_run)
 
     sp = sub.add_parser(
         "target", help="write the printable calibration base (base.svg)",

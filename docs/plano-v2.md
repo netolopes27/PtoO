@@ -284,3 +284,89 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   leve vs SAM 2 mais preciso) — decidido pela medição da prova de viabilidade.
 - **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
   dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).
+
+## 8. Progressão da implantação
+
+Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
+atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda sem `v1/`".
+
+**Como retomar com contexto limpo:** branch `v2` → ler [AGENTS.md](../AGENTS.md), este plano
+(§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
+consulta em `v1/` (nunca importada).
+
+**Próximo passo:** F0.1 — esqueleto do pacote e runner de testes.
+
+### Planejamento — concluído
+
+- [x] v1 congelada em `v1/` (commit `f291bc7`, tag `v1-final`; 302 testes verdes lá dentro)
+- [x] Plano escrito, revisado e com D1–D6 fechadas (commits `8f5d3ba` … `1377917`)
+
+### F0 — Fundação
+
+- [ ] F0.1 Esqueleto: `ptoo/__init__.py`, `ptoo/__main__.py` (subcomandos vazios),
+  `tests/run_tests.py`, `requirements.txt` copiado, `.gitignore` revisado
+- [ ] F0.2 Fixtures: `thermpro.jpg`, `thermpro_traced.jpg` → `tests/fixtures/`; fotos de
+  `v1/images/*.jpg` → `samples/`
+- [ ] F0.3 Golden: script em `scratch/` roda a v1 (de dentro de `v1/`, sem sidecar) com a receita
+  vencedora do `runs.tsv` por amostra; grava parâmetros + métricas em
+  `tests/golden/v1_metrics.json`
+- [ ] F0.4 `ptoo/geom.py` (cópia fiel) + testes nível A portados
+- [ ] F0.5 `ptoo/target.py` + `ptoo/target_svg.py` + `base.svg` byte-idêntico ao da v1 (teste) +
+  `python -m ptoo target`
+- [ ] F0.6 Checagem "v2 sem `v1/`" automatizada (teste que falha se algo da v2 citar `v1/`)
+
+### F1 — Pipeline e sessão
+
+- [ ] F1.1 `imageio.py` (unicode-safe, EXIF) + testes
+- [ ] F1.2 `rectify.py` + testes sintéticos ArUco
+- [ ] F1.3 `segment_photo.py` e `segment_trace.py` + testes
+- [ ] F1.4 `maskops.py` (level, symmetry, regularize, humble) + testes
+- [ ] F1.5 `fit/` (anchored, primitives, shapes, contained) + testes
+- [ ] F1.6 `svg.py` (SVG final + overlay)
+- [ ] F1.7 `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global
+- [ ] F1.8 `editcore.py` (núcleo puro do editor da v1) + testes
+- [ ] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`
+- [ ] F1.10 Paridade com o golden dentro da tolerância declarada
+
+### F2 — App: visualizar e calibrar
+
+- [ ] F2.1 `server.py` (127.0.0.1, porta livre, abre o navegador) sobre a `session.py`
+- [ ] F2.2 Front: abrir imagem, foto retificada, zoom/pan por CSS
+- [ ] F2.3 Painel de parâmetros com predefinições e prévia ao vivo; barra de métricas
+- [ ] F2.4 Salvar SVG
+- [ ] F2.5 Docs mínimos de uso; **merge `v2` → `master`** (D2)
+
+### F3 — App: editor
+
+- [ ] F3.1 `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier
+- [ ] F3.2 Undo/redo, atalhos, aviso de alterações não salvas
+- [ ] F3.3 Medir, simetria, retas, giro fino, fixar nós
+- [ ] F3.4 Restrições aplicadas ao reajuste na sessão (§4.3)
+- [ ] F3.5 Testes `node --test` + vetores compartilhados Python/JS
+
+### F4 — Projeto e persistência
+
+- [ ] F4.1 `project.py`: `.ptoo.json` (salvar/abrir em app, CLI e sessão)
+- [ ] F4.2 Importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar
+- [ ] F4.3 Migração dos itens de `samples/` para projetos (D6)
+- [ ] F4.4 Overlay de conferência no salvar
+
+### F5 — Acabamento
+
+- [ ] F5.1 README (inglês) e `docs/` (pt-BR) da v2; plano esvaziado nos docs autoritativos
+- [ ] F5.2 `pyproject.toml`
+- [ ] F5.3 Revisão das predefinições com o uso real
+- [ ] F5.4 Roadmap herdado (§6) reavaliado
+
+### F6 — Segmentação por IA
+
+- [ ] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
+- [ ] F6.2 Mais pares foto + scan do traço como referência de medição
+- [ ] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
+- [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão
+
+### F7 — Servidor MCP
+
+- [ ] F7.1 Decidir D8 (stdlib vs SDK `mcp`)
+- [ ] F7.2 `mcp_server.py` sobre a `session.py` (inclui overlay como imagem e lote)
+- [ ] F7.3 Teste de ponta a ponta com um agente real

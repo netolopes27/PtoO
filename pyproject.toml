@@ -14,7 +14,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=2.5,<3",
-    "opencv-python>=4.13,<6",
+    "opencv-python>=5.1,<6",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",

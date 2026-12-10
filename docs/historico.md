@@ -130,3 +130,22 @@ Não vieram: a view tkinter; `--edit` (o app é o editor), `--inkscape`, `--poly
   sem opções ficou nos defaults (paridade) e ganhou `--preset`.
 - **Docs:** README revisto; `design.md`, `manual.md` e este histórico escritos; o plano ficou só
   com o que falta.
+
+## F6.1 — Prova de viabilidade da IA e OpenCV 5.1 (D7)
+
+- **Os modelos:** EfficientSAM-Ti e MobileSAM, só `.onnx` (fora do git). O OpenCV 4.13 não
+  carrega nenhum; o 5.1 carrega os dois com o resultado do `onnxruntime` 1.32. No thermpro a
+  máscara do modelo (~0,23 mm/px) não ganha da clássica (borda média a 1,06–1,14 mm do traço,
+  contra 0,77 mm) — o refino clássico da borda continua necessário. 1 clique no centro pega só o
+  visor; 5 cliques espalhados ou uma caixa pegam a peça inteira.
+- **A diferença do OpenCV 5.1, investigada passo a passo:** decodificação, cinza e cantos ArUco
+  idênticos; homografia ~4e-7 diferente (4e-6 mm no canvas). O que muda é o `warpPerspective`
+  (±1 nível de cinza em 3% dos valores da foto retificada; o 5.1 é o mais preciso) e, nos
+  projetos com giro, o `warpAffine` (±1–2 níveis e poucos pixels de borda na máscara). O ajuste
+  é sensível a isso: até 7 Béziers a menos (pi_up 91 → 84), contém ±0,0005, folga ±0,07 mm,
+  sem tendência.
+- **Subida para o 5.1:** a paridade com a v1 continua exata emulando os dois warps do 4.x
+  (`tests/v1_warps.py`); o golden da v2 guarda a saída real no 5.1. A predefinição inicial
+  continua a `photo_detailed` (pior contém 0,9991; pior folga −0,327 mm no multímetro, a mesma
+  da receita vencedora da v1 no 5.1); o limite do teste passou de −0,30 para −0,35 mm. Números
+  no 4.13, para referência: contém ≥ 0,9983, folga ≥ −0,26 mm.

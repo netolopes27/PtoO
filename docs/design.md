@@ -213,15 +213,15 @@ salvar (com aviso de alterações não salvas).
 
 Receitas vencedoras da v1 (as do golden), sem o que é de uma peça (limiar de brilho, eixo de
 simetria, raio de canto). Revisadas com o uso real na F5.3 rodando cada uma nas 8 amostras com
-os valores de cada peça:
+os valores de cada peça; números refeitos no OpenCV 5.1 (D7; os do 4.13 estão no histórico):
 
 | Predefinição | Contains mínimo | Folga mínima | Observação |
 |---|---|---|---|
-| defaults puros | 0,9943 | −1,08 mm | pocket menor que a peça em 5 das 8 |
-| `photo_tight` | 0,9797 | — | cai nos Raspberry Pi e na trena |
-| `photo_rect` | 0,9800 | — | idem |
-| `photo_fine` | 0,9993 | −0,26 mm | segura todas, até 118 nós |
-| **`photo_detailed`** | **0,9983** | **−0,26 mm** | segura todas com menos nós; vencedora da v1 em 4 |
+| defaults puros | 0,9950 | −1,11 mm | pocket menor que a peça (folga < −0,25 mm) em 6 das 8 |
+| `photo_tight` | 0,9783 | — | cai na trena |
+| `photo_rect` | 0,9798 | — | idem |
+| `photo_fine` | 0,9997 | −0,40 mm | segura todas, até 114 nós |
+| **`photo_detailed`** | **0,9991** | **−0,33 mm** | segura todas com menos nós; vencedora da v1 em 4 |
 
 Por isso **`START_PRESET = "photo_detailed"`** ("Photo · general") é a predefinição inicial do
 app e a 1ª da lista; os defaults puros ficam por último ("Plain defaults"). `ptoo run` sem
@@ -279,7 +279,14 @@ máscara, sem a curva que ia para o SVG.
 - **Paridade com a v1:** `tests/golden/v1_metrics.json` (11 casos, a v1 rodada nas amostras com
   a receita vencedora e sem sidecar) e `tests/golden/v1_sidecar_metrics.json` (3 casos, com o
   sidecar ao lado da foto; o conteúdo do sidecar vai no golden). Métricas e o SHA-256 do `d` do
-  SVG — paridade **exata** (`test_golden`, `test_parity`, `test_parity_sidecar`).
+  SVG — paridade **exata** (`test_golden`, `test_parity`, `test_parity_sidecar`). A v1 rodou no
+  OpenCV 4.13; no 5.x a comparação usa os warps da v1 (`tests/v1_warps.py`: a homografia que a
+  v1 achou em cada foto, em `tests/golden/v1_homographies.json`, e o `warpPerspective`/
+  `warpAffine` do 4.x reproduzidos em numpy, conferidos byte a byte contra o 4.13; D7).
+- **Golden da v2:** `tests/golden/v2_metrics.json` — o pipeline de verdade no OpenCV 5.x com as
+  mesmas 14 receitas, métricas e `d` exatos (`test_parity`). Mudança deliberada de algoritmo
+  regrava com `.venv/Scripts/python -m tests.test_parity --write-v2-golden`, com a medição no
+  commit.
 - **Amostras e predefinições:** `test_samples` (cada foto tem projeto com a receita do golden),
   `test_presets_real` (a predefinição inicial segura as 8 amostras).
 - **JS:** `tests/js/*.test.mjs` com `node --test`, chamado por `test_js` (pula sem node).
@@ -299,8 +306,18 @@ máscara, sem a curva que ia para o SVG.
   `.adjust.json` virando projetos na F4.
 - **Empacotamento (F5.2):** `pyproject.toml` com setuptools, versão de `ptoo.__version__`,
   comando `ptoo`, `ptoo/web` como dado do pacote, Python ≥ 3.11 (piso do numpy 2.5; testado em
-  3.14). Faixas: `numpy>=2.5,<3`, `opencv-python>=4.13,<6` (a suíte passa com a 4.13.0.92).
+  3.14). Faixas: `numpy>=2.5,<3`, `opencv-python>=5.1,<6` (D7; a suíte passa com a 5.1.0.95).
 - **Predefinição inicial (F5.3):** `photo_detailed`, por medição (ver
   [Predefinições](#predefinições)).
-- Em aberto: D7 (dependência da IA), D8 (implementação do MCP), D9 (texto do `base.svg`) —
-  em [plano-v2.md](plano-v2.md).
+- **D7 — IA no `cv2.dnn` do OpenCV 5.1, sem dependência nova (F6.1).** O OpenCV 4.13 não
+  carrega os modelos do tipo SAM (o importador antigo recusa entradas de tamanho dinâmico); o
+  motor novo de DNN do 5.1 carrega EfficientSAM-Ti e MobileSAM com o mesmo resultado do
+  `onnxruntime` (0–3 pixels de diferença na máscara) e tempo igual ou menor (codificador por
+  foto ~0,5 s no MobileSAM, ~1,2 s no EfficientSAM-Ti). Por isso o projeto subiu para o
+  OpenCV 5.1 em vez de aceitar o `onnxruntime`. Preço: o resultado muda um pouco, porque o
+  5.1 faz os warps de outro jeito — o `warpPerspective` interpola com mais precisão (erro
+  máximo 0,50 nível de cinza contra 2,25 do 4.13, medido contra a bilinear exata) e o
+  `warpAffine` arredonda a coordenada de outro jeito. Nada mais no pipeline muda: com os warps
+  do 4.x emulados, a v2 no 5.1 dá o golden da v1 byte a byte (ver [Testes](#testes)).
+- Em aberto: D8 (implementação do MCP), D9 (texto do `base.svg`) — em
+  [plano-v2.md](plano-v2.md).

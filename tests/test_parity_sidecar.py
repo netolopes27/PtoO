@@ -7,7 +7,9 @@
 # foto. O conteúdo do sidecar está DENTRO do golden (`adjust`), então o teste não
 # depende dos arquivos em samples/. A v2 roda a mesma receita com as restrições
 # vindas do importador (project.edits_from_v1_adjust) e tem de bater:
-# métricas dentro da tolerância de impressão e o `d` do SVG byte a byte.
+# métricas dentro da tolerância de impressão e o `d` do SVG byte a byte. Como no
+# test_parity, a v1 rodou no OpenCV 4.13: a comparação usa os warps da v1
+# (tests/v1_warps.py); o pipeline de verdade no OpenCV 5 vai no golden da v2.
 # =============================================================================
 
 import hashlib
@@ -23,6 +25,7 @@ from ptoo.imageio import load_image
 from ptoo.pipeline import Pipeline
 from ptoo.session import Session
 from tests.test_parity import ROOT, TOL_CONTAIN, TOL_MM, params_from_v1_args
+from tests.v1_warps import v1_warps
 
 GOLDEN = os.path.join(ROOT, "tests", "golden", "v1_sidecar_metrics.json")
 
@@ -102,7 +105,8 @@ class TestParityWithV1Sidecar(unittest.TestCase):
             edits, _ = PR.edits_from_v1_adjust(case["adjust"])
             img = load_image(os.path.join(ROOT, case["image"]))
             params = params_from_v1_args(case["v1_args"])
-            cls.results[name] = Pipeline(img).run(params, edits)
+            with v1_warps(case["image"]):
+                cls.results[name] = Pipeline(img).run(params, edits)
             # o caminho do usuário: foto + sidecar numa pasta, a sessão aplica sozinha
             photo = os.path.join(cls.tmp, name + os.path.splitext(case["image"])[1])
             shutil.copyfile(os.path.join(ROOT, case["image"]), photo)
@@ -110,7 +114,8 @@ class TestParityWithV1Sidecar(unittest.TestCase):
                 json.dump(case["adjust"], fh)
             ses = Session()
             ses.open(photo)
-            ses.run(params)
+            with v1_warps(case["image"]):
+                ses.run(params)
             cls.session_svg[name] = ses.svg(name)
 
     @classmethod

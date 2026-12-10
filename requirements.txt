@@ -3,7 +3,8 @@
 #   python -m venv .venv
 #   .venv/Scripts/python -m pip install -r requirements.txt      # Linux/Mac: .venv/bin/python
 #
-# Verificado em Python 3.14 (Windows): a suíte da v2 passa com opencv-python 4.13.0.92 (o
-# venv atual); a v1 foi verificada com OpenCV 5.0. Mesmas faixas do pyproject.toml.
+# Verificado em Python 3.14 (Windows) com opencv-python 5.1.0.95. O piso 5.1 é da F6 (D7): o
+# motor novo de DNN do OpenCV 5 roda os modelos de segmentação por IA; o 4.x não. Mesmas faixas
+# do pyproject.toml.
 numpy>=2.5,<3
-opencv-python>=4.13,<6
+opencv-python>=5.1,<6

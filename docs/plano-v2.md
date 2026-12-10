@@ -19,9 +19,10 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   metal claro no papel branco) — e o refino clássico da v1 (watershed/gradiente numa faixa
   estreita) decide **onde** fica a borda, porque o modelo trabalha em ~1024 px (~0,2–0,5 mm
   por pixel no miolo). Bordas aprendidas (HED/PiDiNet) entram como reforço do "apoio visual" do
-  `humble`. **1º passo: prova de viabilidade** — o modelo roda no `cv2.dnn` (sem dependência
-  nova) ou exige `onnxruntime`? (D7). Modelo baixado na 1ª vez que for usado, fora do git;
-  inferência uma vez por foto (cache do estágio). **Critério:** só vira padrão se medir melhor
+  `humble`. A prova de viabilidade (F6.1) decidiu a D7: o modelo roda no `cv2.dnn` do
+  OpenCV 5.1, sem dependência nova (ver [design.md](design.md#decisões)). Modelo baixado na 1ª
+  vez que for usado, fora do git; inferência uma vez por foto (cache do estágio). Indicar a peça
+  com vários cliques espalhados ou uma caixa — 1 clique no centro pega só uma parte dela. **Critério:** só vira padrão se medir melhor
   que a segmentação clássica, tendo como referência o **scan do traço a caneta** da mesma peça
   (sem sombra nem paralaxe) — o que pede mais pares foto + scan além do thermpro.
 - **F7 — Servidor MCP** (`python -m ptoo mcp`, stdio, só local). Expõe a `session.py` como
@@ -41,39 +42,6 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 
 ## 3. Decisões em aberto (decidir quando a fase chegar)
 
-- **D7 — Dependência da IA (F6).** Se o modelo não rodar no `cv2.dnn`, aceitar `onnxruntime`
-  no venv (~20–50 MB) como primeira exceção à regra de dependências? E qual modelo (MobileSAM
-  leve vs SAM 2 mais preciso) — decidido pela medição da prova de viabilidade.
-  **Medição da F6.1** (thermpro; modelos só `.onnx`, fora do git; scripts em `scratch/f6/`):
-  - **OpenCV 4.13 (o do projeto): não roda nenhum dos dois.** O importador antigo de ONNX
-    recusa entradas de tamanho dinâmico e alguns `Reshape`.
-  - **OpenCV 5.1 (motor novo de DNN) roda os dois**, com o mesmo resultado do `onnxruntime`
-    1.32 (0–3 pixels diferentes na máscara, |Δlogit| ≤ 7e-4) e tempo igual ou menor.
-    Codificador por foto: EfficientSAM-Ti ~1,2 s, MobileSAM ~0,5 s; decodificador ~0,05 s.
-  - **Mas o OpenCV 5.1 tira a paridade exata com a v1:** a segmentação clássica sai idêntica
-    (mesmo tamanho de peça nas 11 amostras), mas o ajuste muda um pouco — o `d` do SVG muda
-    em todas, Béziers −7…+1, contém ±0,0005, folga ±0,07 mm, sem tendência de melhora ou piora
-    (22 testes de paridade falham; `photo_detailed` passa a −0,33 mm no multímetro).
-  - **Indicação da peça:** 1 clique no centro pega só o visor (ambiguidade do SAM); 5 cliques
-    espalhados ou a caixa da máscara clássica (+3 mm) pegam a peça inteira (EfficientSAM
-    0,90–0,94 de confiança; MobileSAM 0,99–1,0).
-  - **Qualidade no thermpro** (peça fácil para o método clássico): IoU com a máscara clássica
-    0,97–0,98; contra o traço (alinhado por centroide e giro), borda média a 1,06 mm
-    (EfficientSAM) e 1,14 mm (MobileSAM), contra 0,77 mm da clássica. A máscara do modelo
-    (~0,23 mm/px) não ganha da clássica aqui — o refino clássico da borda continua necessário,
-    e o ganho só pode aparecer nas peças difíceis (F6.2).
-  - **Causa da quebra de paridade no 5.1 (investigada):** decodificação, cinza e cantos ArUco
-    saem idênticos; a homografia muda ~4e-7 (desloca o canvas 4e-6 mm — desprezível); o que
-    muda é a **interpolação do `warpPerspective`**: com a MESMA homografia, a foto retificada
-    difere ±1 nível de cinza em 3% dos valores. Contra a bilinear exata (float64), o 4.13 erra
-    até 2,25 níveis (2,97% dos valores com erro > 0,5) e o **5.1 até 0,50** (0,008%) — o 5.1 é
-    o mais preciso. **Prova:** rodando o pipeline no 5.1 com a foto retificada pelo 4.13, o `d`
-    do SVG sai byte a byte igual ao golden da v1 nos 11 casos; nada mais no pipeline mudou.
-  - Achado à parte: o ajuste é sensível — ±1 nível de cinza em 3% dos pixels muda 79 pixels
-    da máscara e até 7 Béziers (pi_up 91 → 84), com contém e folga quase iguais.
-  - Caminhos: (a) `onnxruntime` como dependência **opcional** (só para o método de IA; ~20 MB
-    com protobuf/flatbuffers), mantendo o OpenCV 4.13 e a paridade exata; (b) subir o projeto
-    para o OpenCV 5.1, sem dependência nova, e trocar a paridade exata por tolerância.
 - **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
   dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).
 - **D9 — Texto dentro do `base.svg`.** O comentário e o rodapé de impressão da base estão em
@@ -86,12 +54,12 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
 
-**Próximo passo:** decidir a D7 com a medição da F6.1 (§3).
+**Próximo passo:** F6.2 — mais pares foto + scan do traço (trabalho físico do usuário); a
+F6.3 pode começar antes, com o thermpro.
 
 ### F6 — Segmentação por IA
 
-- [ ] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
-  — medida (ver D7); falta a decisão.
+- [x] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
 - [ ] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
 - [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão

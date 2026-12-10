@@ -15,7 +15,8 @@
 # de samples/ (com o limiar, o eixo e o raio de cada peça). Os defaults puros
 # deixam o pocket MENOR que a peça em 5 das 8 (até −1,08 mm na trena); a
 # "detailed" é a mais robusta com poucos nós — contém ≥ 0,998 em todas, folga
-# ≥ −0,26 mm — e é a vencedora da v1 em 4 delas. Por isso é a predefinição
+# ≥ −0,26 mm (−0,33 no OpenCV 5.1, igual à da receita vencedora da v1 nele) — e
+# é a vencedora da v1 em 4 delas. Por isso é a predefinição
 # INICIAL do app (START_PRESET, a 1ª da lista). `ptoo run` sem flags continua nos
 # defaults puros (paridade com a v1); `--preset` escolhe uma destas.
 # =============================================================================

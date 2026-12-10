@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F4.1 — `project.py`: `.ptoo.json` (salvar/abrir em app, CLI e sessão).
+**Próximo passo:** F4.2 — importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar.
 
 ### Planejamento — concluído
 
@@ -375,7 +375,13 @@ consulta em `v1/` (nunca importada).
 
 ### F4 — Projeto e persistência
 
-- [ ] F4.1 `project.py`: `.ptoo.json` (salvar/abrir em app, CLI e sessão)
+- [x] F4.1 `project.py`: `.ptoo.json` (salvar/abrir em app, CLI e sessão)
+  — formato `ptoo-project` v1: imagem (caminho relativo), `Params` completos, restrições,
+  curva editada (com as edições livres) + nº de edições livres, SVG e métricas; versão mais
+  nova é recusada, gravação atômica. Reabrir devolve a curva bit a bit. App: Save grava SVG +
+  projeto; abrir uma imagem com projeto ao lado abre o projeto. CLI: `run x.ptoo.json` (flags
+  mudam só aqueles parâmetros e reaplicam as restrições); `run foto.jpg` grava o projeto mas
+  nunca sobrescreve um existente (`--no-project` pula).
 - [ ] F4.2 Importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar
 - [ ] F4.3 Migração dos itens de `samples/` para projetos (D6)
 - [ ] F4.4 Overlay de conferência no salvar

@@ -103,18 +103,43 @@ def format_metrics(m):
 
 
 def cmd_run(args):
-    """`ptoo run`: abre a imagem, roda o pipeline e grava o SVG (+ overlay PNG)."""
+    """`ptoo run`: abre a imagem (ou um projeto), roda o pipeline e grava o SVG, o
+    overlay PNG e o projeto `.ptoo.json` ao lado da imagem.
+
+    Com um projeto, as flags passadas mudam só aqueles parâmetros e as restrições do
+    projeto são reaplicadas; sem flags, a curva salva no projeto é usada como está.
+    Com uma imagem que já tem projeto, o projeto NÃO é sobrescrito (avisa)."""
+    from ptoo import project as PR
     from ptoo.session import Session, SessionError   # OpenCV só quando precisa
 
     changes = {field: getattr(args, flag) for flag, field in RUN_PARAMS
                if getattr(args, flag) is not None}
-    out = args.out or os.path.splitext(args.image)[0] + ".svg"
-    overlay = None if args.no_overlay else os.path.join(
-        os.path.dirname(out) or ".", f"_overlay_{os.path.splitext(os.path.basename(out))[0]}.png")
+    is_project = PR.is_project_path(args.image)
     ses = Session()
+    project = None
     try:
-        ses.open(args.image, name=args.name)
-        state = ses.run(changes)
+        if is_project:
+            state = ses.open_project(args.image)
+            if args.name:
+                ses.name = args.name
+            if changes:
+                state = ses.run(ses.result.params.replace(**changes))
+            project = os.path.abspath(args.image)
+            image = ses.image_path
+        else:
+            image = args.image
+            ses.open(image, name=args.name)
+            state = ses.run(changes)
+            existing = PR.project_path(image)
+            if os.path.exists(existing):
+                print(f"NOTE: {existing} exists and was not changed; run the project to "
+                      "use its parameters and edits.", file=sys.stderr)
+            elif not args.no_project:
+                project = os.path.abspath(existing)
+        out = args.out or os.path.splitext(image)[0] + ".svg"
+        overlay = None if args.no_overlay else os.path.join(
+            os.path.dirname(out) or ".",
+            f"_overlay_{os.path.splitext(os.path.basename(out))[0]}.png")
         for n in state["notices"]:
             print(f"WARNING: {n['message']}", file=sys.stderr)
         if not state["cubics"]:
@@ -126,15 +151,21 @@ def cmd_run(args):
         if overlay:
             ses.save_overlay(overlay)
         ses.save_svg(out)
+        if project:
+            ses.save_project(project, svg_path=out)
     except SessionError as e:
         print(f"ERROR: {e.message}", file=sys.stderr)
         return EXIT_GRID if e.code == "grid_not_found" else EXIT_USAGE
+    state = ses.state()
     if args.json:
-        print(json.dumps({"image": args.image, "svg": out, "overlay": overlay, **state}))
+        print(json.dumps({"image": image, "svg": out, "overlay": overlay,
+                          **state, "project": project}))
         return 0
     print(f"OK  {args.image}  ->  {out}")
     if overlay:
         print(f"    overlay {overlay}")
+    if project:
+        print(f"    project {project}")
     print(f"    {format_metrics(state['metrics'])}")
     return 0
 
@@ -157,11 +188,14 @@ def cmd_gui(args):
 def _add_run_args(sp):
     from ptoo import pipeline as PL   # escolhas e defaults vêm da fonte única (Params)
     d = PL.Params()
-    sp.add_argument("image", help="photo (or pen-trace scan) of the part on the calibration base")
+    sp.add_argument("image", help="photo (or pen-trace scan) of the part on the calibration "
+                                  "base, or a .ptoo.json project")
     sp.add_argument("--out", help="output SVG (default: next to the image, same name)")
     sp.add_argument("--name", help="name written in the SVG (default: image file name)")
     sp.add_argument("--no-overlay", action="store_true",
                     help="do not write the _overlay_<name>.png check image")
+    sp.add_argument("--no-project", action="store_true",
+                    help="do not write the .ptoo.json project next to the image")
     sp.add_argument("--json", action="store_true", help="print the result as JSON")
     g = sp.add_argument_group("input")
     g.add_argument("--method", choices=PL.METHODS,

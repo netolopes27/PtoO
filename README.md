@@ -50,8 +50,8 @@ The app opens in your browser (it runs only on this computer, at `http://127.0.0
 - The bar at the bottom shows the part and pocket size, the clearance and **Contains**: the
   fraction of the part inside the pocket (it must stay at 0.99 or above). Warnings about the run
   are behind the **⚠ warnings** button.
-- **Save SVG** (Ctrl+S) writes `<photo>.svg` next to the photo. If the image was uploaded from
-  the browser, the SVG is downloaded instead.
+- **Save SVG** (Ctrl+S) writes `<photo>.svg` and the project `<photo>.ptoo.json` next to the
+  photo. If the image was uploaded from the browser, the SVG is downloaded instead (no project).
 - Mouse wheel zooms; space+drag (or the middle button) pans; double-click an empty spot (or
   **Fit**) fits the photo in the view.
 
@@ -83,12 +83,26 @@ before losing them. **Release pins** drops all pins; **Reset edits** goes back t
     --mask-smooth-mm 2 --min-dist 4 --symmetry vertical
 ```
 
-It writes `photo.svg` and `_overlay_photo.png` (the detected outline over the rectified photo:
-look at it before trusting the SVG) and prints one line of metrics:
+It writes `photo.svg`, `_overlay_photo.png` (the detected outline over the rectified photo:
+look at it before trusting the SVG) and the project `photo.ptoo.json`, and prints one line of
+metrics:
 
 ```
 POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07) | contains 0.9999 | firm 95%
 ```
+
+### Projects
+
+A project (`photo.ptoo.json`, next to the photo) keeps everything needed to get the same outline
+again: the image, every parameter, the pins and fixed segments, the fine rotation and the edited
+outline itself. Paths inside it are relative, so the folder can be moved.
+
+- `python -m ptoo gui photo.ptoo.json` — or just `gui photo.jpg` when the project exists — opens
+  the app exactly where you left it.
+- `python -m ptoo run photo.ptoo.json` writes the SVG of the saved outline. Parameter flags
+  change only those parameters and re-run the detection keeping the pins and fixed segments.
+- `python -m ptoo run photo.jpg` never overwrites an existing project (it prints a note);
+  `--no-project` skips writing one.
 
 `python -m ptoo run --help` lists every parameter (the same ones as the app panel). `--json`
 prints the full result. Exit codes: `0` ok, `2` bad input or parameter, `3` calibration base not

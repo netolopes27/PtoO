@@ -110,7 +110,7 @@ class TestApiFlow(ServerCase):
         status, doc = self.jreq("GET", "/api/state")
         self.assertEqual((status, doc["open"]), (200, False))
         status, info = self.jreq("POST", "/api/open", {"path": self.img})
-        self.assertEqual((status, info["name"]), (200, "peça"))
+        self.assertEqual((status, info["kind"], info["name"]), (200, "image", "peça"))
         status, st = self.jreq("POST", "/api/run", {"params": FAST})
         self.assertEqual(status, 200)
         self.assertEqual(st["rectified_size_px"], [400, 400])
@@ -124,10 +124,17 @@ class TestApiFlow(ServerCase):
         self.assertIn("image/svg+xml", ctype)
         status, doc = self.jreq("GET", "/api/state")
         self.assertTrue(doc["default_svg_path"].endswith("peça.svg"))
+        self.assertTrue(doc["default_project_path"].endswith("peça.ptoo.json"))
         status, saved = self.jreq("POST", "/api/save", {})
         self.assertEqual(status, 200)
         with open(saved["path"], encoding="utf-8") as fh:
             self.assertEqual(fh.read().encode("utf-8"), data)
+        self.assertTrue(os.path.isfile(saved["project"]))
+        # reabrir a imagem agora abre o projeto (com o estado já rodado)
+        status, got = self.jreq("POST", "/api/open", {"path": self.img})
+        self.assertEqual((status, got["kind"]), (200, "project"))
+        self.assertEqual(got["state"]["cubics"], st["cubics"])
+        self.assertEqual(got["state"]["project"], saved["project"])
 
     def test_upload_then_save_needs_a_path(self):
         status, info = self.jreq("POST", "/api/upload?name=up.png", self.png,
@@ -138,7 +145,7 @@ class TestApiFlow(ServerCase):
         self.assertEqual((status, doc["error"]["code"]), (400, "no_path"))
         out = os.path.join(self.tmp, "x.svg")
         status, doc = self.jreq("POST", "/api/save", {"path": out, "name": "x"})
-        self.assertEqual(status, 200)
+        self.assertEqual((status, doc["project"]), (200, None))   # sem imagem em disco
         self.assertTrue(os.path.exists(out))
 
     def test_errors_come_back_as_json(self):

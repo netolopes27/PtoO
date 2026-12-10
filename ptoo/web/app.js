@@ -464,7 +464,9 @@ async function save() {
   try {
     const r = await api("/api/save", {});
     app.savedSig = curveSig(app.state);
-    notify(`Saved ${r.path} (${r.beziers} Béziers)`, "info", 6000);
+    app.state.project = r.project;
+    const proj = r.project ? ` and the project ${r.project.split(/[\\/]/).pop()}` : "";
+    notify(`Saved ${r.path} (${r.beziers} Béziers)${proj}`, "info", 6000);
   } catch (e) {
     notify(e.message, "error", 9000);
   }
@@ -580,6 +582,7 @@ async function main() {
     writeParams({ ...app.ui.defaults, ...st.params });
     refreshPanel();
     render(st);
+    if (st.project) app.savedSig = curveSig(st);   // projeto reaberto = já salvo
   } else {
     applyPreset("default", false);
     if (st.open) { opened(st); await runNow(); }   // `ptoo gui foto.jpg`

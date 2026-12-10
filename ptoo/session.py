@@ -21,6 +21,9 @@
 # `run` sem `edits` explícito reaplica essas restrições; o que não é restrição
 # (nó inserido e não movido, nó calculado excluído, espelhar) é recalculado — o
 # estado conta essas "edições livres" para o app avisar antes de perdê-las.
+#
+# Projeto (§4.6, F4): `save` grava o SVG E o `<nome>.ptoo.json` ao lado da imagem;
+# `open_project` refaz a sessão inteira (parâmetros, restrições e a curva editada).
 # =============================================================================
 
 import os
@@ -28,6 +31,7 @@ import os
 from ptoo import diag
 from ptoo import editcore as E
 from ptoo import editcurve as EC
+from ptoo import project as PR
 from ptoo.contour import CONTAIN_COVERAGE
 from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
@@ -85,6 +89,7 @@ class Session:
     def __init__(self):
         self.image_path = None
         self.name = None
+        self.project_path = None
         self._pipeline = None
         self._result = None
         self._clear_edit_state()
@@ -118,11 +123,46 @@ class Session:
     def _set_image(self, img, path, name):
         self.image_path = path
         self.name = name
+        self.project_path = None
         self._pipeline = Pipeline(img)
         self._result = None
         self._clear_edit_state()
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
+
+    def open_path(self, path):
+        """Abre o que o usuário apontou: um projeto, ou uma imagem — e, se a imagem já tem
+        projeto ao lado, o projeto (a sessão volta como estava). Devolve
+        {"kind": "project"|"image", "state"|"info"}."""
+        if PR.is_project_path(path):
+            return {"kind": "project", "state": self.open_project(path)}
+        pj = PR.project_path(path)
+        if os.path.isfile(path) and os.path.isfile(pj):
+            return {"kind": "project", "state": self.open_project(pj)}
+        return {"kind": "image", "info": self.open(path)}
+
+    def open_project(self, path):
+        """Abre um `.ptoo.json`: a imagem dele, roda com os parâmetros e restrições dele e
+        restaura a curva editada que estava na tela quando ele foi salvo."""
+        try:
+            pj = PR.load_project(path)
+        except PR.ProjectError as e:
+            raise SessionError(e.code, e.message) from None
+        if not os.path.isfile(pj.image):
+            raise SessionError("image_not_found", f"the project's image is missing: {pj.image}")
+        self.open(pj.image, name=pj.name)
+        self.run(pj.params, pj.edits)
+        if pj.curve is not None and self._result.cubics:
+            self._curve = EC.EditCurve.from_json(pj.curve)
+            self._free = pj.free_edits
+        self.project_path = os.path.abspath(path)
+        return self.state()
+
+    def default_project_path(self):
+        """Onde o projeto vai: o já aberto, ou ao lado da imagem (None se veio por upload)."""
+        if self.project_path:
+            return self.project_path
+        return PR.project_path(self.image_path) if self.image_path else None
 
     def default_svg_path(self):
         """Onde o SVG vai por padrão: ao lado da imagem (None se ela veio por upload)."""
@@ -233,7 +273,8 @@ class Session:
                "metrics": m, "notices": notices, "edited": bool(self._curve),
                "free_edits": self._free, "can_undo": bool(self._undo),
                "can_redo": bool(self._redo),
-               "symmetry": {"axis": axis, "c": c, "active": active}}
+               "symmetry": {"axis": axis, "c": c, "active": active},
+               "project": self.project_path}
         if self._curve:
             doc["curve"] = self._curve.to_json()       # o editor.js re-traça a partir dela
         return doc
@@ -428,6 +469,39 @@ class Session:
         self._need_result()
         base = self._result.edits
         return self.run(self._result.params, Edits(rot_deg=base.rot_deg, center=base.center))
+
+    # ------------------------------------------------------------------ projeto
+    def project(self, svg_path=None):
+        """O projeto da sessão corrente (objeto project.Project)."""
+        self._need_result()
+        if not self.image_path:
+            raise SessionError("no_path", "a project needs the image on disk "
+                                          "(this one was uploaded)")
+        r = self._result
+        return PR.Project(image=self.image_path, name=self.name or "outline", params=r.params,
+                          edits=self._constraints(),
+                          curve=self._curve.to_json() if self._curve else None,
+                          free_edits=self._free, svg=svg_path, metrics=self.metrics())
+
+    def save_project(self, path=None, svg_path=None):
+        path = path or self.default_project_path()
+        try:
+            out = PR.save_project(path, self.project(svg_path))
+        except PR.ProjectError as e:
+            raise SessionError(e.code, e.message) from None
+        self.project_path = out
+        return {"project": out}
+
+    def save(self, path=None, name=None, project=True):
+        """Salvar do app: o SVG (a curva da tela) e, se a imagem está em disco, o projeto."""
+        path = path or self.default_svg_path()
+        if not path:
+            raise SessionError("no_path", "choose where to save the SVG (the image was uploaded)")
+        info = self.save_svg(path, name=name)
+        info["project"] = None
+        if project and self.image_path:
+            info.update(self.save_project(svg_path=info["path"]))
+        return info
 
     # ------------------------------------------------------------------ salvar
     def svg(self, name=None):

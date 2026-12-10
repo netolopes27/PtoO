@@ -9,14 +9,17 @@
 #   GET  /                    index.html          GET  /web/<arquivo>   estáticos
 #   GET  /api/ui              grupos, campos, predefinições (fonte: presets.py)
 #   GET  /api/state           estado da sessão (ou {"open": false})
-#   POST /api/open            {"path": "..."}                 → info da imagem
+#   POST /api/open            {"path": "..."}  → {"kind": "image", info…} ou
+#                             {"kind": "project", "state"} (imagem com projeto ao lado
+#                             abre o projeto)
 #   POST /api/upload?name=..  corpo = bytes da imagem          → info da imagem
 #   POST /api/run             {"params": {...}, "edits"?: {...}} → state
 #                             (sem "edits": reaplica as restrições correntes)
 #   POST /api/edit            {"op": ...}                       → state
 #   POST /api/rotate          {"deg": graus absolutos}          → state
 #   POST /api/clear_constraints                                 → state
-#   POST /api/save            {"path"?: "...", "name"?: "..."}  → {"path", "beziers"}
+#   POST /api/save            {"path"?: "...", "name"?: "..."}
+#                             → {"path", "beziers", "project"} (SVG + .ptoo.json)
 #   GET  /api/rectified.png · /api/overlay.png · /api/outline.svg
 #
 # Segurança (é um servidor local que lê e grava arquivos): só escuta em 127.0.0.1;
@@ -130,7 +133,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"open": s._pipeline is not None, "name": s.name,
                                            "image": s.image_path})
                     return self._json({"open": True, **s.state(),
-                                       "default_svg_path": s.default_svg_path()})
+                                       "default_svg_path": s.default_svg_path(),
+                                       "default_project_path": s.default_project_path()})
                 if path == "/api/rectified.png":
                     return self._send(HTTPStatus.OK, s.rectified_png(), "image/png")
                 if path == "/api/overlay.png":
@@ -182,7 +186,10 @@ class Handler(BaseHTTPRequestHandler):
                     path = doc.get("path")
                     if not isinstance(path, str) or not path.strip():
                         raise SessionError("bad_request", "path is required")
-                    return self._json(s.open(path.strip()))
+                    got = s.open_path(path.strip())
+                    if got["kind"] == "image":
+                        return self._json({"kind": "image", **got["info"]})
+                    return self._json(got)
                 if url.path == "/api/run":
                     return self._json(s.run(doc.get("params"), doc.get("edits")))
                 if url.path == "/api/edit":
@@ -192,11 +199,8 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/clear_constraints":
                     return self._json(s.clear_constraints())
                 if url.path == "/api/save":
-                    path = doc.get("path") or s.default_svg_path()
-                    if not path:
-                        raise SessionError("no_path", "choose where to save the SVG "
-                                                      "(the image was uploaded)")
-                    return self._json(s.save_svg(path, name=doc.get("name") or None))
+                    return self._json(s.save(doc.get("path") or None,
+                                             name=doc.get("name") or None))
         except SessionError as e:
             return self._error(HTTPStatus.BAD_REQUEST, e.code, e.message)
         except Exception as e:                    # noqa: BLE001 — nunca derruba o servidor
@@ -220,10 +224,13 @@ class Server(ThreadingHTTPServer):
 
 
 def serve(image=None, port=0, open_browser=True, verbose=False, out=print):
-    """Sobe o app (bloqueia até Ctrl+C). `image` = abre já com essa imagem."""
+    """Sobe o app (bloqueia até Ctrl+C). `image` = abre já com essa imagem ou projeto
+    (uma imagem com projeto ao lado abre o projeto)."""
     app = App()
     if image:
-        app.session.open(image)                  # SessionError sobe p/ a CLI
+        got = app.session.open_path(image)       # SessionError sobe p/ a CLI
+        if got["kind"] == "project":
+            out(f"Opened project {app.session.project_path}")
     srv = Server(app, port=port, verbose=verbose)
     out(f"PtoO app running at {srv.url}  (Ctrl+C to stop)")
     if open_browser:

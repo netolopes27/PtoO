@@ -1,0 +1,52 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "multi_tester_down",
+ "image": "multi_tester_down.jpg",
+ "params": {
+  "method": "photo",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "remove",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 2.0,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2.5,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.0,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "faithful": false,
+  "simplify_mm": 2.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "mode": "pocket",
+  "beziers": 36,
+  "obj_mm": [
+   69.125,
+   93.75
+  ],
+  "contain": 0.9998544413580621,
+  "pocket_mm": [
+   68.86778446489734,
+   93.81893294148495
+  ],
+  "clearance_mm": [
+   -0.2572155351026595,
+   0.06893294148494533
+  ],
+  "firm_frac": 0.27147621749129314,
+  "flags": []
+ }
+}

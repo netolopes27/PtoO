@@ -1,0 +1,52 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "multi_tester_up",
+ "image": "multi_tester_up.jpg",
+ "params": {
+  "method": "photo",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "remove",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 2.0,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2.5,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.0,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "faithful": false,
+  "simplify_mm": 2.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "mode": "pocket",
+  "beziers": 68,
+  "obj_mm": [
+   69.25,
+   39.875
+  ],
+  "contain": 0.9996893967826683,
+  "pocket_mm": [
+   69.07820535798945,
+   39.819332283485096
+  ],
+  "clearance_mm": [
+   -0.1717946420105534,
+   -0.05566771651490399
+  ],
+  "firm_frac": 0.5037265901288157,
+  "flags": []
+ }
+}

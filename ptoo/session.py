@@ -528,7 +528,8 @@ class Session:
         r = self._result
         return PR.Project(image=self.image_path, name=self.name or "outline", params=r.params,
                           edits=self._constraints(),
-                          curve=self._curve.to_json() if self._curve else None,
+                          curve=(self._curve.to_json() if self._curve is not None
+                                 and self._curve is not self._run_curve else None),
                           free_edits=self._free, svg=svg_path, metrics=self.metrics())
 
     def save_project(self, path=None, svg_path=None):

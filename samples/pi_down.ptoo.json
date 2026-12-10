@@ -1,0 +1,52 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "pi_down",
+ "image": "pi_down.jpg",
+ "params": {
+  "method": "photo",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "remove",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 2.0,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2.5,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.0,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 3.0,
+  "faithful": false,
+  "simplify_mm": 2.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "mode": "pocket",
+  "beziers": 98,
+  "obj_mm": [
+   86.875,
+   58.75
+  ],
+  "contain": 0.9993471738066044,
+  "pocket_mm": [
+   86.89946077705625,
+   58.957377652062775
+  ],
+  "clearance_mm": [
+   0.024460777056248162,
+   0.2073776520627746
+  ],
+  "firm_frac": 1.0,
+  "flags": []
+ }
+}

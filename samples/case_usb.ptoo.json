@@ -1,0 +1,52 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "case_usb",
+ "image": "case_usb.jpg",
+ "params": {
+  "method": "photo",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "remove",
+  "val_frac": 0.68,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 2.0,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2.5,
+  "min_dist_mm": 1.5,
+  "pocket_eps_mm": 0.0,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "faithful": false,
+  "simplify_mm": 2.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "mode": "pocket",
+  "beziers": 14,
+  "obj_mm": [
+   123.0,
+   78.125
+  ],
+  "contain": 1.0,
+  "pocket_mm": [
+   123.06755977307935,
+   78.23456182353944
+  ],
+  "clearance_mm": [
+   0.06755977307935268,
+   0.10956182353943689
+  ],
+  "firm_frac": 1.0,
+  "flags": []
+ }
+}

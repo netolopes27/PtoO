@@ -245,3 +245,15 @@ class TestV1SidecarInSession(SessionCase):
         st = s.run(FAST)
         self.assertEqual(st["edits"]["pins"], [])
         self.assertIn("v1_adjust_unreadable", [n["code"] for n in st["notices"]])
+
+
+class TestRunCurveIsNotStored(SessionCase):
+    def test_project_of_an_unedited_constrained_run_has_no_curve(self):
+        p = self.st["nodes"][3]
+        self.s.edit({"op": "move", "i": 3, "xy": [p[0] + 0.5, p[1]]})
+        self.s.run(FAST)                       # curva do run, com o pin, sem edição nova
+        out = self.s.save_project()["project"]
+        doc = _json(out)
+        self.assertNotIn("curve", doc)
+        self.assertEqual(len(doc["edits"]["pins"]), 1)
+        self.assertEqual(Session().open_project(out)["cubics"], self.s.state()["cubics"])

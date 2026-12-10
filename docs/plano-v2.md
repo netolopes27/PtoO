@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F4.3 — migração dos itens de `samples/` para projetos (D6).
+**Próximo passo:** F4.4 — overlay de conferência no salvar.
 
 ### Planejamento — concluído
 
@@ -394,7 +394,13 @@ consulta em `v1/` (nunca importada).
   sessão divergia da saída do ajuste. Pin que não cai num nó vira marcador (`extra_pins`).
   Os testes de leitura do sidecar da v1 têm equivalentes no importador; os de ida-e-volta não
   se aplicam (a v2 grava projetos).
-- [ ] F4.3 Migração dos itens de `samples/` para projetos (D6)
+- [x] F4.3 Migração dos itens de `samples/` para projetos (D6)
+  — 8 fotos → 8 projetos (receita do golden; case_usb com a genérica vencedora, a variante
+  rect fica só no golden), por `scratch/migrate_samples.py`. Os 3 `.adjust.json` viraram as
+  restrições dos projetos de one_blade, pi_up e zoerax e saíram de `samples/` (o conteúdo
+  original está no golden com sidecar). O projeto só grava a curva quando ela foi editada:
+  sem edição, reabrir segue o pipeline. `tests/test_samples.py` amarra projetos, receitas e
+  sidecars.
 - [ ] F4.4 Overlay de conferência no salvar
 
 ### F5 — Acabamento

@@ -1,0 +1,52 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "trena",
+ "image": "trena.jpg",
+ "params": {
+  "method": "photo",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "off",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 0.0,
+  "mask_smooth_keep_bumps": false,
+  "smooth_mm": 8.0,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.5,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "faithful": false,
+  "simplify_mm": 2.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "mode": "pocket",
+  "beziers": 25,
+  "obj_mm": [
+   25.375,
+   35.25
+  ],
+  "contain": 0.9943449797029354,
+  "pocket_mm": [
+   25.093629833837923,
+   34.16808883908517
+  ],
+  "clearance_mm": [
+   -0.2813701661620769,
+   -1.081911160914828
+  ],
+  "firm_frac": 0.7382640141553237,
+  "flags": []
+ }
+}

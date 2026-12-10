@@ -11,7 +11,7 @@ A v2 está em **planejamento**: o plano, as fases e as decisões em aberto vivem
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
 calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a
-ser o app principal; a CLI vira front-end de lote do mesmo pipeline.
+ser o app principal; a CLI de lote e, no futuro, um servidor MCP são adaptadores da mesma API.
 
 ## v1 — só referência
 
@@ -27,7 +27,7 @@ ser o app principal; a CLI vira front-end de lote do mesmo pipeline.
 
 - **Idioma:** código em **inglês**; documentação e comentários em **português do Brasil**
   (exceto o README, em inglês). **Todo texto que o usuário vê no app é em inglês** —
-  interface, mensagens e avisos da CLI, erros, rótulos/metadados dos arquivos gravados.
+  interface, mensagens e avisos da CLI e do MCP, erros, rótulos/metadados dos arquivos gravados.
   Unidades sempre **mm**.
 - **TDD-first:** ao mudar comportamento, ajuste o teste antes. "Concluído" = suíte verde.
 - **Sem pip global:** `numpy` + `opencv-python` só no venv `./.venv/`; o resto é stdlib. Sempre

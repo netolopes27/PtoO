@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **em implementação** (F0). Este documento é a fonte única do plano;
+Status: **em implementação** (F0 fechada; F1 a seguir). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F0.6 — checagem automatizada "v2 sem `v1/`".
+**Próximo passo:** F1.1 — `imageio.py` (unicode-safe, EXIF) + testes. F0 fechada (50 testes).
 
 ### Planejamento — concluído
 
@@ -319,7 +319,8 @@ consulta em `v1/` (nunca importada).
   do pipeline — `enforce_min_radius`, `coverage`, `homography_from_corners` — vão com a F1)
 - [x] F0.5 `ptoo/target.py` + `ptoo/target_svg.py` + `base.svg` byte-idêntico ao da v1 (teste) +
   `python -m ptoo target` (SHA-256 fixado no teste; `.gitattributes` mantém o `base.svg` em LF)
-- [ ] F0.6 Checagem "v2 sem `v1/`" automatizada (teste que falha se algo da v2 citar `v1/`)
+- [x] F0.6 Checagem "v2 sem `v1/`" automatizada (teste que falha se algo da v2 citar `v1/`):
+  `tests/test_no_v1.py` varre código/dados da v2 e roda a suíte numa cópia da árvore sem `v1/`
 
 ### F1 — Pipeline e sessão
 

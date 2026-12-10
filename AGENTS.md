@@ -6,12 +6,22 @@ de comportamento entra **aqui**, nunca duplicado nos stubs.
 
 ## Estado
 
-A v2 está em **implementação** (F0): o plano, as fases e as decisões em aberto vivem em
+A v2 está em **implementação** (F0 fechada): o plano, as fases e as decisões em aberto vivem em
 [docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar; progresso no §8).
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
 calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a
 ser o app principal; a CLI de lote e, no futuro, um servidor MCP são adaptadores da mesma API.
+
+## Comandos
+
+```bash
+.venv/Scripts/python tests/run_tests.py           # suíte da v2 (verde = exit 0; -q = resumo)
+.venv/Scripts/python -m ptoo --help               # subcomandos: gui | run | target | mcp
+.venv/Scripts/python -m ptoo target --out base.svg   # base de calibração (A4 a 100%)
+```
+
+A suíte inclui `tests/test_no_v1.py`, que roda tudo de novo numa cópia da árvore **sem** `v1/`.
 
 ## v1 — só referência
 

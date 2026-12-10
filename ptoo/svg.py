@@ -89,14 +89,21 @@ def write_overlay(rect, mask, path, flag_runs=None):
     validar de relance a segmentação/iluminação ANTES de aceitar o .svg. `flag_runs`
     (v0.12): trechos INCERTOS flagrados pelo contorno humilde (ndarray Nx2 px),
     pintados em LARANJA por cima — onde conferir/revisar no --edit."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    write_image(path, render_overlay(rect, mask, flag_runs))
+
+
+def render_overlay(rect, mask, flag_runs=None):
+    """A imagem do overlay de conferência, em memória (o `write_overlay` a grava; a
+    sessão a serve como PNG). Contorno da máscara em vermelho e, por cima, os trechos
+    incertos do contorno humilde em laranja."""
     cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     ov = rect.copy()
     cv2.drawContours(ov, cnts, -1, (0, 0, 255), 2)
     for run in (flag_runs or []):
         cv2.polylines(ov, [np.asarray(run, np.int32).reshape(-1, 1, 2)], False,
                       (0, 165, 255), 3)
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    write_image(path, ov)
+    return ov
 
 
 def write_overlay_svg(rect, cubics, mmpp_x, mmpp_y, path, name="outline",

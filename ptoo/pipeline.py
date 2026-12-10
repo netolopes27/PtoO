@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+# =============================================================================
+# pipeline.py — o pipeline da v2: Params / Edits / Result + estágios com cache
+# -----------------------------------------------------------------------------
+# Substitui o generate_outline da v1 (~30 kwargs, 4 flags return_* que mudavam a
+# tupla, cache global _ANCHORED_CACHE). Plano §4.2:
+#
+#   rectify(img, dict)            ← caro, 1× por imagem
+#     → segment(params.seg)       ← método: photo | trace
+#     → mask_ops(params.mask)     ← level, symmetry, regularize, humble
+#     → orient(edits.rot)         ← giro manual: gira foto + máscara juntas
+#     → outline(edits.pins/segs)  ← pins e segmentos fixos deformam/costuram a silhueta
+#     → fit(params.fit)           ← min-dist, line/arc tol, shape…
+#     → metrics                   ← contém, folga, nós
+#
+# Cada estágio é memoizado no objeto Pipeline (uma entrada por estágio, sem estado
+# global) pela fatia de parâmetros que ele usa + a chave do estágio anterior: mudar
+# `min_dist_mm` refaz só fit + metrics — é o que viabiliza a prévia ao vivo. Os
+# avisos (diag) de cada estágio são guardados junto com o resultado e REEMITIDOS
+# quando o estágio vem do cache, para o Result sempre trazer todos.
+#
+# Diferenças deliberadas em relação à v1 (cada uma com o porquê):
+#   - sem `pan_mm`: comprovadamente não mudava o SVG; o ajuste fino da v2 é uma
+#     restrição real (pins/segmentos) ou não existe (§4.3);
+#   - sem `clearance`/`min_radius`: no modo pocket só alimentavam uma poligonal
+#     que o SVG ancorado não usa (A/B na v1: SVG byte-idêntico com --clearance 2
+#     --min-radius 4); a folga de encaixe é aplicada a jusante, como na v1;
+#   - sem `--polyline` e sem o caminho por contenção não-ancorado (§5).
+# =============================================================================
+
+import dataclasses
+import json
+from dataclasses import dataclass, field
+
+import cv2
+
+from ptoo import diag
+from ptoo.constraints import adjust_rot_affine, apply_pins, apply_segments, splice_fixed_cubics
+from ptoo.contour import CONTAIN_COVERAGE, CONTAIN_TOL_MM, SMOOTH_MM, coverage, extract_outline
+from ptoo.fit.anchored import POCKET_EPS_MM, _scale_cubics_to_bbox, fit_closed_beziers_anchored
+from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM, ANCHOR_SIMPLIFY_MM
+from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
+from ptoo.geom import flatten_beziers, size
+from ptoo.maskops import (MASK_SMOOTH_MM, humble_rewrite, level_rect_and_mask,
+                          regularize_silhouette, symmetrize_mask)
+from ptoo.rectify import DICT_NAME, rectify
+from ptoo.segment_photo import SEG_VAL_FRAC, normalize_illumination, segment_tool
+from ptoo.segment_trace import TRACE_SMOOTH_MM, segment_trace
+from ptoo.svg import _svg_from_cubics, render_overlay
+
+METHODS = ("photo", "trace")
+SHADOWS = ("off", "remove", "texture")
+LEVELS = ("off", "auto")
+SYMMETRIES = ("none", "vertical", "horizontal", "both")
+HUMBLES = ("auto", "on", "off")
+SHAPES = ("off", "rect")
+
+
+@dataclass(frozen=True)
+class Params:
+    """Parâmetros do pipeline (defaults = os da CLI da v1). Serializável em JSON.
+
+    `level=None` = automático por método: 'auto' no traço, 'off' na foto (como a v1).
+    `shadow`, `val_frac` e `humble` só valem no método 'photo'; `trace_smooth_mm` só
+    no 'trace'."""
+    method: str = "photo"
+    dict_name: str = DICT_NAME
+    # segmentação — foto
+    shadow: str = "off"
+    val_frac: float = SEG_VAL_FRAC
+    humble: str = "auto"
+    # segmentação — traço
+    trace_smooth_mm: float = TRACE_SMOOTH_MM
+    # máscara
+    level: str | None = None
+    symmetry: str = "none"
+    mask_smooth_mm: float = MASK_SMOOTH_MM
+    mask_smooth_keep_bumps: bool = False
+    # fit
+    smooth_mm: float = SMOOTH_MM
+    min_dist_mm: float = ANCHOR_MIN_DIST_MM
+    pocket_eps_mm: float = POCKET_EPS_MM
+    line_tol_mm: float = LINE_TOL_MM
+    arc_tol_mm: float = ARC_TOL_MM
+    shape: str = "off"
+    corner_radius_mm: float = CORNER_RADIUS_MM
+    faithful: bool = False
+    simplify_mm: float = ANCHOR_SIMPLIFY_MM
+
+    def __post_init__(self):
+        for name, allowed in (("method", METHODS), ("shadow", SHADOWS),
+                              ("symmetry", SYMMETRIES), ("humble", HUMBLES),
+                              ("shape", SHAPES)):
+            if getattr(self, name) not in allowed:
+                raise ValueError(f"{name} must be one of {', '.join(allowed)} "
+                                 f"(got {getattr(self, name)!r})")
+        if self.level is not None and self.level not in LEVELS:
+            raise ValueError(f"level must be one of {', '.join(LEVELS)} or null "
+                             f"(got {self.level!r})")
+        for name in ("val_frac", "trace_smooth_mm", "mask_smooth_mm", "smooth_mm",
+                     "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
+                     "corner_radius_mm", "simplify_mm"):
+            v = getattr(self, name)
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+                raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
+
+    @property
+    def effective_level(self):
+        if self.level is not None:
+            return self.level
+        return "auto" if self.method == "trace" else "off"
+
+    def to_json(self):
+        return dataclasses.asdict(self)
+
+    @classmethod
+    def from_json(cls, data):
+        """Aceita um dict parcial (o resto fica no default); rejeita chave desconhecida."""
+        data = dict(data or {})
+        known = {f.name for f in dataclasses.fields(cls)}
+        unknown = sorted(set(data) - known)
+        if unknown:
+            raise ValueError(f"unknown parameter(s): {', '.join(unknown)}")
+        return cls(**data)
+
+    def replace(self, **changes):
+        return dataclasses.replace(self, **changes)
+
+
+def _segment_json(seg):
+    return {"a": [float(seg["a"][0]), float(seg["a"][1])],
+            "b": [float(seg["b"][0]), float(seg["b"][1])],
+            "line": bool(seg.get("line", False)),
+            "cubic": [[float(p[0]), float(p[1])] for p in seg["cubic"]]}
+
+
+@dataclass(frozen=True)
+class Edits:
+    """Restrições do editor (plano §4.3), no referencial final em mm:
+    giro manual (`rot_deg` em torno de `center`), pins (pontos por onde a silhueta
+    passa) e segmentos fixos ({a, b, line, cubic}: trecho literal entre dois pins)."""
+    rot_deg: float = 0.0
+    center: tuple | None = None
+    pins: tuple = ()
+    segments: tuple = ()
+
+    def __post_init__(self):
+        if self.rot_deg and self.center is None:
+            raise ValueError("rot_deg needs a rotation center")
+        object.__setattr__(self, "pins", tuple((float(x), float(y)) for x, y in self.pins))
+        object.__setattr__(self, "segments", tuple(_segment_json(s) for s in self.segments))
+        if self.center is not None:
+            object.__setattr__(self, "center", (float(self.center[0]), float(self.center[1])))
+
+    @property
+    def is_empty(self):
+        return not (self.rot_deg or self.pins or self.segments)
+
+    def key(self, part):
+        if part == "rot":
+            return (round(self.rot_deg, 9), self.center if self.rot_deg else None)
+        return json.dumps({"pins": self.pins, "segments": self.segments}, sort_keys=True)
+
+    def to_json(self):
+        return {"rot_deg": self.rot_deg,
+                "center": list(self.center) if self.center is not None else None,
+                "pins": [list(p) for p in self.pins],
+                "segments": [dict(s) for s in self.segments]}
+
+    @classmethod
+    def from_json(cls, data):
+        data = dict(data or {})
+        return cls(rot_deg=float(data.get("rot_deg", 0.0)), center=data.get("center"),
+                   pins=data.get("pins", ()), segments=data.get("segments", ()))
+
+    def segments_for_constraints(self):
+        """Segmentos no formato que constraints.py consome (tuplas)."""
+        return [{"a": tuple(s["a"]), "b": tuple(s["b"]), "line": s["line"],
+                 "cubic": tuple(tuple(p) for p in s["cubic"])} for s in self.segments]
+
+
+@dataclass
+class Result:
+    """Saída de uma execução. `cubics` é EXATAMENTE a curva do SVG (WYSIWYG); as
+    métricas são medidas nela contra a silhueta de referência (`sil_ref`)."""
+    params: Params
+    edits: Edits
+    rectified: object            # imagem BGR do miolo (após nível e giro)
+    mm_per_px: float
+    mask: object                 # máscara final (0/255) no canvas retificado
+    silhouette: list             # polígono em mm (Y p/ cima) que alimenta o fit
+    silhouette_ref: list         # referência do `contém` (pré mask-smooth)
+    cubics: list                 # [(p0, c1, c2, p3)] em mm
+    fit_report: dict
+    humble_report: dict | None
+    level_deg: float | None
+    metrics: dict
+    notices: list = field(default_factory=list)
+
+    def svg(self, name="outline"):
+        return _svg_from_cubics(self.cubics, name)
+
+    def overlay(self):
+        """Imagem BGR do overlay de conferência (contorno da máscara sobre a entrada)."""
+        flags = (self.humble_report or {}).get("flag_runs_px")
+        return render_overlay(self.rectified, self.mask, flag_runs=flags)
+
+    def to_json(self):
+        return {"params": self.params.to_json(), "edits": self.edits.to_json(),
+                "metrics": dict(self.metrics),
+                "cubics": [[[float(x), float(y)] for (x, y) in b] for b in self.cubics],
+                "level_deg": self.level_deg,
+                "notices": [n.to_json() for n in self.notices]}
+
+
+# -----------------------------------------------------------------------------
+# Estágios — funções puras de (entradas, fatia de parâmetros) → saída
+# -----------------------------------------------------------------------------
+def _stage_rectify(image, dict_name):
+    rect, mmpp_x, _mmpp_y, conf = rectify(image, dict_name=dict_name)
+    return {"rect": rect, "mmpp": mmpp_x, "confidence": conf}
+
+
+def _stage_segment(rect, mmpp, p):
+    ppmm = 1.0 / mmpp
+    if p.method == "trace":
+        return {"mask": segment_trace(rect, ppmm=ppmm, smooth_mm=p.trace_smooth_mm),
+                "flat": None}
+    flat = normalize_illumination(rect)
+    deshadow = p.shadow if p.shadow != "off" else False
+    return {"mask": segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac), "flat": flat}
+
+
+def _stage_mask(rect, flat, mask, mmpp, p):
+    """level → symmetry → regularize → humble (mesma ordem da v1)."""
+    ppmm = 1.0 / mmpp
+    level_deg = None
+    if p.effective_level != "off":
+        rect, mask, level_deg = level_rect_and_mask(rect, mask, ppmm=ppmm)
+        if level_deg is not None:
+            diag.warn("level_applied", f"Auto-level: part rotated {level_deg:+.2f}°.",
+                      angle_deg=round(level_deg, 2))
+    if p.symmetry != "none":
+        mask = symmetrize_mask(mask, p.symmetry, ppmm=ppmm)
+    raw_mask = mask                    # referência do `contém`: o que a segmentação viu
+    if p.mask_smooth_mm > 0:
+        mask = regularize_silhouette(mask, p.mask_smooth_mm, ppmm=ppmm,
+                                     preserve_convex=p.mask_smooth_keep_bumps)
+    humble_report = None
+    if p.humble != "off":
+        if p.faithful or p.method == "trace":
+            if p.humble == "on":
+                diag.warn("humble_ignored",
+                          "Humble outline ignored in faithful mode (the two contradict each "
+                          "other)." if p.faithful else
+                          "Humble outline ignored for a pen trace (the pen line is the edge "
+                          "evidence; there is no unsupported gap).")
+        else:
+            # Como na v1: o cinza vem da foto normalizada no referencial ORIGINAL, mesmo
+            # quando o auto-nível girou a máscara (paridade; reavaliar depois da F1.10).
+            mask_h, humble_report = humble_rewrite(
+                mask, cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY), ppmm=ppmm, mode=p.humble)
+            if humble_report["active"]:
+                if humble_report["note"]:
+                    diag.warn("humble_note", f"Humble outline: {humble_report['note']}.")
+                else:
+                    diag.warn("humble_active",
+                              f"Only {humble_report['firm_frac']:.0%} of the edge has visual "
+                              f"support — humble outline on (chords between firm stretches).",
+                              firm_frac=round(humble_report["firm_frac"], 4))
+                if mask_h is not mask:
+                    # A referência passa a ser a silhueta PÓS-humilde: a pré é sabidamente
+                    # errada nos vãos incertos — medir contra ela puniria o conserto.
+                    mask = mask_h
+                    raw_mask = mask
+    return {"rect": rect, "mask": mask, "raw_mask": raw_mask,
+            "humble_report": humble_report, "level_deg": level_deg}
+
+
+def _stage_orient(st, mmpp, edits):
+    """Giro manual: foto e máscaras giram JUNTAS (a relação foto↔contorno não muda)."""
+    if not edits.rot_deg:
+        return st
+    M = adjust_rot_affine(edits.rot_deg, edits.center, mmpp, mmpp)
+    rect, mask, raw = st["rect"], st["mask"], st["raw_mask"]
+    ah, aw = rect.shape[:2]
+    same_ref = raw is mask
+    rect = cv2.warpAffine(rect, M, (aw, ah), flags=cv2.INTER_LINEAR,
+                          borderMode=cv2.BORDER_REPLICATE)
+    mask = cv2.warpAffine(mask, M, (aw, ah), flags=cv2.INTER_NEAREST,
+                          borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    raw = mask if same_ref else cv2.warpAffine(raw, M, (aw, ah), flags=cv2.INTER_NEAREST,
+                                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    return {**st, "rect": rect, "mask": mask, "raw_mask": raw}
+
+
+def _stage_outline(st, mmpp, edits):
+    """Máscara → silhueta em mm; pins e segmentos fixos valem para a silhueta E para a
+    referência do `contém` (o usuário DECLAROU a borda ali)."""
+    segs = edits.segments_for_constraints()
+
+    def constrained(m):
+        sil = extract_outline(m, mmpp, mmpp)
+        if edits.pins:
+            sil = apply_pins(sil, edits.pins)
+        if segs:
+            sil = apply_segments(sil, segs)
+        return sil
+    sil = constrained(st["mask"])
+    sil_ref = sil if st["raw_mask"] is st["mask"] else constrained(st["raw_mask"])
+    return {"sil": sil, "sil_ref": sil_ref}
+
+
+def _stage_fit(sil, p, edits):
+    """Cúbicas PRONTAS p/ emissão (a v1 chamava isto de _fit_for_output): ajuste
+    ancorado; snap de bbox só no modo fiel; segmentos fixos costurados POR ÚLTIMO."""
+    cub, report = fit_closed_beziers_anchored(
+        sil, smooth_mm=p.smooth_mm, simplify_mm=p.simplify_mm, faithful=p.faithful,
+        min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm, symmetry=p.symmetry,
+        line_tol_mm=p.line_tol_mm, arc_tol_mm=p.arc_tol_mm,
+        shape=p.shape if not p.faithful else "off",
+        corner_radius_mm=p.corner_radius_mm, return_report=True)
+    if cub and p.faithful:
+        cub = _scale_cubics_to_bbox(cub, *size(sil))
+    if cub and edits.segments:
+        cub = splice_fixed_cubics(cub, edits.segments_for_constraints())
+    return {"cubics": cub, "report": report}
+
+
+def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report):
+    """As métricas da linha POCKET/FIEL da v1, como dados: medidas NA curva emitida."""
+    ow, oh = size(sil)
+    m = {"mode": "faithful" if p.faithful else "pocket", "beziers": len(cubics),
+         "obj_mm": [ow, oh]}
+    if cubics:
+        flat = flatten_beziers(cubics)
+        m["contain"] = coverage(flat, sil_ref, tol_mm=CONTAIN_TOL_MM)
+        if not p.faithful:
+            pw, ph = size(flat)
+            m["pocket_mm"] = [pw, ph]
+            m["clearance_mm"] = [pw - ow, ph - oh]
+    else:
+        m["contain"] = 0.0
+    if not p.faithful and p.shape != "off":
+        shp = (fit_report or {}).get("shape")
+        m["shape"] = ({"shape": shp["shape"], "r": shp["r"], "infl": shp["infl"]}
+                      if shp else None)          # None = o modelo caiu no fallback
+    if humble_report:
+        m["firm_frac"] = humble_report["firm_frac"]
+        m["flags"] = [{"at_mm": [float(fx), float(fy)], "length_mm": float(ext)}
+                      for (fx, fy), ext in humble_report["flags"]]
+    return m
+
+
+# -----------------------------------------------------------------------------
+# Pipeline com cache por estágio
+# -----------------------------------------------------------------------------
+class Pipeline:
+    """Uma imagem de entrada + memo de uma entrada por estágio. Não é thread-safe: a
+    sessão serializa as chamadas a um mesmo Pipeline."""
+
+    STAGES = ("rectify", "segment", "mask", "orient", "outline", "fit")
+
+    def __init__(self, image):
+        self.image = image
+        self._memo = {}
+        self.runs = {s: 0 for s in self.STAGES}     # quantas vezes cada estágio rodou
+
+    def _stage(self, name, key, fn):
+        ent = self._memo.get(name)
+        if ent is not None and ent[0] == key:
+            value, notes = ent[1], ent[2]
+            for n in notes:                          # reemite os avisos guardados
+                diag.warn(n.code, n.message, **n.data)
+            return value
+        with diag.collect() as notes:
+            value = fn()
+        self.runs[name] += 1
+        self._memo[name] = (key, value, list(notes))
+        for n in notes:
+            diag.warn(n.code, n.message, **n.data)
+        return value
+
+    def run(self, params=None, edits=None):
+        p = params or Params()
+        e = edits or Edits()
+        with diag.collect() as notes:
+            k_rect = (p.dict_name,)
+            r = self._stage("rectify", k_rect, lambda: _stage_rectify(self.image, p.dict_name))
+            mmpp = r["mmpp"]
+            seg_slice = ((p.method, p.trace_smooth_mm) if p.method == "trace"
+                         else (p.method, p.shadow, round(p.val_frac, 9)))
+            k_seg = (k_rect, seg_slice)
+            s = self._stage("segment", k_seg, lambda: _stage_segment(r["rect"], mmpp, p))
+            humble_slice = (p.humble, p.faithful) if p.method == "photo" else (p.humble,)
+            k_mask = (k_seg, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
+                      p.mask_smooth_keep_bumps, humble_slice)
+            ms = self._stage("mask", k_mask,
+                             lambda: _stage_mask(r["rect"], s["flat"], s["mask"], mmpp, p))
+            k_orient = (k_mask, e.key("rot"))
+            st = self._stage("orient", k_orient, lambda: _stage_orient(ms, mmpp, e))
+            k_outline = (k_orient, e.key("shape"))
+            ol = self._stage("outline", k_outline, lambda: _stage_outline(st, mmpp, e))
+            fit_slice = (round(p.smooth_mm, 9), round(p.min_dist_mm, 9),
+                         round(p.pocket_eps_mm, 9), round(p.line_tol_mm, 9),
+                         round(p.arc_tol_mm, 9), p.shape, round(p.corner_radius_mm, 9),
+                         p.faithful, round(p.simplify_mm, 9), p.symmetry)
+            k_fit = (k_outline, fit_slice)
+            ft = self._stage("fit", k_fit, lambda: _stage_fit(ol["sil"], p, e))
+            metrics = compute_metrics(ft["cubics"], ol["sil"], ol["sil_ref"], p,
+                                      ft["report"], st["humble_report"])
+            if metrics["mode"] == "pocket" and metrics["contain"] < CONTAIN_COVERAGE:
+                diag.warn("pocket_undercontained",
+                          f"The pocket does not fully contain the part (contains "
+                          f"{metrics['contain']:.4f} < {CONTAIN_COVERAGE:.2f}); lower the "
+                          f"minimum anchor distance.",
+                          contain=round(metrics["contain"], 4), limit=CONTAIN_COVERAGE)
+            for f in metrics.get("flags", []):
+                diag.warn("humble_flag",
+                          f"Uncertain stretch of ~{f['length_mm']:.0f} mm near "
+                          f"({f['at_mm'][0]:.0f}, {f['at_mm'][1]:.0f}) mm — review it.",
+                          **f)
+        return Result(params=p, edits=e, rectified=st["rect"], mm_per_px=mmpp,
+                      mask=st["mask"], silhouette=ol["sil"], silhouette_ref=ol["sil_ref"],
+                      cubics=ft["cubics"], fit_report=ft["report"],
+                      humble_report=st["humble_report"], level_deg=st["level_deg"],
+                      metrics=metrics, notices=list(notes))

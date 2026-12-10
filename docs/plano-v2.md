@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F1.7 — `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global.
+**Próximo passo:** F1.8 — `editcore.py`: núcleo puro do editor da v1 (nós, re-traçar G1, cubics_through_nodes) + o teste de splice pendente.
 
 ### Planejamento — concluído
 
@@ -336,7 +336,8 @@ consulta em `v1/` (nunca importada).
     utilidades de cúbica). Pendentes de portar (dependem do pipeline/editor): os testes da v1
     que usam `generate_outline`, `polygon_to_svg`, `_fit_for_output`, o cache do fit, o sidecar
     (`load/save_adjust` → F4) e `cubics_through_nodes` (F1.8).
-- [ ] F1.7 `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global
+- [x] F1.7 `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global
+  - Fora dos `Params` por serem inertes no SVG ancorado (A/B na v1: `--clearance 2 --min-radius 4` deu SVG byte-idêntico): `clearance`, `min_radius`; também `pan_mm` (§4.3) e `--polyline` (§5). `Edits` = giro + pins + segmentos fixos.
 - [ ] F1.8 `editcore.py` (núcleo puro do editor da v1) + testes
 - [ ] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`
 - [ ] F1.10 Paridade com o golden dentro da tolerância declarada

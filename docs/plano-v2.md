@@ -294,7 +294,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F0.2 — fixtures e fotos de amostra.
+**Próximo passo:** F0.3 — golden da v1 por amostra.
 
 ### Planejamento — concluído
 
@@ -305,8 +305,9 @@ consulta em `v1/` (nunca importada).
 
 - [x] F0.1 Esqueleto: `ptoo/__init__.py`, `ptoo/__main__.py` (subcomandos vazios),
   `tests/run_tests.py`, `requirements.txt` copiado, `.gitignore` revisado
-- [ ] F0.2 Fixtures: `thermpro.jpg`, `thermpro_traced.jpg` → `tests/fixtures/`; fotos de
-  `v1/images/*.jpg` → `samples/`
+- [x] F0.2 Fixtures: `thermpro.jpg`, `thermpro_traced.jpg` → `tests/fixtures/`; fotos de
+  `v1/images/*.jpg` → `samples/` (os `.adjust.json` da v1 vieram junto, como dados para o
+  importador da F4 — assim a F4 não depende de `v1/` ainda existir)
 - [ ] F0.3 Golden: script em `scratch/` roda a v1 (de dentro de `v1/`, sem sidecar) com a receita
   vencedora do `runs.tsv` por amostra; grava parâmetros + métricas em
   `tests/golden/v1_metrics.json`

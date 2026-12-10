@@ -1,0 +1,35 @@
+# PtoO v2 — metadados do pacote (F5.2).
+# As dependências de runtime são as mesmas do requirements.txt (mantidas iguais por
+# tests/test_packaging.py). Suíte verificada em Python 3.14 no Windows; o piso 3.11 vem
+# do numpy 2.5. O app web (ptoo/web) vai junto como dado do pacote.
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ptoo"
+dynamic = ["version"]
+description = "Photo to Outline: a photo of a part on a printed ArUco base becomes an SVG pocket outline in millimeters (for gridfinity bins)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.5,<3",
+    "opencv-python>=4.13,<6",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Environment :: Web Environment",
+    "Topic :: Multimedia :: Graphics :: Graphics Conversion",
+]
+
+[project.scripts]
+ptoo = "ptoo.__main__:main"
+
+[tool.setuptools]
+packages = ["ptoo", "ptoo.fit"]
+
+[tool.setuptools.package-data]
+ptoo = ["web/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "ptoo.__version__" }

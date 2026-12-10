@@ -1,9 +1,9 @@
-# Dependências de runtime da v2 (pacote ptoo/) — mesmas faixas da v1.
+# Dependências de runtime da v2 (pacote ptoo/).
 # Instalar SOMENTE no venv isolado ./.venv/ (o resto do projeto é stdlib):
 #   python -m venv .venv
 #   .venv/Scripts/python -m pip install -r requirements.txt      # Linux/Mac: .venv/bin/python
 #
-# Verificado em Python 3.14 (Windows): há wheel abi3 do opencv-python que cobre 3.14
-# (verificado com OpenCV 5.0).
+# Verificado em Python 3.14 (Windows): a suíte da v2 passa com opencv-python 4.13.0.92 (o
+# venv atual); a v1 foi verificada com OpenCV 5.0. Mesmas faixas do pyproject.toml.
 numpy>=2.5,<3
-opencv-python>=5.0,<6
+opencv-python>=4.13,<6

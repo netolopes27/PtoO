@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F5.1 — README (inglês) e `docs/` (pt-BR) da v2; plano esvaziado nos docs autoritativos.
+**Próximo passo:** F5.4 — roadmap herdado (§6) reavaliado.
 
 ### Planejamento — concluído
 
@@ -413,7 +413,12 @@ consulta em `v1/` (nunca importada).
 ### F5 — Acabamento
 
 - [ ] F5.1 README (inglês) e `docs/` (pt-BR) da v2; plano esvaziado nos docs autoritativos
-- [ ] F5.2 `pyproject.toml`
+- [x] F5.2 `pyproject.toml`
+  — setuptools, versão lida de `ptoo.__version__`, comando `ptoo`, `ptoo/web` como dado do
+  pacote, Python ≥ 3.11 (piso do numpy 2.5; testado só em 3.14). O `requirements.txt` pedia
+  `opencv-python>=5.0`, mas o venv em que a suíte passa tem a 4.13.0.92: as duas faixas viram
+  `>=4.13,<6`. `tests/test_packaging.py` confere tudo lendo o pyproject (sem setuptools no venv,
+  nada é baixado para construir o pacote).
 - [ ] F5.3 Revisão das predefinições com o uso real
 - [ ] F5.4 Roadmap herdado (§6) reavaliado
 

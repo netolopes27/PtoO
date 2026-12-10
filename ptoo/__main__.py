@@ -251,7 +251,7 @@ def build_parser():
         "gui", help="open the local web app",
         description="Start the PtoO app on this computer (http://127.0.0.1, a free port) and "
                     "open it in the browser.")
-    sp.add_argument("image", nargs="?", help="image to open right away")
+    sp.add_argument("image", nargs="?", help="image or .ptoo.json project to open right away")
     sp.add_argument("--port", type=int, default=0, help="port (default: any free port)")
     sp.add_argument("--no-browser", action="store_true", help="do not open the browser")
     sp.add_argument("--verbose", action="store_true", help="log every HTTP request")

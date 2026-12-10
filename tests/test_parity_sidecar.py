@@ -128,6 +128,18 @@ class TestParityWithV1Sidecar(unittest.TestCase):
                         self.assertLessEqual(abs(want - got), TOL_MM, f"{key}: {m[key]}")
                 self.assertLessEqual(abs(case["contain"] - m["contain"]), TOL_CONTAIN)
 
+    def test_only_zoerax_touches_the_edge_of_the_white_area(self):
+        """A zoerax encosta ~21 mm na borda de baixo da área branca (medido na F5.4): o aviso
+        sai só para ela; as métricas acima seguem iguais às da v1 (é só um aviso)."""
+        for name, res in self.results.items():
+            got = [n.data["sides"] for n in res.notices if n.code == "outline_at_image_edge"]
+            with self.subTest(case=name):
+                if name == "zoerax":
+                    self.assertEqual(list(got[0]), ["bottom"])
+                    self.assertAlmostEqual(got[0]["bottom"], 21.0, delta=2.0)
+                else:
+                    self.assertEqual(got, [])
+
     def test_emitted_curve_is_byte_identical_to_v1(self):
         for name, case in self.cases.items():
             for how, svg in (("pipeline", self.results[name].svg(name)),

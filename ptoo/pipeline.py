@@ -33,6 +33,7 @@ import json
 from dataclasses import dataclass, field
 
 import cv2
+import numpy as np
 
 from ptoo import diag
 from ptoo.constraints import adjust_rot_affine, apply_pins, apply_segments, splice_fixed_cubics
@@ -294,6 +295,32 @@ def _stage_orient(st, mmpp, edits):
     return {**st, "rect": rect, "mask": mask, "raw_mask": raw}
 
 
+EDGE_CONTACT_MIN_MM = 0.5    # contato com a borda da área branca abaixo disto é ruído (F5.4)
+
+
+def edge_contact_mm(mask, mmpp):
+    """Comprimento (mm) da máscara na 1ª/última linha e coluna do canvas retificado, por lado
+    ({"top"|"bottom"|"left"|"right": mm}; só os lados com contato). Peça encostada na borda
+    da área branca = contorno CORTADO ali (o pocket sai menor que a peça)."""
+    bands = {"top": mask[0], "bottom": mask[-1], "left": mask[:, 0], "right": mask[:, -1]}
+    out = {}
+    for side, band in bands.items():
+        n = int(np.count_nonzero(band))
+        if n:
+            out[side] = round(n * mmpp, 3)
+    return out
+
+
+def _warn_edge_contact(mask, mmpp):
+    sides = {k: v for k, v in edge_contact_mm(mask, mmpp).items() if v >= EDGE_CONTACT_MIN_MM}
+    if sides:
+        where = ", ".join(f"{k} (~{v:.0f} mm)" for k, v in sides.items())
+        diag.warn("outline_at_image_edge",
+                  f"The part touches the edge of the white area of the base: {where}. The "
+                  f"outline is cut there, so the pocket may be smaller than the part; center "
+                  f"the part on the base and take the photo again.", sides=sides)
+
+
 def _stage_outline(st, mmpp, edits):
     """Máscara → silhueta em mm; pins e segmentos fixos valem para a silhueta E para a
     referência do `contém` (o usuário DECLAROU a borda ali)."""
@@ -306,6 +333,7 @@ def _stage_outline(st, mmpp, edits):
         if segs:
             sil = apply_segments(sil, segs)
         return sil
+    _warn_edge_contact(st["mask"], mmpp)
     sil = constrained(st["mask"])
     sil_ref = sil if st["raw_mask"] is st["mask"] else constrained(st["raw_mask"])
     return {"sil": sil, "sil_ref": sil_ref}

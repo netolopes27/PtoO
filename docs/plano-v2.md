@@ -249,13 +249,15 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   sucessor da skill `/ptoo` (D5): o laço "rodar → olhar → ajustar" vira um agente usando essas
   ferramentas, em vez de um procedimento que monta linhas de comando e lê stdout.
 
-### Roadmap herdado da v1 (reavaliar)
+### Roadmap herdado da v1 (reavaliado na F5.4)
 
-- **Peça clara/metálica no papel branco:** a v1 apontava uma base escura como saída; a F6 pode
-  resolver sem trocar a base impressa — decidir depois da medição dela.
-- **Aviso de contorno tocando a borda da imagem** (peça grande ou descentrada).
-- **Variantes de segmentação do traço** (linha central da faixa, traço aberto), sempre medidas
-  contra o `segment_trace` atual.
+- **Peça clara/metálica no papel branco:** fica com a F6 — a v1 apontava uma base escura como
+  saída; a segmentação por IA pode resolver sem trocar a base impressa. Decidir depois da
+  medição da F6.
+- **Aviso de contorno tocando a borda da imagem:** feito na F5.4 (`outline_at_image_edge`).
+- **Variantes de segmentação do traço** (linha central da faixa, traço aberto): adiadas até
+  haver mais scans de traço — hoje só o thermpro tem, e uma variante só entra medida contra o
+  `segment_trace` atual. Os pares foto + scan que a F6 pede servem às duas.
 - O `pan_mm` sem efeito já está resolvido pelo §4.3.
 
 ## 7. Decisões
@@ -298,7 +300,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F5.4 — roadmap herdado (§6) reavaliado.
+**Próximo passo:** F5.3 — revisão das predefinições com o uso real.
 
 ### Planejamento — concluído
 
@@ -420,7 +422,12 @@ consulta em `v1/` (nunca importada).
   `>=4.13,<6`. `tests/test_packaging.py` confere tudo lendo o pyproject (sem setuptools no venv,
   nada é baixado para construir o pacote).
 - [ ] F5.3 Revisão das predefinições com o uso real
-- [ ] F5.4 Roadmap herdado (§6) reavaliado
+- [x] F5.4 Roadmap herdado (§6) reavaliado
+  — aviso `outline_at_image_edge` quando a máscara encosta na borda da área branca (≥ 0,5 mm
+  por lado, com o comprimento em mm): medido nas 8 amostras e nos 2 fixtures, só a zoerax
+  encosta (~21 mm na borda de baixo; folga mínima das outras ≥ 19,9 mm). É só aviso — as
+  métricas e o SVG não mudam. Peça clara/metálica fica com a F6; variantes do traço esperam
+  mais scans (§6).
 
 ### F6 — Segmentação por IA
 

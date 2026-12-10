@@ -276,6 +276,36 @@ class TestResult(unittest.TestCase):
 # =============================================================================
 # C. PONTA A PONTA (fotos reais)
 # =============================================================================
+class TestEdgeContact(unittest.TestCase):
+    """Aviso de peça encostando na borda da área branca (roadmap herdado, F5.4): o contorno
+    é cortado ali e o pocket sai menor que a peça."""
+
+    def test_contact_length_per_side(self):
+        m = np.zeros((100, 200), np.uint8)
+        m[60:100, 20:60] = 255                     # 40 px na borda de baixo
+        m[10:30, 190:200] = 255                    # 20 px na borda da direita
+        got = PL.edge_contact_mm(m, 0.5)
+        self.assertEqual(got, {"bottom": 20.0, "right": 10.0})
+        self.assertEqual(PL.edge_contact_mm(np.zeros((50, 50), np.uint8), 0.5), {})
+
+    def test_warns_when_the_part_is_cut_by_the_edge(self):
+        rect = np.full((400, 400, 3), 255, np.uint8)
+        cv2.rectangle(rect, (120, 200), (280, 399), (30, 30, 30), -1)
+        with fake_rectify(rect):
+            r = Pipeline(rect).run(Params())
+        n = [x for x in r.notices if x.code == "outline_at_image_edge"]
+        self.assertEqual(len(n), 1)
+        self.assertEqual(n[0].data["sides"], {"bottom": 20.125})
+        self.assertIn("bottom", n[0].message)
+        self.assertTrue(n[0].message.isascii())
+
+    def test_no_warning_for_a_centered_part(self):
+        rect = synthetic_rect_scene()
+        with fake_rectify(rect):
+            r = Pipeline(rect).run(Params())
+        self.assertNotIn("outline_at_image_edge", [x.code for x in r.notices])
+
+
 class TestEndToEndThermpro(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

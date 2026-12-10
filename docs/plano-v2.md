@@ -294,7 +294,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F0.4 — portar `geom.py` com os testes nível A.
+**Próximo passo:** F0.5 — `target.py`, `target_svg.py` e `base.svg` byte-idêntico.
 
 ### Planejamento — concluído
 
@@ -311,7 +311,8 @@ consulta em `v1/` (nunca importada).
 - [x] F0.3 Golden: script em `scratch/` roda a v1 (de dentro de `v1/`, sem sidecar) com a receita
   vencedora do `runs.tsv` por amostra; grava parâmetros + métricas em
   `tests/golden/v1_metrics.json` (11 casos; v1 determinística — duas rodadas idênticas)
-- [ ] F0.4 `ptoo/geom.py` (cópia fiel) + testes nível A portados
+- [x] F0.4 `ptoo/geom.py` (cópia fiel) + testes nível A portados (os que dependem de funções
+  do pipeline — `enforce_min_radius`, `coverage`, `homography_from_corners` — vão com a F1)
 - [ ] F0.5 `ptoo/target.py` + `ptoo/target_svg.py` + `base.svg` byte-idêntico ao da v1 (teste) +
   `python -m ptoo target`
 - [ ] F0.6 Checagem "v2 sem `v1/`" automatizada (teste que falha se algo da v2 citar `v1/`)

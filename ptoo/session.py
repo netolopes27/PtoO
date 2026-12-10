@@ -37,7 +37,7 @@ from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
 from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics
 from ptoo.rectify import GridDetectionError
-from ptoo.svg import _svg_from_cubics
+from ptoo.svg import _svg_from_cubics, render_check_overlay
 
 HISTORY_MAX = 200
 
@@ -332,8 +332,22 @@ class Session:
         return encode_png(self._result.rectified)
 
     def overlay_png(self):
+        """Overlay da segmentação (contorno da máscara) — o "Mask overlay" do app."""
         self._need_result()
         return encode_png(self._result.overlay())
+
+    def check_overlay_png(self):
+        """Overlay de conferência do que se salva: a curva CORRENTE sobre a foto (F4.4)."""
+        self._need_result()
+        r = self._result
+        flags = (r.humble_report or {}).get("flag_runs_px")
+        return encode_png(render_check_overlay(r.rectified, r.mask, self.cubics,
+                                               r.mm_per_px, flags))
+
+    def default_overlay_path(self, svg_path):
+        """`pasta/peça.svg` → `pasta/_overlay_peça.png` (mesmo nome que a CLI usa)."""
+        d, f = os.path.split(os.path.abspath(svg_path))
+        return os.path.join(d, f"_overlay_{os.path.splitext(f)[0]}.png")
 
     # ------------------------------------------------------------------ editar
     def _current_curve(self):
@@ -541,12 +555,16 @@ class Session:
         self.project_path = out
         return {"project": out}
 
-    def save(self, path=None, name=None, project=True):
-        """Salvar do app: o SVG (a curva da tela) e, se a imagem está em disco, o projeto."""
+    def save(self, path=None, name=None, project=True, overlay=True):
+        """Salvar do app: o SVG (a curva da tela), o overlay de conferência ao lado dele e,
+        se a imagem está em disco, o projeto."""
         path = path or self.default_svg_path()
         if not path:
             raise SessionError("no_path", "choose where to save the SVG (the image was uploaded)")
         info = self.save_svg(path, name=name)
+        info["overlay"] = None
+        if overlay and self.cubics:
+            info["overlay"] = self.save_overlay(self.default_overlay_path(path))["path"]
         info["project"] = None
         if project and self.image_path:
             info.update(self.save_project(svg_path=info["path"]))
@@ -570,8 +588,9 @@ class Session:
         return {"path": os.path.abspath(path), "beziers": len(self.cubics)}
 
     def save_overlay(self, path):
+        """Grava o overlay de conferência (a curva corrente sobre a foto)."""
         self._need_result()
-        data = self.overlay_png()
+        data = self.check_overlay_png()
         try:
             os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
             with open(path, "wb") as fh:

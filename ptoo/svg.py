@@ -106,6 +106,33 @@ def render_overlay(rect, mask, flag_runs=None):
     return ov
 
 
+# cores BGR do overlay de conferência (as mesmas do app: contorno ciano sobre halo escuro)
+CHECK_OUTLINE_BGR = (255, 229, 0)
+CHECK_MASK_BGR = (0, 0, 255)
+CHECK_FLAG_BGR = (0, 165, 255)
+
+
+def render_check_overlay(rect, mask, cubics, mm_per_px, flag_runs=None):
+    """Overlay de CONFERÊNCIA do que foi salvo (F4.4): sobre a entrada retificada, o
+    contorno da máscara (vermelho fino — o que a ferramenta enxergou), os trechos
+    incertos (laranja) e, por cima, a curva GRAVADA no SVG (ciano sobre halo escuro).
+    A curva vai de mm (Y p/ cima) para px por (x/mmpp, −y/mmpp), o mesmo do app."""
+    ov = rect.copy()
+    if mask is not None:
+        cnts, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(ov, cnts, -1, CHECK_MASK_BGR, 1, cv2.LINE_AA)
+    for run in (flag_runs or []):
+        cv2.polylines(ov, [np.asarray(run, np.int32).reshape(-1, 1, 2)], False,
+                      CHECK_FLAG_BGR, 3, cv2.LINE_AA)
+    if cubics:
+        pts = np.array([(x / mm_per_px, -y / mm_per_px) for (x, y) in
+                        flatten_beziers(cubics, seg=24)], np.float64)
+        poly = [np.round(pts * 16).astype(np.int32).reshape(-1, 1, 2)]    # subpixel (shift 4)
+        cv2.polylines(ov, poly, True, (0, 0, 0), 4, cv2.LINE_AA, shift=4)
+        cv2.polylines(ov, poly, True, CHECK_OUTLINE_BGR, 2, cv2.LINE_AA, shift=4)
+    return ov
+
+
 def write_overlay_svg(rect, cubics, mmpp_x, mmpp_y, path, name="outline",
                       flag_polylines_mm=None):
     """Overlay EDITÁVEL p/ Inkscape: a foto retificada embutida (raster, em camada

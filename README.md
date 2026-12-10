@@ -50,8 +50,10 @@ The app opens in your browser (it runs only on this computer, at `http://127.0.0
 - The bar at the bottom shows the part and pocket size, the clearance and **Contains**: the
   fraction of the part inside the pocket (it must stay at 0.99 or above). Warnings about the run
   are behind the **⚠ warnings** button.
-- **Save SVG** (Ctrl+S) writes `<photo>.svg` and the project `<photo>.ptoo.json` next to the
-  photo. If the image was uploaded from the browser, the SVG is downloaded instead (no project).
+- **Save SVG** (Ctrl+S) writes `<photo>.svg`, the check image `_overlay_<photo>.png` (the saved
+  outline over the rectified photo, with the segmentation in thin red) and the project
+  `<photo>.ptoo.json` next to the photo. If the image was uploaded from the browser, the SVG is
+  downloaded instead (no project).
 - Mouse wheel zooms; space+drag (or the middle button) pans; double-click an empty spot (or
   **Fit**) fits the photo in the view.
 
@@ -83,8 +85,8 @@ before losing them. **Release pins** drops all pins; **Reset edits** goes back t
     --mask-smooth-mm 2 --min-dist 4 --symmetry vertical
 ```
 
-It writes `photo.svg`, `_overlay_photo.png` (the detected outline over the rectified photo:
-look at it before trusting the SVG) and the project `photo.ptoo.json`, and prints one line of
+It writes `photo.svg`, `_overlay_photo.png` (the saved outline in cyan and the segmentation in
+thin red over the rectified photo: look at it before trusting the SVG) and the project `photo.ptoo.json`, and prints one line of
 metrics:
 
 ```

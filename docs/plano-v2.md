@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **em implementação** (F0–F3 fechadas; F4 a seguir). Este documento é a fonte única do plano;
+Status: **em implementação** (F0–F4 fechadas; F5 a seguir). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F4.4 — overlay de conferência no salvar.
+**Próximo passo:** F5.1 — README (inglês) e `docs/` (pt-BR) da v2; plano esvaziado nos docs autoritativos.
 
 ### Planejamento — concluído
 
@@ -401,7 +401,14 @@ consulta em `v1/` (nunca importada).
   original está no golden com sidecar). O projeto só grava a curva quando ela foi editada:
   sem edição, reabrir segue o pipeline. `tests/test_samples.py` amarra projetos, receitas e
   sidecars.
-- [ ] F4.4 Overlay de conferência no salvar
+- [x] F4.4 Overlay de conferência no salvar
+  — `svg.render_check_overlay`: a curva GRAVADA (ciano sobre halo escuro, como no app) +
+  o contorno da máscara (vermelho fino) + trechos incertos (laranja) sobre a foto retificada.
+  O Save do app grava `_overlay_<nome>.png` ao lado do SVG (também para imagem enviada pelo
+  navegador quando há destino); a CLI usa o mesmo overlay. O "Mask overlay" do app segue só
+  com a máscara. Conferido no navegador: projeto da zoerax reaberto com receita, giro −1,9°,
+  18 pins e as métricas da v1 com sidecar; Save numa cópia do thermpro editada gravou SVG +
+  overlay (mostrando a edição) + projeto, e `ptoo run` desse projeto regravou o SVG idêntico.
 
 ### F5 — Acabamento
 

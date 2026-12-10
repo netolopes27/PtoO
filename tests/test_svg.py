@@ -107,5 +107,33 @@ class TestFinalSvg(unittest.TestCase):
         self.assertIn("EDITABLE OVERLAY", svg)
 
 
+
+class TestCheckOverlay(unittest.TestCase):
+    """Overlay de conferência do salvar (F4.4): a curva gravada sobre a foto."""
+
+    def setUp(self):
+        self.rect = np.full((200, 200, 3), 200, np.uint8)
+        self.mask = np.zeros((200, 200), np.uint8)
+        self.mask[50:150, 50:150] = 255
+        mmpp = self.mmpp = 0.5
+        sq = [(60, -60), (140, -60), (140, -140), (60, -140)]            # px → mm
+        pts = [(x * mmpp, y * mmpp) for x, y in sq]
+        self.cubics = [(a, ((2 * a[0] + b[0]) / 3, (2 * a[1] + b[1]) / 3),
+                        ((a[0] + 2 * b[0]) / 3, (a[1] + 2 * b[1]) / 3), b)
+                       for a, b in zip(pts, pts[1:] + pts[:1])]
+
+    def test_draws_the_saved_curve_and_the_mask(self):
+        ov = SV.render_check_overlay(self.rect, self.mask, self.cubics, self.mmpp)
+        self.assertEqual(ov.shape, self.rect.shape)
+        self.assertEqual(tuple(int(v) for v in ov[60, 100]), SV.CHECK_OUTLINE_BGR)  # curva
+        self.assertEqual(tuple(int(v) for v in ov[100, 100]), (200, 200, 200))     # miolo
+        b, g, r = (int(v) for v in ov[50, 100])                                   # máscara
+        self.assertGreater(r, b)
+        self.assertTrue((self.rect == 200).all())            # a entrada não é alterada
+
+    def test_without_a_curve(self):
+        ov = SV.render_check_overlay(self.rect, self.mask, [], self.mmpp)
+        self.assertNotEqual(tuple(int(v) for v in ov[60, 100]), SV.CHECK_OUTLINE_BGR)
+
 if __name__ == "__main__":
     unittest.main()

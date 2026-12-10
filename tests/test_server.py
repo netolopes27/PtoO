@@ -130,6 +130,7 @@ class TestApiFlow(ServerCase):
         with open(saved["path"], encoding="utf-8") as fh:
             self.assertEqual(fh.read().encode("utf-8"), data)
         self.assertTrue(os.path.isfile(saved["project"]))
+        self.assertTrue(os.path.isfile(saved["overlay"]))
         # reabrir a imagem agora abre o projeto (com o estado já rodado)
         status, got = self.jreq("POST", "/api/open", {"path": self.img})
         self.assertEqual((status, got["kind"]), (200, "project"))

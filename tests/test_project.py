@@ -257,3 +257,29 @@ class TestRunCurveIsNotStored(SessionCase):
         self.assertNotIn("curve", doc)
         self.assertEqual(len(doc["edits"]["pins"]), 1)
         self.assertEqual(Session().open_project(out)["cubics"], self.s.state()["cubics"])
+
+
+
+class TestSaveWritesCheckOverlay(SessionCase):
+    def test_save_writes_the_overlay_of_the_current_curve(self):
+        info = self.s.save()
+        self.assertEqual(info["overlay"], os.path.join(self.tmp, "_overlay_peça.png"))
+        with open(info["overlay"], "rb") as fh:
+            first = fh.read()
+        self.assertTrue(first.startswith(b"\x89PNG"))
+        p = self.st["nodes"][3]
+        self.s.edit({"op": "move", "i": 3, "xy": [p[0] + 3.0, p[1]]})
+        info = self.s.save()
+        with open(info["overlay"], "rb") as fh:
+            self.assertNotEqual(fh.read(), first)           # mostra a curva EDITADA
+        self.assertNotEqual(self.s.check_overlay_png(), self.s.overlay_png())
+        up = Session()
+        up.open_bytes(self._png(), name="up.png")
+        up.run(FAST)
+        out = up.save(os.path.join(self.tmp, "o", "up.svg"))
+        self.assertTrue(os.path.isfile(out["overlay"]))
+        self.assertTrue(out["overlay"].endswith("_overlay_up.png"))
+
+    def _png(self):
+        from ptoo.imageio import encode_png
+        return encode_png(self.rect)

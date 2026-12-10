@@ -465,8 +465,11 @@ async function save() {
     const r = await api("/api/save", {});
     app.savedSig = curveSig(app.state);
     app.state.project = r.project;
-    const proj = r.project ? ` and the project ${r.project.split(/[\\/]/).pop()}` : "";
-    notify(`Saved ${r.path} (${r.beziers} Béziers)${proj}`, "info", 6000);
+    const base = (p) => p.split(/[\\/]/).pop();
+    const extra = [r.overlay && `check image ${base(r.overlay)}`,
+                   r.project && `project ${base(r.project)}`].filter(Boolean);
+    notify(`Saved ${r.path} (${r.beziers} Béziers)` +
+           (extra.length ? `, with the ${extra.join(" and the ")}` : ""), "info", 7000);
   } catch (e) {
     notify(e.message, "error", 9000);
   }

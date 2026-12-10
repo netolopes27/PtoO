@@ -44,6 +44,27 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 - **D7 — Dependência da IA (F6).** Se o modelo não rodar no `cv2.dnn`, aceitar `onnxruntime`
   no venv (~20–50 MB) como primeira exceção à regra de dependências? E qual modelo (MobileSAM
   leve vs SAM 2 mais preciso) — decidido pela medição da prova de viabilidade.
+  **Medição da F6.1** (thermpro; modelos só `.onnx`, fora do git; scripts em `scratch/f6/`):
+  - **OpenCV 4.13 (o do projeto): não roda nenhum dos dois.** O importador antigo de ONNX
+    recusa entradas de tamanho dinâmico e alguns `Reshape`.
+  - **OpenCV 5.1 (motor novo de DNN) roda os dois**, com o mesmo resultado do `onnxruntime`
+    1.32 (0–3 pixels diferentes na máscara, |Δlogit| ≤ 7e-4) e tempo igual ou menor.
+    Codificador por foto: EfficientSAM-Ti ~1,2 s, MobileSAM ~0,5 s; decodificador ~0,05 s.
+  - **Mas o OpenCV 5.1 tira a paridade exata com a v1:** a segmentação clássica sai idêntica
+    (mesmo tamanho de peça nas 11 amostras), mas o ajuste muda um pouco — o `d` do SVG muda
+    em todas, Béziers −7…+1, contém ±0,0005, folga ±0,07 mm, sem tendência de melhora ou piora
+    (22 testes de paridade falham; `photo_detailed` passa a −0,33 mm no multímetro).
+  - **Indicação da peça:** 1 clique no centro pega só o visor (ambiguidade do SAM); 5 cliques
+    espalhados ou a caixa da máscara clássica (+3 mm) pegam a peça inteira (EfficientSAM
+    0,90–0,94 de confiança; MobileSAM 0,99–1,0).
+  - **Qualidade no thermpro** (peça fácil para o método clássico): IoU com a máscara clássica
+    0,97–0,98; contra o traço (alinhado por centroide e giro), borda média a 1,06 mm
+    (EfficientSAM) e 1,14 mm (MobileSAM), contra 0,77 mm da clássica. A máscara do modelo
+    (~0,23 mm/px) não ganha da clássica aqui — o refino clássico da borda continua necessário,
+    e o ganho só pode aparecer nas peças difíceis (F6.2).
+  - Caminhos: (a) `onnxruntime` como dependência **opcional** (só para o método de IA; ~20 MB
+    com protobuf/flatbuffers), mantendo o OpenCV 4.13 e a paridade exata; (b) subir o projeto
+    para o OpenCV 5.1, sem dependência nova, e trocar a paridade exata por tolerância.
 - **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
   dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).
 - **D9 — Texto dentro do `base.svg`.** O comentário e o rodapé de impressão da base estão em
@@ -56,11 +77,12 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
 
-**Próximo passo:** F6.1 — prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7.
+**Próximo passo:** decidir a D7 com a medição da F6.1 (§3).
 
 ### F6 — Segmentação por IA
 
 - [ ] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
+  — medida (ver D7); falta a decisão.
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
 - [ ] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
 - [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão

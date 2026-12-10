@@ -1,11 +1,13 @@
 // =============================================================================
-// app.js — front do app local (F2): abrir imagem, ver a retificação, calibrar os
-// parâmetros com prévia ao vivo, métricas e salvar o SVG. Sem edição de nós (F3).
+// app.js — front do app local: abrir imagem, ver a retificação, calibrar os
+// parâmetros com prévia ao vivo, métricas, editar nós (editor.js, F3) e salvar o SVG.
 // -----------------------------------------------------------------------------
 // Toda a lógica de pipeline mora no Python (session.py); aqui só desenhamos o que
 // a API devolve. O painel é montado de /api/ui (presets.py) — nenhum parâmetro é
 // escrito à mão neste arquivo. Texto visível: inglês (D3).
 // =============================================================================
+
+import { createEditor } from "./editor.js";
 
 const $ = (id) => document.getElementById(id);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -19,7 +21,23 @@ const app = {
   imageToken: 0,       // conta imagens abertas (invalida a foto em cache)
   runCount: 0,
   view: { s: 1, tx: 0, ty: 0, fitted: false },
+  savedSig: null,      // curva do último Save (aviso de alterações não salvas)
+  editor: null,
 };
+
+const curveSig = (st) => (st ? JSON.stringify(st.cubics) : "");
+
+function isDirty() {
+  return !!(app.state && app.state.edited && curveSig(app.state) !== app.savedSig);
+}
+
+function confirmFreeEditLoss(what) {
+  const n = app.state ? app.state.free_edits : 0;
+  if (!n) return true;
+  return window.confirm(`${what} re-runs the detection: ${n} free edit${n === 1 ? "" : "s"} ` +
+    "(nodes added or removed without pinning, mirroring) will be recomputed. " +
+    "Pinned nodes and fixed segments are kept. Continue?");
+}
 
 // ------------------------------------------------------------------ API
 async function api(path, body, opts = {}) {
@@ -220,10 +238,15 @@ function paramsChanged(delay) {
   refreshPanel();
   if (!app.state && !app.opened) return;
   clearTimeout(runner.timer);
-  runner.timer = setTimeout(runNow, delay);
+  runner.timer = setTimeout(() => runNow({ confirm: true }), delay);
 }
 
-async function runNow() {
+async function runNow(opts = {}) {
+  if (opts.confirm && !confirmFreeEditLoss("Changing a parameter")) {
+    writeParams({ ...app.ui.defaults, ...app.state.params });   // volta o painel
+    refreshPanel();
+    return;
+  }
   if (runner.inflight) { runner.again = true; return; }
   runner.inflight = true;
   $("busy").hidden = false;
@@ -274,6 +297,8 @@ function render(st) {
   pocket.setAttribute("class", "pocket");
   pocket.setAttribute("d", d);
   svg.append(halo, sil, pocket);
+  app.editor.draw();
+  renderEditBar(st);
 
   const key = `${app.imageToken}|${st.level_deg}|${JSON.stringify(st.edits.rot_deg)}`;
   if (key !== app.photoKey || $("show-mask").checked) {
@@ -325,6 +350,7 @@ function renderMetrics(st) {
 function applyView() {
   const { s, tx, ty } = app.view;
   $("stage").style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+  if (app.state) app.editor.draw();          // nós e alças têm tamanho fixo na tela
 }
 
 function fitView() {
@@ -355,12 +381,21 @@ function setupView() {
   }, { passive: false });
   let drag = null;
   view.addEventListener("pointerdown", (e) => {
+    if (e.target.closest && e.target.closest(".editbar")) return;
+    view.focus({ preventScroll: true });
+    if (app.state && app.editor.pointerDown(e)) {
+      view.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      return;
+    }
     if (e.button !== 0 && e.button !== 1) return;
+    e.preventDefault();
     drag = { x: e.clientX, y: e.clientY, tx: app.view.tx, ty: app.view.ty };
     view.setPointerCapture(e.pointerId);
     view.classList.add("panning");
   });
   view.addEventListener("pointermove", (e) => {
+    if (app.editor.pointerMove(e)) return;
     if (!drag) return;
     app.view.tx = drag.tx + e.clientX - drag.x;
     app.view.ty = drag.ty + e.clientY - drag.y;
@@ -368,9 +403,12 @@ function setupView() {
     applyView();
   });
   const end = () => { drag = null; view.classList.remove("panning"); };
-  view.addEventListener("pointerup", end);
-  view.addEventListener("pointercancel", end);
-  view.addEventListener("dblclick", fitView);
+  view.addEventListener("pointerup", (e) => { if (!app.editor.pointerUp(e)) end(); });
+  view.addEventListener("pointercancel", (e) => { app.editor.pointerUp(e); end(); });
+  view.addEventListener("dblclick", (e) => {
+    if (e.target.closest && e.target.closest(".editbar")) return;
+    if (!app.editor.dblClick(e)) fitView();
+  });
   $("fit").addEventListener("click", fitView);
   $("photo").addEventListener("load", () => { if (app.view.fitted || !app.photoFitted) {
     app.photoFitted = true; fitView(); } });
@@ -389,6 +427,9 @@ function setupView() {
 
 // ------------------------------------------------------------------ abrir / salvar
 async function openFile(file) {
+  if (isDirty() && !window.confirm("The edited outline was not saved. Open another image anyway?")) {
+    return;
+  }
   $("busy").hidden = false;
   try {
     const info = await api(`/api/upload?name=${encodeURIComponent(file.name)}`, file);
@@ -406,6 +447,8 @@ function opened(info) {
   app.state = null;
   app.imageToken += 1;
   app.photoFitted = false;
+  app.savedSig = null;
+  app.editor.clearSelection();
   $("image-name").textContent = info.image || info.name;
   document.title = `${info.name} — PtoO`;
 }
@@ -415,19 +458,98 @@ async function save() {
   const st = await api("/api/state");
   if (!st.default_svg_path) {                // imagem enviada pelo navegador: baixa
     $("download").click();
+    app.savedSig = curveSig(app.state);
     return;
   }
   try {
     const r = await api("/api/save", {});
+    app.savedSig = curveSig(app.state);
     notify(`Saved ${r.path} (${r.beziers} Béziers)`, "info", 6000);
   } catch (e) {
     notify(e.message, "error", 9000);
   }
 }
 
+// ------------------------------------------------------------------ editor (F3)
+function renderEditBar(st) {
+  const has = !!(st && st.cubics && st.cubics.length);
+  $("editbar").hidden = !has;
+  $("edit-status").hidden = !has;
+  if (!has) return;
+  $("undo").disabled = !st.can_undo;
+  $("redo").disabled = !st.can_redo;
+  $("reset-edits").disabled = !st.edited;
+  $("release").disabled = !(st.edits.pins.length || st.edits.segments.length || st.pinned.length);
+  const rot = $("rot");
+  if (document.activeElement !== rot) rot.value = String(st.edits.rot_deg || 0);
+  const sym = st.symmetry || {};
+  $("mirror-group").hidden = !sym.axis;
+  if (sym.axis) {
+    const [low, high] = sym.axis === "vertical" ? ["Left → right", "Right → left"]
+                                                : ["Bottom → top", "Top → bottom"];
+    $("mirror-low").textContent = `Mirror ${low}`;
+    $("mirror-high").textContent = `Mirror ${high}`;
+    const tip = "Rebuild one side of the outline as the mirror image of the other";
+    $("mirror-low").title = $("mirror-high").title = tip;
+  }
+}
+
+async function busyCall(fn) {
+  $("busy").hidden = false;
+  try { const st = await fn(); app.runCount += 1; render(st); }
+  catch (e) { notify(e.message, "error", 8000); }
+  finally { $("busy").hidden = true; }
+}
+
+function setupEditor() {
+  app.editor = createEditor({
+    svg: $("curve"), view: $("view"), api, notify, pathFromCubics,
+    state: () => app.state,
+    render: (st) => render(st),
+    getScale: () => app.view.s,
+    status: (text) => { $("edit-status").textContent = text; },
+    toolChanged: (name) => {
+      for (const b of document.querySelectorAll("[data-tool]")) {
+        b.classList.toggle("active", b.dataset.tool === name);
+      }
+      $("view").classList.remove("tool-select", "tool-insert", "tool-measure");
+      $("view").classList.add(`tool-${name}`);
+    },
+  });
+  const c = app.editor.cmd;
+  for (const b of document.querySelectorAll("[data-tool]")) {
+    b.addEventListener("click", () => c.tool(b.dataset.tool));
+  }
+  c.tool("select");
+  $("undo").addEventListener("click", c.undo);
+  $("redo").addEventListener("click", c.redo);
+  $("pin").addEventListener("click", c.pin);
+  $("straighten").addEventListener("click", c.straighten);
+  $("align-v").addEventListener("click", () => c.align("vertical"));
+  $("align-h").addEventListener("click", () => c.align("horizontal"));
+  $("mirror-low").addEventListener("click", () => c.mirror("low"));
+  $("mirror-high").addEventListener("click", () => c.mirror("high"));
+  $("reset-edits").addEventListener("click", c.reset);
+  $("rot").addEventListener("change", (e) => {
+    const deg = Number(e.target.value);
+    if (!Number.isFinite(deg) || !app.state) return;
+    if (!confirmFreeEditLoss("Rotating")) { renderEditBar(app.state); return; }
+    busyCall(() => api("/api/rotate", { deg }));
+  });
+  $("release").addEventListener("click", () => {
+    if (!window.confirm("Unpin every node and fixed segment and re-run the detection?")) return;
+    busyCall(() => api("/api/clear_constraints", {}));
+  });
+  window.addEventListener("keyup", (e) => app.editor.keyUp(e));
+  window.addEventListener("beforeunload", (e) => {
+    if (isDirty()) { e.preventDefault(); e.returnValue = ""; }
+  });
+}
+
 // ------------------------------------------------------------------ início
 async function main() {
   app.ui = await api("/api/ui");
+  setupEditor();
   buildPanel(app.ui);
   setupView();
   $("file").addEventListener("change", (e) => {
@@ -447,7 +569,8 @@ async function main() {
   });
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
-    else if (e.key === "f" && e.target === document.body) fitView();
+    else if (app.editor.keyDown(e)) e.preventDefault();
+    else if (e.key === "f" && !/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) fitView();
   });
 
   const st = await api("/api/state");

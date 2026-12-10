@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **em implementação** (F0, F1 e F2 fechadas; F3 a seguir). Este documento é a fonte única do plano;
+Status: **em implementação** (F0–F3 fechadas; F4 a seguir). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F3.1 — `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier.
+**Próximo passo:** F4.1 — `project.py`: `.ptoo.json` (salvar/abrir em app, CLI e sessão).
 
 ### Planejamento — concluído
 
@@ -355,9 +355,9 @@ consulta em `v1/` (nunca importada).
 
 ### F3 — App: editor
 
-- [ ] F3.1 `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier
-- [ ] F3.2 Undo/redo, atalhos, aviso de alterações não salvas
-- [ ] F3.3 Medir, simetria, retas, giro fino, fixar nós
+- [x] F3.1 `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier
+- [x] F3.2 Undo/redo, atalhos, aviso de alterações não salvas
+- [x] F3.3 Medir, simetria, retas, giro fino, fixar nós
 - [x] F3.4 Restrições aplicadas ao reajuste na sessão (§4.3)
   — `run` sem `edits` reaplica giro + pins + segmentos fixos; nó movido vira pin, endireitar
   fixa as pontas, mexer numa alça fixa o nó e os vizinhos; o resto (inserir/excluir nó
@@ -365,7 +365,13 @@ consulta em `v1/` (nunca importada).
   dos vizinhos da edição a curva continua bit a bit a ajustada (na v1 a curva toda virava
   Catmull-Rom ao abrir); numa curva Catmull-Rom o resultado é idêntico ao da v1 (teste).
   Desfazer/refazer na sessão; `rotate(deg)` gira pins e segmentos junto.
-- [ ] F3.5 Testes `node --test` + vetores compartilhados Python/JS
+- [x] F3.5 Testes `node --test` + vetores compartilhados Python/JS
+  — `tests/golden/editcurve_vectors.json` (11 casos: mover, emenda, inserir, excluir,
+  endireitar, vizinho de reta, alças, de-loop) gerado por `tests/test_editcurve.py
+  --write-vectors`; o Python confere que o arquivo ainda é a sua saída, `node --test tests/js/`
+  confere o `curve.js`, e `tests/test_js.py` roda o node dentro da suíte (pula sem node).
+  Editor conferido no navegador (thermpro): mover, alça, desfazer/refazer, inserir, excluir,
+  medir, reajuste mantendo pins, giro de ±1,5°, simetria em par, reta em par.
 
 ### F4 — Projeto e persistência
 

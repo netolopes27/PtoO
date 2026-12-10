@@ -219,7 +219,7 @@ class TestUiSpec(unittest.TestCase):
         self.assertEqual(spec["contain_limit"], 0.99)
 
     def test_web_files_exist(self):
-        for name in ("index.html", "app.js", "style.css"):
+        for name in ("index.html", "app.js", "editor.js", "curve.js", "style.css"):
             self.assertTrue(os.path.isfile(os.path.join(WEB_DIR, name)), name)
 
 

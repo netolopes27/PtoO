@@ -52,7 +52,29 @@ The app opens in your browser (it runs only on this computer, at `http://127.0.0
   are behind the **⚠ warnings** button.
 - **Save SVG** (Ctrl+S) writes `<photo>.svg` next to the photo. If the image was uploaded from
   the browser, the SVG is downloaded instead.
-- Mouse wheel zooms, dragging pans, double-click (or **Fit**) fits the photo in the view.
+- Mouse wheel zooms; space+drag (or the middle button) pans; double-click an empty spot (or
+  **Fit**) fits the photo in the view.
+
+#### Editing the outline
+
+The nodes of the outline are drawn on it; what you see is exactly what **Save SVG** writes.
+
+| Tool / key | What it does |
+|---|---|
+| **Select** (V) | Click a node, Shift+click to add, or drag a box. Drag nodes to move them; drag the round handles of a selected node to bend the curve. Arrow keys nudge by 0.1 mm (Shift: 1 mm). |
+| **Insert** (P) | Click on the outline to add a node. |
+| **Measure** (M) | Drag between two points; snaps to nodes (hold Ctrl for free points). |
+| **Pin** (K, or double-click a node) | Pins the selected nodes. |
+| **Line** (L) | Straight line between the two selected nodes. |
+| **Align \|** / **Align —** | Puts the selected nodes on a vertical / horizontal line. |
+| **Mirror** | With a symmetry axis set, rebuilds one side as the mirror image of the other. While the outline is symmetric, edits act on both sides. |
+| **Rotate** | Fine rotation of the photo with the part, in degrees. |
+| Del, Ctrl+Z, Ctrl+Shift+Z, Esc | Delete the selected nodes, undo, redo, cancel / clear the selection. |
+
+An edit only changes the curve next to it; the rest stays as detected. Moved nodes, straight
+lines and bent handles become **pins** (orange): when you change a parameter, the detection
+re-runs and keeps them. Nodes that were only added or removed are recomputed — the app asks
+before losing them. **Release pins** drops all pins; **Reset edits** goes back to the last run.
 
 ### Command line
 
@@ -90,6 +112,9 @@ found in the image, `4` no outline detected.
 ```
 
 The suite includes a parity check against v1 on 11 real photos (`tests/test_parity.py`) and a
-run of the whole suite in a copy of the tree without `v1/`. Project rules for contributors and
+run of the whole suite in a copy of the tree without `v1/`. If [Node.js](https://nodejs.org)
+is installed it also runs `node --test tests/js/`, which checks the app's JavaScript copy of the
+edit geometry (`ptoo/web/curve.js`) against the Python reference with the shared vectors in
+`tests/golden/editcurve_vectors.json`. Project rules for contributors and
 coding agents: [AGENTS.md](AGENTS.md). The v2 plan and progress (pt-BR):
 [docs/plano-v2.md](docs/plano-v2.md).

@@ -33,6 +33,36 @@
     <form id="params" autocomplete="off"></form>
   </aside>
   <section id="view" tabindex="0">
+    <div id="editbar" class="editbar" hidden>
+      <div class="group tools">
+        <button class="btn" data-tool="select" title="Select (V): click or drag a box around nodes; drag nodes and handles. Shift adds to the selection.">Select</button>
+        <button class="btn" data-tool="insert" title="Insert node (P): click on the outline to add a node">Insert</button>
+        <button class="btn" data-tool="measure" title="Measure (M): drag between two points; snaps to nodes, hold Ctrl for free points">Measure</button>
+      </div>
+      <div class="group">
+        <button id="undo" class="btn" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="redo" class="btn" title="Redo (Ctrl+Shift+Z)">Redo</button>
+      </div>
+      <div class="group">
+        <button id="pin" class="btn" title="Pin the selected nodes (K, or double-click a node). Pinned nodes and the segments between them are kept when the detection re-runs.">Pin</button>
+        <button id="straighten" class="btn" title="Straight line between the two selected nodes (L)">Line</button>
+        <button id="align-v" class="btn" title="Align the selected nodes on a vertical line (same x as the first one)">Align |</button>
+        <button id="align-h" class="btn" title="Align the selected nodes on a horizontal line (same y as the first one)">Align —</button>
+      </div>
+      <div id="mirror-group" class="group" hidden>
+        <button id="mirror-low" class="btn"></button>
+        <button id="mirror-high" class="btn"></button>
+      </div>
+      <div class="group">
+        <label class="rot" title="Fine rotation of the photo with the part, in degrees (counter-clockwise is positive). Re-runs the detection; pins rotate along.">Rotate
+          <input id="rot" type="number" step="0.05" value="0"> °</label>
+      </div>
+      <div class="group">
+        <button id="release" class="btn" title="Unpin every node and fixed segment, then re-run the detection">Release pins</button>
+        <button id="reset-edits" class="btn" title="Discard the edits made since the last run">Reset edits</button>
+      </div>
+    </div>
+    <div id="edit-status" class="edit-status" hidden></div>
     <div id="stage">
       <img id="photo" alt="" draggable="false">
       <svg id="curve" xmlns="http://www.w3.org/2000/svg"></svg>

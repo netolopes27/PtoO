@@ -6,7 +6,7 @@ de comportamento entra **aqui**, nunca duplicado nos stubs.
 
 ## Estado
 
-A v2 está em **implementação** (F0 fechada): o plano, as fases e as decisões em aberto vivem em
+A v2 está em **implementação** (F0 e F1 fechadas): o plano, as fases e as decisões em aberto vivem em
 [docs/plano-v2.md](docs/plano-v2.md) (fonte única até cada fase fechar; progresso no §8).
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de

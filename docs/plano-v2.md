@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **em implementação** (F0 fechada; F1 a seguir). Este documento é a fonte única do plano;
+Status: **em implementação** (F0 e F1 fechadas; F2 a seguir). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F1.10 — paridade com tests/golden/v1_metrics.json (11 casos) dentro de uma tolerância declarada.
+**Próximo passo:** F2.1 — `server.py`: ThreadingHTTPServer em 127.0.0.1 (porta livre, abre o navegador) expondo a `session.py` por HTTP/JSON.
 
 ### Planejamento — concluído
 
@@ -340,7 +340,8 @@ consulta em `v1/` (nunca importada).
   - Fora dos `Params` por serem inertes no SVG ancorado (A/B na v1: `--clearance 2 --min-radius 4` deu SVG byte-idêntico): `clearance`, `min_radius`; também `pan_mm` (§4.3) e `--polyline` (§5). `Edits` = giro + pins + segmentos fixos.
 - [x] F1.8 `editcore.py` (núcleo puro do editor da v1) + testes
 - [x] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`
-- [ ] F1.10 Paridade com o golden dentro da tolerância declarada
+- [x] F1.10 Paridade com o golden dentro da tolerância declarada
+  - Resultado: **exata** nos 11 casos — métricas iguais às impressas pela v1 e o `d` do SVG byte-idêntico (SHA-256 gravado no golden como `svg_d_sha256`). Tolerância declarada em `tests/test_parity.py`. Os testes da v1 do sidecar (`load/save_adjust`) ficam para a F4.2; os de plumbing de kwargs viraram o teste dos defaults de `Params`.
 
 ### F2 — App: visualizar e calibrar
 

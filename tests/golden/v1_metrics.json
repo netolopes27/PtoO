@@ -5,7 +5,8 @@
     "v1_commit": "d6dcc25",
     "python": "3.14.6",
     "numpy": "2.5.1",
-    "opencv": "4.13.0"
+    "opencv": "4.13.0",
+    "svg_d_sha256": "SHA-256 of the path d attribute of the SVG written by v1 (v1-final) with the same recipe, in a clean folder"
   },
   "units": "mm",
   "cases": {
@@ -47,7 +48,8 @@
         "firme": "95%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "cd30b9af6d2143c17d8f7437d8847a6411e3720c4579d5bd9e1d302208ed5325"
     },
     "thermpro_traced": {
       "image": "tests/fixtures/thermpro_traced.jpg",
@@ -86,7 +88,8 @@
       "stderr": [
         "traço: --level auto implícito (passe --level off p/ desligar)",
         "auto-nível: peça girada +1.22° (--level auto)"
-      ]
+      ],
+      "svg_d_sha256": "bec5a1d5ef85c2edaf92eef253aaa6b1191bb49b640b3b23d61b161eac20c75f"
     },
     "case_usb": {
       "image": "samples/case_usb.jpg",
@@ -127,7 +130,8 @@
         "firme": "100%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "3db4cec3f7780fd8077b2680fc6499733c64417862d5a1a78476674e985d3426"
     },
     "case_usb_rect": {
       "image": "samples/case_usb.jpg",
@@ -172,7 +176,8 @@
         "firme": "100%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "2bb2293a8568bbc72e170daedce9c0629dbe6817b7788b6dde864765bc819689"
     },
     "multi_tester_up": {
       "image": "samples/multi_tester_up.jpg",
@@ -211,7 +216,8 @@
         "firme": "50%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "4b091fc61deb42b5279b0c47b912c03028f16b20a53db5502a55eff0e348a524"
     },
     "multi_tester_down": {
       "image": "samples/multi_tester_down.jpg",
@@ -252,7 +258,8 @@
       "stdout_notes": [],
       "stderr": [
         "AVISO: só 27% da borda tem apoio visual — contorno humilde ativado (cordas entre trechos firmes)"
-      ]
+      ],
+      "svg_d_sha256": "e6f5ec71dcf893812b64a7b7f1a2c63d0b65c534321049e028e9f179b9a9e8ca"
     },
     "pi_up": {
       "image": "samples/pi_up.jpg",
@@ -293,7 +300,8 @@
         "firme": "100%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "be5f1162ae31783d8f764c826aa2ab906531f3bee5356fce5bbe0e9a01353449"
     },
     "pi_down": {
       "image": "samples/pi_down.jpg",
@@ -334,7 +342,8 @@
         "firme": "100%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "6f22c516ff261ed2d104d47438331fcd1f5947eaadd41812421b3a433093d2b2"
     },
     "zoerax": {
       "image": "samples/zoerax.jpg",
@@ -375,7 +384,8 @@
         "firme": "88%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "e7deec53e9ea2210885d0e8ffee10009d8c22a5496004e5f2f4b38332a6b48e9"
     },
     "one_blade": {
       "image": "samples/one_blade.jpg",
@@ -416,7 +426,8 @@
       "stdout_notes": [],
       "stderr": [
         "AVISO: só 37% da borda tem apoio visual — contorno humilde ativado (cordas entre trechos firmes)"
-      ]
+      ],
+      "svg_d_sha256": "fd7ca1c1508f8a6bf0f28f239d935ee5f6b882e6c4f35c055455153b395e06b2"
     },
     "trena": {
       "image": "samples/trena.jpg",
@@ -443,7 +454,8 @@
         "firme": "74%"
       },
       "stdout_notes": [],
-      "stderr": []
+      "stderr": [],
+      "svg_d_sha256": "546301138c9ca4e8c7dd16df8e6e38e8fe82394ee2cdeff7d8df9d554f8ad4ca"
     }
   }
 }

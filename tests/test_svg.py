@@ -47,6 +47,18 @@ class TestSvgNameEscaping(unittest.TestCase):
 
     EVIL = 'peca--><script>alert(1)</script><g a="'
 
+    def test_final_svg_stays_well_formed(self):
+        # Portado da v1 (lá via polygon_to_svg --polyline, removido): o SVG final das
+        # cúbicas com nome hostil continua XML bem-formado e sem <script>.
+        import xml.etree.ElementTree as ET
+        cub = [((0.0, 0.0), (3.0, 0.0), (7.0, 0.0), (10.0, 0.0)),
+               ((10.0, 0.0), (10.0, -2.0), (10.0, -4.0), (10.0, -6.0)),
+               ((10.0, -6.0), (7.0, -6.0), (3.0, -6.0), (0.0, -6.0)),
+               ((0.0, -6.0), (0.0, -4.0), (0.0, -2.0), (0.0, 0.0))]
+        svg = SV._svg_from_cubics(cub, self.EVIL)
+        self.assertNotIn("<script>", svg)
+        ET.fromstring(svg)                       # parse OK = XML bem-formado
+
     def test_overlay_svg_label_stays_well_formed(self):
         import tempfile
         import xml.etree.ElementTree as ET

@@ -41,6 +41,7 @@ class TestGoldenFile(unittest.TestCase):
                 for key in ("obj_mm", "pocket_mm", "clearance_mm"):
                     self.assertEqual(len(c[key]), 2)
                 self.assertTrue(0.9 <= c["contain"] <= 1.0)
+                self.assertRegex(c["svg_d_sha256"], r"^[0-9a-f]{64}$")
 
     def test_images_exist_in_v2_tree(self):
         for name, c in self.doc["cases"].items():

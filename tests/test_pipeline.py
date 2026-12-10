@@ -69,6 +69,17 @@ class TestParams(unittest.TestCase):
         self.assertEqual((p.val_frac, p.trace_smooth_mm, p.line_tol_mm, p.arc_tol_mm),
                          (0.30, 0.5, 0.3, 0.3))
 
+    def test_defaults_come_from_the_module_constants(self):
+        # Sucessor dos testes de "plumbing" da v1 (kwargs com default em toda a cadeia):
+        # na v2 o default mora num lugar só, o Params, e vem das constantes dos módulos.
+        from ptoo.fit import primitives as FP
+        p = Params()
+        self.assertEqual((p.line_tol_mm, p.arc_tol_mm, p.corner_radius_mm),
+                         (FP.LINE_TOL_MM, FP.ARC_TOL_MM, FP.CORNER_RADIUS_MM))
+        self.assertEqual((p.min_dist_mm, p.pocket_eps_mm, p.smooth_mm),
+                         (PL.ANCHOR_MIN_DIST_MM, F.POCKET_EPS_MM, C.SMOOTH_MM))
+        self.assertEqual((p.mask_smooth_mm, p.val_frac), (M.MASK_SMOOTH_MM, PL.SEG_VAL_FRAC))
+
     def test_level_defaults_by_method(self):
         self.assertEqual(Params().effective_level, "off")
         self.assertEqual(Params(method="trace").effective_level, "auto")
@@ -175,6 +186,19 @@ class TestStageCache(unittest.TestCase):
         r2 = self.pl.run(p)
         self.assertIn("shape_fallback", [n.code for n in r1.notices])
         self.assertEqual([n.code for n in r1.notices], [n.code for n in r2.notices])
+
+    def test_shape_report_survives_the_cache(self):
+        # Portado de test_shape_report_comes_back_through_the_api (v1): o relato do modelo
+        # declarado chega pelo Result também quando o fit vem do cache.
+        p = Params(smooth_mm=1.0, shape="rect", corner_radius_mm=3.0)
+        r1 = self.pl.run(p)
+        before = dict(self.pl.runs)
+        r2 = self.pl.run(p)
+        self.assertEqual(self.reran(before), set())
+        self.assertEqual(r1.metrics["shape"]["shape"], "rect")
+        self.assertAlmostEqual(r1.metrics["shape"]["r"], 3.0, delta=0.15)
+        self.assertEqual(r2.metrics["shape"], r1.metrics["shape"])
+        self.assertEqual(r2.cubics, r1.cubics)
 
     def test_pipelines_do_not_share_state(self):
         other = Pipeline(self.rect)

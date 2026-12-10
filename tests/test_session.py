@@ -196,9 +196,11 @@ class TestEdit(SessionCase):
         self.s.edit({"op": "move", "i": i, "xy": pin})
         st = self.s.run(dict(FAST, min_dist_mm=5.0))
         self.assertEqual(st["edits"]["pins"], [pin])
-        self.assertTrue(st["edited"])                # o pin aparece como nó fixado
-        self.assertEqual(len(st["pinned"]), 1)
-        self.assertEqual(st["nodes"][st["pinned"][0]], pin)
+        self.assertTrue(st["edited"])                # o pin aparece: nó fixado ou marcador
+        shown = [st["nodes"][i] for i in st["pinned"]] + st["extra_pins"]
+        self.assertEqual(shown, [pin])
+        self.assertEqual(st["cubics"], [[list(p) for p in b]          # WYSIWYG: é a saída
+                                        for b in self.s.result.cubics])  # do ajuste, intacta
         self.assertEqual(st["free_edits"], 0)
         # reset volta à curva DESTE run (com o pin), não à de antes
         st2 = self.s.edit({"op": "reset"})

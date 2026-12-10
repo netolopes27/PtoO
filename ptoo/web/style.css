@@ -97,6 +97,7 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
 #view.panning { cursor: grabbing; }
 #curve .node { fill: #fff; stroke: #000; vector-effect: non-scaling-stroke; stroke-width: 1; }
 #curve .node.pinned { fill: #ff9f1a; }
+#curve .extra-pin { fill: #ff9f1a; stroke: #000; vector-effect: non-scaling-stroke; stroke-width: 1; }
 #curve .node.sel { stroke: #ffe600; stroke-width: 2.5; }
 #curve .handle { fill: var(--pocket); stroke: #000; vector-effect: non-scaling-stroke; stroke-width: 1; }
 #curve .handle-line { stroke: var(--pocket); stroke-width: 1; vector-effect: non-scaling-stroke; }

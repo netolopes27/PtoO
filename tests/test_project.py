@@ -205,3 +205,43 @@ class TestRunCliProject(SessionCase):
         code, _, err = run_cli(["run", os.path.join(self.tmp, "none.ptoo.json")])
         self.assertEqual(code, 2)
         self.assertIn("ERROR: cannot read project", err)
+
+
+class TestV1SidecarInSession(SessionCase):
+    def write_sidecar(self, doc):
+        path = PR.v1_adjust_path(self.img)
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        return path
+
+    def test_first_run_applies_the_v1_sidecar(self):
+        p = self.st["nodes"][3]
+        pin = [p[0] + 0.5, p[1]]
+        self.write_sidecar({"rot_deg": 0.0, "pan_mm": 0.4, "center": None, "pins": [pin]})
+        s = Session()
+        s.open(self.img)
+        st = s.run(FAST)
+        self.assertEqual(st["edits"]["pins"], [pin])
+        codes = [n["code"] for n in st["notices"]]
+        self.assertIn("v1_adjust_imported", codes)
+        self.assertIn("v1_pan_ignored", codes)
+        st = s.run(FAST)                       # o reajuste segue com o pin, sem repetir o aviso
+        self.assertEqual(st["edits"]["pins"], [pin])
+        self.assertNotIn("v1_adjust_imported", [n["code"] for n in st["notices"]])
+        self.assertEqual(s.run(FAST, {})["edits"]["pins"], [])     # edits explícito vence
+
+    def test_project_wins_over_the_sidecar(self):
+        self.s.save_project()
+        self.write_sidecar({"pins": [[0.0, 0.0]]})
+        st = Session().open_path(self.img)["state"]
+        self.assertEqual(st["edits"]["pins"], [])
+
+    def test_unreadable_sidecar_is_reported_and_skipped(self):
+        path = PR.v1_adjust_path(self.img)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write("{broken")
+        s = Session()
+        s.open(self.img)
+        st = s.run(FAST)
+        self.assertEqual(st["edits"]["pins"], [])
+        self.assertIn("v1_adjust_unreadable", [n["code"] for n in st["notices"]])

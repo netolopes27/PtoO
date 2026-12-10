@@ -151,6 +151,12 @@ export function createEditor(host) {
       el("rect", { x: q[0] - r, y: q[1] - r, width: 2 * r, height: 2 * r,
                    class: `node${curve.pinned.has(i) ? " pinned" : ""}${sel ? " sel" : ""}` });
     });
+    // pins do run que não caíram em nenhum nó: só marcador (valem como restrição)
+    for (const p of s.extra_pins || []) {
+      const q = toPx(p), r = 4.5 * k;
+      el("path", { d: `M${q[0]},${q[1] - r}L${q[0] + r},${q[1]}L${q[0]},${q[1] + r}L${q[0] - r},${q[1]}Z`,
+                   class: "extra-pin" });
+    }
     // retângulo de seleção
     if (ed.drag && ed.drag.kind === "rect" && ed.drag.moved) {
       const [a, b] = [ed.drag.p0px, ed.drag.p1px];
@@ -185,7 +191,8 @@ export function createEditor(host) {
     const s = st();
     const parts = [`${curve.nodes.length} nodes`];
     if (ed.sel.size) parts.push(`${ed.sel.size} selected`);
-    if (curve.pinned.size) parts.push(`${curve.pinned.size} pinned`);
+    const npin = curve.pinned.size + (s.extra_pins || []).length;
+    if (npin) parts.push(`${npin} pinned`);
     if (curve.lines.size) parts.push(`${curve.lines.size} straight`);
     if (s.symmetry && s.symmetry.axis) {
       parts.push(`symmetry ${s.symmetry.axis}: ${s.symmetry.active ? "on" : "broken (use Mirror)"}`);

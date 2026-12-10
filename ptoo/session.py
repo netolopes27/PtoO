@@ -92,11 +92,15 @@ class Session:
         self.project_path = None
         self._pipeline = None
         self._result = None
+        self._v1_pending = None     # sidecar da v1 a aplicar no 1º run (ver _read_v1_sidecar)
         self._clear_edit_state()
 
     def _clear_edit_state(self):
         self._curve = None          # EditCurve ou None (= a curva ajustada, intocada)
         self._free = 0              # edições livres (não sobrevivem a um reajuste)
+        self._run_curve = None      # a curva como saiu do último run (ainda não editada)
+        self._extra_pins = []       # pins do run que não caíram em nenhum nó
+        self._run_notices = []      # avisos da sessão sobre o último run (ex.: sidecar da v1)
         self._undo = []             # [(curve|None, free)]
         self._redo = []
 
@@ -107,8 +111,30 @@ class Session:
             img = load_image(path)
         except FileNotFoundError:
             raise SessionError("image_not_found", f"cannot read image: {path}") from None
-        return self._set_image(img, os.path.abspath(path),
+        info = self._set_image(img, os.path.abspath(path),
                                name or os.path.splitext(os.path.basename(path))[0])
+        self._v1_pending = self._read_v1_sidecar(self.image_path)
+        return info
+
+    @staticmethod
+    def _read_v1_sidecar(image_path):
+        """Sidecar `.adjust.json` da v1 ao lado da imagem (só se não há projeto): o 1º run
+        aplica as restrições dele, como a v1 fazia. Devolve (Edits|None, avisos) ou None."""
+        side = PR.v1_adjust_path(image_path)
+        if not os.path.isfile(side) or os.path.isfile(PR.project_path(image_path)):
+            return None
+        name = os.path.basename(side)
+        try:
+            edits, notes = PR.import_v1_adjust(side)
+        except PR.ProjectError as e:
+            return None, [diag.Notice("v1_adjust_unreadable",
+                                      f"Ignored the v1 adjustments in {name}: {e.message}",
+                                      {"path": side})]
+        out = [diag.Notice("v1_adjust_imported",
+                           f"Applied the v1 adjustments from {name} (rotation, pins, fixed "
+                           "segments). Save to keep them in a project.", {"path": side})]
+        out += [diag.Notice("v1_pan_ignored", t, {"path": side}) for t in notes]
+        return edits, out
 
     def open_bytes(self, data, name="outline"):
         """Abre uma imagem recebida em bytes (upload do app): não há caminho em disco,
@@ -127,6 +153,7 @@ class Session:
         self._pipeline = Pipeline(img)
         self._result = None
         self._clear_edit_state()
+        self._v1_pending = None
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
 
@@ -188,7 +215,11 @@ class Session:
         self._need_pipeline()
         try:
             p = params if isinstance(params, Params) else Params.from_json(params)
-            if edits is None:
+            notices = []
+            if edits is None and self._result is None and self._v1_pending:
+                v1_edits, notices = self._v1_pending
+                e = v1_edits or Edits()
+            elif edits is None:
                 e = self._constraints() if self._result is not None else Edits()
             else:
                 e = edits if isinstance(edits, Edits) else Edits.from_json(edits)
@@ -200,17 +231,32 @@ class Session:
             raise SessionError("grid_not_found", str(exc)) from None
         self._result = res
         self._clear_edit_state()
+        self._v1_pending = None
+        self._run_notices = notices
         if (e.pins or e.segments) and res.cubics:
             self._curve = self._curve_from_result(res)
         return self.state()
 
     def _curve_from_result(self, res):
-        """Curva editável da saída do ajuste, com as restrições à mostra: cada pin vira
-        (ou encaixa num) nó fixado e os trechos retos fixos voltam a ser retas."""
-        base = EC.from_cubics(res.cubics)
-        nodes, pinned = E.snap_pins_to_nodes(base.nodes, list(res.edits.pins))
-        lines = E.lines_from_segments(nodes, res.edits.segments_for_constraints())
-        curve = EC.rebuild(base, nodes, lines, pinned=pinned)
+        """Curva editável da saída do ajuste com as restrições À MOSTRA, sem mexer na
+        geometria (WYSIWYG: o SVG continua sendo exatamente a saída do ajuste): pin que
+        cai num nó marca o nó; trecho reto fixo volta a ser reta. Um pin fora dos nós
+        (não acontece com o ajuste atual — medido na F4.2) fica guardado à parte e
+        continua valendo como restrição."""
+        curve = EC.from_cubics(res.cubics)
+        pinned, extra = set(), []
+        for p in res.edits.pins:
+            i = min(range(len(curve.nodes)), key=lambda k: (curve.nodes[k][0] - p[0]) ** 2
+                    + (curve.nodes[k][1] - p[1]) ** 2)
+            q = curve.nodes[i]
+            if abs(q[0] - p[0]) <= 1e-6 and abs(q[1] - p[1]) <= 1e-6:
+                pinned.add(i)
+            else:
+                extra.append(p)
+        curve.pinned = pinned
+        curve.lines = set(E.lines_from_segments(curve.nodes, res.edits.segments_for_constraints()))
+        self._extra_pins = extra
+        self._run_curve = curve
         return curve
 
     @property
@@ -251,7 +297,7 @@ class Session:
         self._need_result()
         r = self._result
         m = self.metrics()
-        notices = [n.to_json() for n in r.notices]
+        notices = [n.to_json() for n in list(r.notices) + list(self._run_notices)]
         if self._curve and m["mode"] == "pocket" and m["contain"] < CONTAIN_COVERAGE:
             notices.append(diag.Notice(
                 "pocket_undercontained",
@@ -270,6 +316,7 @@ class Session:
                "nodes": [[float(b[0][0]), float(b[0][1])] for b in cub],
                "lines": sorted(self._curve.lines) if self._curve else [],
                "pinned": sorted(self._curve.pinned) if self._curve else [],
+               "extra_pins": [list(p) for p in self._extra_pins] if self._curve else [],
                "metrics": m, "notices": notices, "edited": bool(self._curve),
                "free_edits": self._free, "can_undo": bool(self._undo),
                "can_redo": bool(self._redo),
@@ -433,10 +480,11 @@ class Session:
         """Restrições correntes (objeto Edits): giro do último run + pins e segmentos
         fixos da curva editável (ou os do último run, se ela não existe)."""
         base = self._result.edits
-        if not self._curve:
+        if not self._curve or self._curve is self._run_curve:   # nada editado: as do run
             return base
         c = self._curve
         pins = [c.nodes[i] for i in sorted(c.pinned)]
+        pins += [p for p in self._extra_pins if p not in pins]
         segs = E.export_fixed_segments(c.nodes, c.pinned, c.lines, c.cubics)
         return Edits(rot_deg=base.rot_deg, center=base.center, pins=pins, segments=segs)
 

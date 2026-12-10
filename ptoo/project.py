@@ -154,3 +154,56 @@ def load_project(path):
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ProjectError("bad_project", f"{path}: not a readable project ({exc})") from None
     return Project.from_json(doc, os.path.dirname(path), where=path)
+
+
+# ----------------------------------------------------------------------------- v1
+# Sidecar `.adjust.json` da v1: {"rot_deg", "pan_mm", "center", "pins", "segments"}
+# (pins = pontos fixos em mm; segments = {a, b, line, cubic}). Os parâmetros não
+# estavam nele — viviam na linha de comando.
+
+def v1_adjust_path(image_path):
+    """`foto.jpg` → `foto.adjust.json` (onde a v1 gravava o sidecar)."""
+    return os.path.splitext(image_path)[0] + V1_SUFFIX
+
+
+def edits_from_v1_adjust(doc, where="v1 adjustment"):
+    """Sidecar da v1 (dict) → (Edits, notas em inglês). O `pan_mm` é descartado: na v1
+    ele não chegava ao SVG (plano §4.3), então ignorá-lo mantém a paridade."""
+    if not isinstance(doc, dict):
+        raise ProjectError("bad_project", f"{where}: not a v1 adjustment file")
+    try:
+        rot = float(doc.get("rot_deg", 0.0))
+        pan = float(doc.get("pan_mm", 0.0))
+        c = doc.get("center")
+        center = (float(c[0]), float(c[1])) if c is not None else None
+        pins = [(float(p[0]), float(p[1])) for p in (doc.get("pins") or [])]
+        segments = [{"a": (float(s["a"][0]), float(s["a"][1])),
+                     "b": (float(s["b"][0]), float(s["b"][1])),
+                     "line": bool(s.get("line")),
+                     "cubic": [(float(p[0]), float(p[1])) for p in s["cubic"]]}
+                    for s in (doc.get("segments") or [])]
+        if any(len(s["cubic"]) != 4 for s in segments):
+            raise ValueError("every fixed segment needs a cubic with 4 points")
+        if rot != 0.0 and center is None:
+            raise ValueError("rot_deg without a rotation center")
+        edits = Edits(rot_deg=rot, center=center if rot != 0.0 else None, pins=pins,
+                      segments=segments)
+    except (KeyError, TypeError, ValueError, IndexError) as exc:
+        raise ProjectError("bad_project", f"{where}: {exc}") from None
+    notes = []
+    if pan != 0.0:
+        notes.append(f"The v1 pan offset ({pan:g} mm) was ignored: it never changed the v1 SVG.")
+    return edits, notes
+
+
+def import_v1_adjust(path):
+    """Lê um `.adjust.json` da v1 → (Edits, notas)."""
+    path = os.path.abspath(path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        raise ProjectError("project_not_found", f"cannot read {path}") from None
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ProjectError("bad_project", f"{path}: not readable ({exc})") from None
+    return edits_from_v1_adjust(doc, where=path)

@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F4.2 — importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar.
+**Próximo passo:** F4.3 — migração dos itens de `samples/` para projetos (D6).
 
 ### Planejamento — concluído
 
@@ -382,7 +382,18 @@ consulta em `v1/` (nunca importada).
   projeto; abrir uma imagem com projeto ao lado abre o projeto. CLI: `run x.ptoo.json` (flags
   mudam só aqueles parâmetros e reaplicam as restrições); `run foto.jpg` grava o projeto mas
   nunca sobrescreve um existente (`--no-project` pula).
-- [ ] F4.2 Importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar
+- [x] F4.2 Importador do `.adjust.json` da v1 + paridade com a v1 **com** sidecar
+  — `project.edits_from_v1_adjust` / `import_v1_adjust` (`pan_mm` descartado com aviso: não
+  chegava ao SVG da v1). Golden `tests/golden/v1_sidecar_metrics.json` (v1 rodada com o
+  sidecar ao lado da foto; o conteúdo do sidecar vai dentro do golden), gerado por
+  `scratch/make_golden_sidecar.py`. Paridade **exata** em one_blade, pi_up e zoerax: métricas
+  e `d` do SVG byte a byte, pelo `Pipeline`, pela sessão e pela CLI. Abrir uma imagem com
+  sidecar e sem projeto aplica o sidecar no 1º run (como a v1), com aviso. Correção da F3.4
+  achada aqui: a curva que nasce de um run com restrições não é mais re-traçada (pins e retas
+  só são marcados) e, sem edição, as restrições reaplicadas são as do run — antes o SVG da
+  sessão divergia da saída do ajuste. Pin que não cai num nó vira marcador (`extra_pins`).
+  Os testes de leitura do sidecar da v1 têm equivalentes no importador; os de ida-e-volta não
+  se aplicam (a v2 grava projetos).
 - [ ] F4.3 Migração dos itens de `samples/` para projetos (D6)
 - [ ] F4.4 Overlay de conferência no salvar
 

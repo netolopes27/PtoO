@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> **v1 CONGELADA (dez/2026) — só referência.** Nada aqui é editado nem importado pela v2 (raiz do repo); esta pasta pode ser apagada a qualquer momento. Estado idêntico à tag `v1-final`. Para rodar: `cd v1` e use `../.venv/Scripts/python` nos comandos abaixo.
+
 **Guia ÚNICO para agentes de código** (Claude Code, Gemini CLI, ZCode, …) neste repositório.
 [CLAUDE.md](CLAUDE.md) e [GEMINI.md](GEMINI.md) são stubs que importam este arquivo e guardam
 apenas o que é específico de cada ferramenta — **conteúdo de comportamento entra AQUI** (ou nos

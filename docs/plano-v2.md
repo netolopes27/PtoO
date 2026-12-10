@@ -62,6 +62,15 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
     (EfficientSAM) e 1,14 mm (MobileSAM), contra 0,77 mm da clássica. A máscara do modelo
     (~0,23 mm/px) não ganha da clássica aqui — o refino clássico da borda continua necessário,
     e o ganho só pode aparecer nas peças difíceis (F6.2).
+  - **Causa da quebra de paridade no 5.1 (investigada):** decodificação, cinza e cantos ArUco
+    saem idênticos; a homografia muda ~4e-7 (desloca o canvas 4e-6 mm — desprezível); o que
+    muda é a **interpolação do `warpPerspective`**: com a MESMA homografia, a foto retificada
+    difere ±1 nível de cinza em 3% dos valores. Contra a bilinear exata (float64), o 4.13 erra
+    até 2,25 níveis (2,97% dos valores com erro > 0,5) e o **5.1 até 0,50** (0,008%) — o 5.1 é
+    o mais preciso. **Prova:** rodando o pipeline no 5.1 com a foto retificada pelo 4.13, o `d`
+    do SVG sai byte a byte igual ao golden da v1 nos 11 casos; nada mais no pipeline mudou.
+  - Achado à parte: o ajuste é sensível — ±1 nível de cinza em 3% dos pixels muda 79 pixels
+    da máscara e até 7 Béziers (pi_up 91 → 84), com contém e folga quase iguais.
   - Caminhos: (a) `onnxruntime` como dependência **opcional** (só para o método de IA; ~20 MB
     com protobuf/flatbuffers), mantendo o OpenCV 4.13 e a paridade exata; (b) subir o projeto
     para o OpenCV 5.1, sem dependência nova, e trocar a paridade exata por tolerância.

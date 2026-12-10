@@ -14,7 +14,7 @@
 import argparse
 import sys
 
-from ptoo import __version__
+from ptoo import __version__, target
 
 EXIT_USAGE = 2
 
@@ -35,6 +35,35 @@ def _not_implemented(name):
     return handler
 
 
+def cmd_target(args):
+    """`ptoo target`: renderiza a base de calibração (layout de target.py)."""
+    from ptoo import target_svg   # importa o OpenCV só quando precisa
+
+    page = target.A4_LANDSCAPE if args.orientation == "landscape" else target.A4_PORTRAIT
+    try:
+        layout = target.target_layout(page=page, page_margin=args.page_margin,
+                                      marker_mm=args.marker_mm, inner_pad=args.inner_pad,
+                                      dict_name=args.dict)
+    except ValueError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return EXIT_USAGE
+    n = len(layout["markers"])
+    if n > layout["capacity"]:
+        print(f"ERROR: {n} markers exceed the capacity ({layout['capacity']}) of {args.dict}. "
+              f"Use a larger --marker-mm or a larger dictionary.", file=sys.stderr)
+        return EXIT_USAGE
+    try:
+        target_svg.write_target(args.out, layout)
+    except OSError as e:
+        print(f"ERROR: cannot write {args.out}: {e.strerror or e}", file=sys.stderr)
+        return EXIT_USAGE
+    x0, y0, x1, y1 = layout["inner_rect"]
+    fmt = target.fmt_mm
+    print(f"OK: {args.out}  ({n} markers, {args.dict})")
+    print(f"    white center for the part: {fmt(x1 - x0)} x {fmt(y1 - y0)} mm")
+    return 0
+
+
 def build_parser():
     p = argparse.ArgumentParser(
         prog="ptoo",
@@ -50,8 +79,19 @@ def build_parser():
     sp = sub.add_parser("run", help="batch-process an image or project without the app")
     sp.set_defaults(func=_not_implemented("run"))
 
-    sp = sub.add_parser("target", help="write the printable calibration base (base.svg)")
-    sp.set_defaults(func=_not_implemented("target"))
+    sp = sub.add_parser(
+        "target", help="write the printable calibration base (base.svg)",
+        description="Write the printable calibration base: a frame of ArUco markers around "
+                    "a white center. Print it on A4 at 100%% scale (no 'fit to page').")
+    sp.add_argument("--out", default="base.svg", help="output SVG path (default: base.svg)")
+    sp.add_argument("--orientation", choices=["landscape", "portrait"], default="landscape")
+    sp.add_argument("--page-margin", type=float, default=10.0, help="white page margin, mm")
+    sp.add_argument("--marker-mm", type=float, default=16.0, help="marker side, mm")
+    sp.add_argument("--inner-pad", type=float, default=6.0,
+                    help="gap between the marker frame and the white center, mm")
+    sp.add_argument("--dict", default="DICT_4X4_50", choices=sorted(target.DICT_CAPACITY),
+                    help="ArUco dictionary (must match the one used to detect)")
+    sp.set_defaults(func=cmd_target)
 
     sp = sub.add_parser("mcp", help="serve the session API to AI agents over MCP (stdio)")
     sp.set_defaults(func=_not_implemented("mcp"))

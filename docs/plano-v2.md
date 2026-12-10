@@ -282,6 +282,10 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 - **D7 — Dependência da IA (F6).** Se o modelo não rodar no `cv2.dnn`, aceitar `onnxruntime`
   no venv (~20–50 MB) como primeira exceção à regra de dependências? E qual modelo (MobileSAM
   leve vs SAM 2 mais preciso) — decidido pela medição da prova de viabilidade.
+- **D9 — Texto dentro do `base.svg`.** O comentário e o rodapé de impressão da base estão em
+  pt-BR (sem acento), herdados da v1; D3 pede inglês, mas o contrato da F0.5 é o arquivo
+  **byte-idêntico**. Traduzir não muda a geometria (as bases impressas seguem detectáveis), só
+  o hash. Decidir: manter byte-idêntico ou traduzir e fixar o novo hash.
 - **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
   dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).
 
@@ -294,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F0.5 — `target.py`, `target_svg.py` e `base.svg` byte-idêntico.
+**Próximo passo:** F0.6 — checagem automatizada "v2 sem `v1/`".
 
 ### Planejamento — concluído
 
@@ -313,8 +317,8 @@ consulta em `v1/` (nunca importada).
   `tests/golden/v1_metrics.json` (11 casos; v1 determinística — duas rodadas idênticas)
 - [x] F0.4 `ptoo/geom.py` (cópia fiel) + testes nível A portados (os que dependem de funções
   do pipeline — `enforce_min_radius`, `coverage`, `homography_from_corners` — vão com a F1)
-- [ ] F0.5 `ptoo/target.py` + `ptoo/target_svg.py` + `base.svg` byte-idêntico ao da v1 (teste) +
-  `python -m ptoo target`
+- [x] F0.5 `ptoo/target.py` + `ptoo/target_svg.py` + `base.svg` byte-idêntico ao da v1 (teste) +
+  `python -m ptoo target` (SHA-256 fixado no teste; `.gitattributes` mantém o `base.svg` em LF)
 - [ ] F0.6 Checagem "v2 sem `v1/`" automatizada (teste que falha se algo da v2 citar `v1/`)
 
 ### F1 — Pipeline e sessão

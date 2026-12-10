@@ -1,0 +1,2 @@
+# base.svg é o alvo impresso: bytes exatos (LF), comparados byte a byte nos testes.
+base.svg -text

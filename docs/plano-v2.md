@@ -1,6 +1,6 @@
 # Plano da v2 — PtoO com a GUI como app principal
 
-Status: **em implementação** (F0 e F1 fechadas; F2 a seguir). Este documento é a fonte única do plano;
+Status: **em implementação** (F0, F1 e F2 fechadas; F3 a seguir). Este documento é a fonte única do plano;
 quando uma fase fechar, o que ela decidiu migra para os docs autoritativos da v2 (`design.md`,
 `manual.md`) e sai daqui.
 
@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F2.5 — **merge `v2` → `master`** (D2), com o OK do usuário; depois F3.1 (`editor.js`).
+**Próximo passo:** F3.1 — `editor.js`: seleção (clique e retângulo), mover, inserir, excluir, alças de Bézier.
 
 ### Planejamento — concluído
 
@@ -350,8 +350,8 @@ consulta em `v1/` (nunca importada).
 - [x] F2.3 Painel de parâmetros com predefinições e prévia ao vivo; barra de métricas
 - [x] F2.4 Salvar SVG
   - Conferido no navegador sobre o thermpro: a receita do golden no painel dá a mesma linha da v1 (24 Béziers, pocket 67.68 × 70.95, contém 0.9999, firme 95%) e o SVG salvo tem essa medida. Predefinições e campos do painel são dados em `ptoo/presets.py`. Imagem enviada pelo navegador não tem caminho: o SVG é baixado.
-- [ ] F2.5 Docs mínimos de uso; **merge `v2` → `master`** (D2)
-  - README (inglês) da v2 escrito; falta o merge, que espera o OK do usuário.
+- [x] F2.5 Docs mínimos de uso; **merge `v2` → `master`** (D2)
+  - README (inglês) da v2 escrito; `master` avançado até a v2 por fast-forward (local).
 
 ### F3 — App: editor
 

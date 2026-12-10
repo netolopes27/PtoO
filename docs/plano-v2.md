@@ -298,7 +298,7 @@ atualize "Próximo passo". Fase só fecha com suíte verde e a checagem "v2 roda
 (§3 regras, §4 arquitetura, §8 progresso) e `git log --oneline` do branch. A v1 de referência se
 consulta em `v1/` (nunca importada).
 
-**Próximo passo:** F1.3 — `segment_photo.py` e `segment_trace.py` + testes.
+**Próximo passo:** F1.7 — `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global.
 
 ### Planejamento — concluído
 
@@ -326,10 +326,16 @@ consulta em `v1/` (nunca importada).
 
 - [x] F1.1 `imageio.py` (unicode-safe, EXIF) + testes
 - [x] F1.2 `rectify.py` + testes sintéticos ArUco
-- [ ] F1.3 `segment_photo.py` e `segment_trace.py` + testes
-- [ ] F1.4 `maskops.py` (level, symmetry, regularize, humble) + testes
-- [ ] F1.5 `fit/` (anchored, primitives, shapes, contained) + testes
-- [ ] F1.6 `svg.py` (SVG final + overlay)
+- [x] F1.3 `segment_photo.py` e `segment_trace.py` + testes
+- [x] F1.4 `maskops.py` (level, symmetry, regularize, humble) + testes
+- [x] F1.5 `fit/` (anchored, primitives, shapes, contained) + testes
+- [x] F1.6 `svg.py` (SVG final + overlay)
+  - Também vieram `contour.py` (extração, preparo p/ impressão, métricas), `constraints.py`
+    (giro, pins, segmentos fixos) e `diag.py` (avisos com código). Cortes p/ evitar ciclos:
+    `fit/anchors.py` (âncoras) separado de `fit/anchored.py`; `fit/symmetry.py` (simetria +
+    utilidades de cúbica). Pendentes de portar (dependem do pipeline/editor): os testes da v1
+    que usam `generate_outline`, `polygon_to_svg`, `_fit_for_output`, o cache do fit, o sidecar
+    (`load/save_adjust` → F4) e `cubics_through_nodes` (F1.8).
 - [ ] F1.7 `pipeline.py`: `Params`/`Result`, estágios com cache, sem estado global
 - [ ] F1.8 `editcore.py` (núcleo puro do editor da v1) + testes
 - [ ] F1.9 `session.py` (API única, JSON) + `python -m ptoo run`

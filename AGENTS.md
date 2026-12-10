@@ -26,7 +26,9 @@ ser o app principal; a CLI vira front-end de lote do mesmo pipeline.
 ## Convenções (herdadas da v1)
 
 - **Idioma:** código em **inglês**; documentação e comentários em **português do Brasil**
-  (exceto o README, em inglês). Unidades sempre **mm**.
+  (exceto o README, em inglês). **Todo texto que o usuário vê no app é em inglês** —
+  interface, mensagens e avisos da CLI, erros, rótulos/metadados dos arquivos gravados.
+  Unidades sempre **mm**.
 - **TDD-first:** ao mudar comportamento, ajuste o teste antes. "Concluído" = suíte verde.
 - **Sem pip global:** `numpy` + `opencv-python` só no venv `./.venv/`; o resto é stdlib. Sempre
   rode com `.venv/Scripts/python`.

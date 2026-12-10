@@ -48,7 +48,8 @@ fluxo termina no SVG em mm.
   (obj W×H, pocket W×H, contém, nº de Béziers) são gravadas como **dados** em
   `tests/golden/v1_metrics.json`. A v2 é testada contra esses números com tolerância declarada;
   divergência intencional é registrada no commit com o porquê.
-- **Convenções mantidas da v1:** código em inglês, docs em pt-BR (README em inglês), unidades em
+- **Convenções mantidas da v1:** código em inglês, docs em pt-BR (README em inglês) — e, novo na
+  v2, **todo texto do app em inglês** (D3) —, unidades em
   mm, TDD-first, deps só no `./.venv/`, nunca `cv2.imread`/`cv2.imwrite` (caminhos com acento),
   mensagens de commit com o porquê.
 - **Sem dependência Python nova** além de `numpy` + `opencv-python`, salvo decisão explícita
@@ -101,7 +102,7 @@ rectify(img, dict)          ← caro, 1× por imagem
 Mudar `--min-dist` refaz só `fit` + `metrics`; é isso que viabiliza a prévia ao vivo. O cache
 vive no objeto de sessão — sem estado global.
 
-### 4.3 GUI: app web local (recomendado — D1)
+### 4.3 GUI: app web local (D1)
 
 - `python -m ptoo gui [imagem]` sobe um `ThreadingHTTPServer` em `127.0.0.1` (porta livre) e
   abre o navegador. Sem dependência nova; o front é HTML + JS (módulos ES) + SVG, sem npm/build.
@@ -177,16 +178,21 @@ Pendências herdadas do roadmap da v1 para reavaliar na v2: base escura (peça c
 `pan_mm` que hoje não tem efeito no SVG (virar efeito real ou sair), aviso de contorno tocando a
 borda da imagem, variantes de segmentação do traço.
 
-## 7. Decisões em aberto
+## 7. Decisões (fechadas em dez/2026)
 
-- **D1 — Tecnologia da GUI.** Recomendado: app web local (stdlib + HTML/JS/SVG). Alternativa:
-  PySide6.
-- **D2 — Destino de `v1/` no git.** A v2 está sendo feita no branch `v2`; `master` segue com a
-  v1 na raiz. Quando a v2 tiver o mínimo útil (fim de F2?), merge em `master`.
-- **D3 — Idioma da interface.** pt-BR (como os docs) ou inglês (como o README público).
-- **D4 — Testes do JS do editor.** Opcional via `node --test` (Node já instalado na máquina, só
-  em dev) ou sem testes de JS, mantendo a lógica crítica testada no Python.
-- **D5 — Skill `/ptoo`.** Com a calibração ao vivo no app, ela perde a função principal.
-  Descontinuar na v2 ou reescrever depois para dirigir `python -m ptoo run`.
-- **D6 — Itens já mapeados** (`images/*.svg` + `.adjust.json`). Migrar para projetos `.ptoo.json`
-  em `samples/` (via importador) ou deixar só na v1.
+- **D1 — Tecnologia da GUI: app web local** (stdlib `http.server` + HTML/JS/SVG, sem build e sem
+  dependência Python nova). PySide6 fica como plano B, só se o app web esbarrar em algo.
+- **D2 — Git:** a v2 é feita no branch `v2`; `master` segue com a v1 na raiz. Merge em `master`
+  ao **fim da F2** (abrir foto, calibrar ao vivo e salvar o SVG — o primeiro ponto em que a v2
+  substitui a v1 no uso real).
+- **D3 — Idioma: o app inteiro em inglês.** Todo texto que o usuário vê — interface, mensagens
+  e avisos da CLI, erros, rótulos e metadados dos arquivos gravados (SVG, projeto) — sai em
+  inglês, como o código e o README. Documentação em `docs/` e comentários do código seguem em
+  pt-BR (convenção herdada).
+- **D4 — Testes do JS do editor: sim, com `node --test`** (Node já instalado; dependência só de
+  desenvolvimento, o app não precisa dele para rodar). O arrastar de nós roda no navegador e é a
+  lógica mais fácil de quebrar sem perceber.
+- **D5 — Skill `/ptoo`: descontinuada na v2.** A calibração ao vivo no app faz o papel dela; fica
+  só em `v1/`. Se fizer falta, é reescrita depois sobre `python -m ptoo run`.
+- **D6 — Itens já mapeados: migrados** (fotos + `.adjust.json` → projetos `.ptoo.json` em
+  `samples/`, pelo importador da F4). As mesmas fotos alimentam o golden de paridade da F0.

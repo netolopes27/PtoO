@@ -199,3 +199,50 @@ Não vieram: a view tkinter; `--edit` (o app é o editor), `--inkscape`, `--poly
     convenção de centro de pixel do `cv2.resize` (sem ela, 3,5 px de erro no zoom de 8×).
 - **Testes:** `test_mcp` (27): protocolo, cada ferramenta na cena sintética, o mapeamento
   px ↔ mm contra o desenho e `python -m ptoo mcp` num subprocesso com uma amostra real.
+
+## F7.3 — O servidor MCP usado por um agente real
+
+Claude Code com o `.mcp.json` local fez o laço inteiro (abrir → resumo → ver → `ptoo_run` →
+`ptoo_edit` com os números da vista → `ptoo_rotate` → `ptoo_ai_points` → salvar → lote) em
+quatro cópias das amostras: Raspberry Pi, multímetro, trena e caixa USB.
+
+- **O que a sessão real mostrou sobre as peças:**
+  - **Raspberry Pi:** a clássica deixa o HDMI e o micro-USB (metal brilhante) fora do pocket com
+    *Contains* 0,9991 — o número é medido contra a peça **segmentada**. Seis cliques da IA
+    resolvem (90,4 × 59,3 mm, 46 Béziers).
+  - **Multímetro:** a clássica (e o projeto de `samples/`) fica com 69 mm de largura, contra
+    72,3 mm da peça; o único sinal era o `humble_active`. A IA com 8 cliques acerta.
+  - **Trena:** a clássica pega só o miolo da fita **sem aviso nenhum** (`firm_edge` 0,87). A
+    caixa automática da IA pega o corpo, mas deixa fora o gancho da fita; um clique nele resolve.
+  - **Caixa USB:** o preset `photo_rect` cai no `shape_fallback` (a lateral iluminada some); a
+    caixa automática da IA dá o retângulo exato (122,75 × 77,62 mm, 8 Béziers).
+- **Crash nativo da IA:** o 2º `ptoo_ai_points` (8 cliques depois de 5) derrubou o servidor
+  ("Connection closed"). No OpenCV 5.1 a mesma `Net` do decodificador morre (0xC0000409, sem
+  exceção) quando o nº de pontos cresce de < 8 para ≥ 8 entre duas chamadas; o app também
+  cairia no 7º clique. Agora há uma `Net` por nº de pontos (lida sob demanda, ~0,16 s; ficam as
+  4 últimas) — os escores saem idênticos aos de uma `Net` nova.
+- **O que atrapalhou o agente, e mudou no servidor:**
+  - o pin de um `move` só aparecia no resumo depois de um re-run; retas e `can_redo` não
+    apareciam — o resumo conta agora os pins e as retas da curva corrente e diz `can_redo`;
+  - os cliques da IA vinham duas vezes (em `params`, sem o giro e ainda presentes depois de
+    voltar ao método foto) — ficam só no bloco `ai`, no referencial da tela, e a vista os
+    desenha (+ verde = peça, × magenta = não é peça);
+  - `insert`, `delete` e `straighten` renumeram os nós sem avisar — a resposta traz
+    `note` (e `new_node` no `insert`);
+  - `region_mm` da vista vinha como `[x0, y_topo, x1, y_base]`, ao contrário do `bbox_mm` e da
+    própria entrada — agora `[x0, y0, x1, y1]` com y0 < y1;
+  - o `shape` do resumo saía sem arredondar (`infl` 4,55e-06);
+  - o lote repetia a pasta em cada linha, com `/` e `\` misturados, e o bloco `saved` inteiro —
+    com `folder`, a pasta vai uma vez e a linha leva o nome; `saved` é o caminho do SVG
+    (resposta de 4 linhas: ~2,2 → ~1,1 mil caracteres);
+  - a dica do `humble_active` e as instruções do servidor passaram a dizer que *Contains* é
+    medido contra a peça segmentada e a apontar a IA quando falta um pedaço.
+- **Ficou de fora:**
+  - **pins depois de um re-run** não caem num nó (viram `extra_pins`) e a curva passa a
+    0,1–0,3 mm deles, em foto e IA — é a lógica de restrições do pipeline, não o servidor;
+  - **falha sem aviso** da clássica (trena, HDMI do Pi): nenhum número do resumo acusa; o
+    remédio continua sendo olhar;
+  - o enquadramento padrão da vista segue o contorno, então uma peça mal segmentada sai
+    cortada — `whole=true` (agora citado na dica do `humble_active`) mostra o resto.
+- **Testes:** `test_mcp` (32) e `test_segment_ai` com o crash reproduzido num subprocesso (o
+  modelo de verdade) e uma `Net` falsa que confere uma `Net` por nº de pontos.

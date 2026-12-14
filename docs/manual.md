@@ -215,7 +215,16 @@ MCP de cada um.
 | `ptoo_batch` | roda uma pasta, sem mexer na sessão aberta: uma linha por imagem e as que pedem atenção; `save=true` grava |
 
 Cada resposta traz um resumo curto: tamanho da peça e do pocket, folga, *Contains*, nº de
-Béziers e os avisos com o código e o que fazer. Coordenadas em mm com Y para cima, como no SVG.
+Béziers, pins e retas, e os avisos com o código e o que fazer. Coordenadas em mm com Y para
+cima, como no SVG. Depois de inserir, excluir ou endireitar, a resposta avisa que os números
+dos nós mudaram: olhe de novo antes da próxima edição por número.
+
+*Contains* é medido contra a peça **segmentada**: se a segmentação perdeu um pedaço (conector
+brilhante, lado claro, gancho fino), ele continua bom. Na sessão de teste com um agente real
+(F7.3), a clássica perdeu o HDMI do Raspberry Pi e o corpo da trena sem nenhum aviso — o
+agente só achou olhando, e a IA (`ptoo_ai_points`, primeiro `[]`, depois cliques espalhados)
+resolveu as quatro peças. Na vista, os cliques aparecem como + verde (peça) e × magenta (não
+é peça).
 
 ## Projetos
 

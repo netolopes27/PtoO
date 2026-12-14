@@ -46,6 +46,8 @@ VIEW_LIMIT_PX = 2048
 VIEW_MARGIN_MM = 8.0        # folga em volta da peça no enquadramento padrão da vista
 GRID_STEPS_MM = (1, 2, 5, 10, 20, 50)
 JPEG_QUALITY = 88
+AI_POS_BGR = (60, 220, 60)      # clique da IA "é peça" (verde)
+AI_NEG_BGR = (230, 60, 230)     # clique "não é peça" (magenta; o vermelho é a segmentação)
 
 # JSON-RPC
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = (
@@ -61,7 +63,9 @@ HINTS = {
                     "small); ask for a photo from straight above, or a pen trace scan",
     "humble_flag": "an unsupported stretch (orange in ptoo_view): check it and edit nodes "
                    "there if the outline is off",
-    "humble_active": "little of the edge has visual support; check the orange stretches",
+    "humble_active": "little of the edge has visual support: look (ptoo_view whole=true); if "
+                     "a piece of the part is outside the outline (light, grey or shiny part), "
+                     "use ptoo_ai_points",
     "mask_smooth_removed_bump": "set mask_smooth_keep_bumps=true or lower mask_smooth_mm",
     "shape_fallback": "the silhouette is not the declared rounded rectangle; check "
                       "corner_radius_mm or set shape=off",
@@ -88,16 +92,19 @@ the outline that will be saved, thin red = the segmentation, orange = unsupporte
 ptoo_rotate, ptoo_ai_points -> ptoo_save. Nothing is written to disk until ptoo_save (or \
 ptoo_batch with save=true).
 
-Judge a result by the summary: contains must stay >= 0.99 (fraction of the part inside the \
-pocket), clearance (pocket - part) should be small and positive, fewer beziers is better. \
-min_dist_mm is the main lever: SMALLER = tighter pocket that contains more. Always look \
-(ptoo_view, region to zoom in) before saving: numbers alone miss a pocket that follows a \
-shadow or skips a tab.
+Judge a result by the summary: contains must stay >= 0.99 (fraction of the segmented part \
+inside the pocket), clearance (pocket - part) should be small and positive, fewer beziers is \
+better. min_dist_mm is the main lever: SMALLER = tighter pocket that contains more. Always \
+look (ptoo_view, region to zoom in) before saving: the numbers are measured against the \
+segmented part, so they stay good when the segmentation itself missed a piece of the part \
+(a shiny connector, a light side, a thin tab) or followed a shadow.
 
 Coordinates are mm with Y UP (the photo is at y <= 0), in the frame the outline is drawn in \
 (after level and rotation); ptoo_view prints the mapping. Node numbers in ptoo_view are the \
-`i` of ptoo_edit. If the segmentation misses the part (light, grey or shiny part on the white \
-paper, only a piece of it detected), use method "ai" (ptoo_ai_points).\
+`i` of ptoo_edit; insert, delete and straighten renumber them (the reply says so). If the \
+segmentation misses the part (light, grey or shiny part on the white paper, only a piece of \
+it detected), use method "ai" (ptoo_ai_points; [] first, then clicks spread over the part, \
+also on thin tabs the model left out); ptoo_view draws the clicks.\
 """
 
 
@@ -107,9 +114,11 @@ class ToolError(Exception):
 
 # ---------------------------------------------------------------------------- utilidades
 def _r(v, nd=2):
-    """Arredonda números (e listas deles) para o resumo; numpy vira Python."""
+    """Arredonda números (e listas e dicts deles) para o resumo; numpy vira Python."""
     if isinstance(v, (list, tuple)):
         return [_r(x, nd) for x in v]
+    if isinstance(v, dict):
+        return {k: _r(x, nd) for k, x in v.items()}
     if isinstance(v, (bool, np.bool_)):
         return bool(v)
     if isinstance(v, (int, np.integer)):
@@ -125,9 +134,11 @@ def _dumps(obj):
 
 
 def _changed_params(params_json):
-    """Só os parâmetros diferentes dos defaults (o resumo não repete os 20 campos)."""
+    """Só os parâmetros diferentes dos defaults (o resumo não repete os 20 campos). Os
+    cliques da IA ficam fora: vão no bloco `ai`, já no referencial da tela (aqui viriam
+    no da segmentação, sem o giro, e sobrariam depois de voltar ao método foto)."""
     base = Params().to_json()
-    return {k: v for k, v in params_json.items() if base.get(k) != v}
+    return {k: v for k, v in params_json.items() if k != "ai_points" and base.get(k) != v}
 
 
 def outline_bbox(state):
@@ -165,9 +176,16 @@ def summary(state, nodes=False):
            "nodes": len(state["nodes"]),
            "edited": state["edited"], "can_undo": state["can_undo"],
            "rot_deg": _r(state["edits"].get("rot_deg", 0.0), 3)}
-    if state["edits"].get("pins"):
-        doc["pins"] = len(state["edits"]["pins"])
-    if state.get("ai"):
+    if state.get("can_redo"):
+        doc["can_redo"] = True
+    # pins e retas da curva CORRENTE (um `move` já conta; os `edits` do run só mudam no
+    # próximo run); pin que não caiu num nó (extra_pins) segue valendo e conta também
+    pins = len(state["pinned"]) + len(state.get("extra_pins") or [])
+    if pins:
+        doc["pins"] = pins
+    if state["lines"]:
+        doc["lines"] = len(state["lines"])
+    if state.get("ai") and state["params"].get("method") == "ai":
         doc["ai"] = {"prompt": state["ai"].get("prompt"), "score": _r(state["ai"].get("score"), 3),
                      "points": _r(state.get("ai_points") or [], 2)}
     if nodes:
@@ -299,6 +317,22 @@ def _draw_nodes(out, pts, pinned):
     return drawn, labelled
 
 
+def _draw_ai_points(out, pts):
+    """Os cliques da IA: + verde (peça) e × magenta (não é peça), sobre halo escuro."""
+    h, w = out.shape[:2]
+    n = 0
+    for (x, y), lab in pts:
+        if not (0 <= x < w and 0 <= y < h):
+            continue
+        n += 1
+        c, k = (round(x), round(y)), 7
+        marker = cv2.MARKER_CROSS if lab else cv2.MARKER_TILTED_CROSS
+        cv2.drawMarker(out, c, (0, 0, 0), marker, 2 * k + 2, 5, cv2.LINE_AA)
+        cv2.drawMarker(out, c, AI_POS_BGR if lab else AI_NEG_BGR, marker, 2 * k, 2,
+                       cv2.LINE_AA)
+    return n
+
+
 def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=True,
                 whole=False, grid=True):
     """A imagem de `ptoo_view` (BGR) + o texto com o mapeamento px ↔ mm.
@@ -369,19 +403,26 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
         drawn, labelled = _draw_nodes(out, [(i, to_out(p)) for i, p in enumerate(st["nodes"])],
                                       set(st["pinned"]))
         nodes_info = {"drawn": drawn, "labelled": labelled}
+    ai_drawn = None
+    if what == "check" and st.get("ai_points"):
+        ai_drawn = _draw_ai_points(out, [(to_out(q[:2]), q[2]) for q in st["ai_points"]])
     ppm = s / mmpp
-    info = {"what": what,
-            "region_mm": _r([px0 * mmpp, -py0 * mmpp, px1 * mmpp, -py1 * mmpp], 2),
+    info = {"what": what,         # [x0, y0, x1, y1] com y0 < y1, a ordem do bbox_mm
+            "region_mm": _r([px0 * mmpp, -py1 * mmpp, px1 * mmpp, -py0 * mmpp], 2),
             "image_px": [int(out.shape[1]), int(out.shape[0])],
             "px_per_mm": _r(ppm, 3),
             "mapping": f"x_mm = {(px0 - 0.5) * mmpp:.3f} + (col + 0.5) / {ppm:.4f}; "
                        f"y_mm = {-(py0 - 0.5) * mmpp:.3f} - (row + 0.5) / {ppm:.4f}",
             "grid_mm": step, "nodes": nodes_info}
+    if ai_drawn is not None:
+        info["ai_points"] = ai_drawn
     if what == "check":
         info["legend"] = ("cyan = outline to be saved; thin red = segmentation; orange = "
                           "unsupported stretch; numbered dots = nodes (yellow = pinned; a "
                           "dot without a number had no room: zoom in); grey grid with mm "
-                          "values on the top and left edges")
+                          "values on the top and left edges"
+                          + ("; green + / magenta x = AI click on part / not part"
+                             if ai_drawn is not None else ""))
     return out, info
 
 
@@ -426,9 +467,12 @@ def run_batch(args):
     changes = _obj(args, "params")
     base = {**(_preset(preset) if preset else {}), **changes}
     save = bool(args.get("save", False))
+    folder = args.get("folder")
     rows = []
     for path in files:
-        row = {"file": path}
+        path = os.path.normpath(path)
+        # com folder, a pasta vai uma vez no topo e a linha leva só o nome (F7.3)
+        row = {"file": os.path.basename(path) if folder else path}
         ses = Session()
         try:
             got = ses.open_path(path)
@@ -442,8 +486,8 @@ def run_batch(args):
             sm = summary(st)
             row.update({"ok": True, **sm["metrics"],
                         "warnings": [w["code"] for w in sm["warnings"]]})
-            if save:
-                row["saved"] = ses.save()
+            if save:                     # o SVG; check image e projeto têm nomes fixos
+                row["saved"] = os.path.normpath(ses.save()["path"])
         except SessionError as e:
             row.update({"ok": False, "error": e.code, "message": e.message})
         except (TypeError, ValueError) as e:
@@ -451,7 +495,10 @@ def run_batch(args):
         rows.append(row)
     bad = [r["file"] for r in rows
            if not r["ok"] or not r.get("contains_ok", True) or r.get("warnings")]
-    return {"count": len(rows), "saved": save, "rows": rows, "needs_attention": bad}
+    doc = {"count": len(rows), "saved": save, "rows": rows, "needs_attention": bad}
+    if folder:
+        doc = {"folder": os.path.normpath(folder), **doc}
+    return doc
 
 
 # ---------------------------------------------------------------------------- ferramentas
@@ -637,7 +684,18 @@ class McpServer:
             return {"content": [_image_content(img), {"type": "text", "text": _dumps(info)}],
                     "isError": False}
         if name == "ptoo_edit":
-            return self._text(summary(ses.edit(dict(args))))
+            before = len(ses.state()["nodes"]) if ses.result is not None else None
+            st = ses.edit(dict(args))
+            doc = summary(st)
+            if before is not None and len(st["nodes"]) != before:
+                if args.get("op") == "insert" and isinstance(args.get("xy"), list):
+                    x, y = args["xy"]
+                    doc["new_node"] = min(range(len(st["nodes"])), key=lambda k: (
+                        st["nodes"][k][0] - x) ** 2 + (st["nodes"][k][1] - y) ** 2)
+                doc["note"] = (f"nodes renumbered ({before} -> {len(st['nodes'])}): look again "
+                               "(ptoo_view or ptoo_status nodes=true) before the next edit by "
+                               "index")
+            return self._text(doc)
         if name == "ptoo_rotate":
             return self._text(summary(ses.rotate(args.get("deg"))))
         if name == "ptoo_ai_points":

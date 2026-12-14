@@ -16,6 +16,8 @@ import hashlib
 import io
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -129,6 +131,42 @@ class TestModelFiles(unittest.TestCase):
             A.ensure_models(self.dir, download=False)
         self.assertEqual(os.listdir(self.dir), [])
 
+
+class _FakeNet:
+    """Uma cv2.dnn.Net falsa: guarda as entradas e devolve saídas do formato do SAM."""
+
+    def __init__(self, path):
+        self.path, self.fed = path, []
+
+    def setInput(self, v, k):
+        if k == "point_coords":
+            self.fed.append(v.shape[1])
+
+    def getUnconnectedOutLayersNames(self):
+        return ["masks", "iou_predictions"]
+
+    def forward(self, names):
+        return [np.zeros((1, 1, 4, 4), np.float32), np.ones((1, 1), np.float32)]
+
+
+class TestSamModelNets(unittest.TestCase):
+    def test_each_point_count_has_its_own_decoder_net(self):
+        # F7.3: a mesma Net morre no OpenCV 5.1 quando o nº de pontos cresce de < 8
+        # para ≥ 8; uma Net por nº de pontos (lidas sob demanda, poucas guardadas) evita
+        made = []
+
+        def read(path, engine=None):
+            made.append(_FakeNet(path))
+            return made[-1]
+        with mock.patch.object(cv2.dnn, "readNetFromONNX", side_effect=read):
+            m = A.SamModel({"encoder": "enc.onnx", "decoder": "dec.onnx"})
+            emb = {"embedding": None, "scale": 1.0, "size_hw": (4, 4)}
+            for n in (1, 7, 1, 9, 7):
+                m.predict(emb, [(1, 1)] * n, [1] * n)
+        decs = [net for net in made if net.path == "dec.onnx"]
+        fed = {tuple(net.fed) for net in decs}
+        self.assertEqual(fed, {(2, 2), (8, 8), (10,)})      # +1 = o ponto de enchimento
+        self.assertEqual(len(decs), 3)
 
 
 class TestModelSpecs(unittest.TestCase):
@@ -356,6 +394,22 @@ class TestRealModel(unittest.TestCase):
         for a, b in zip(bare, full):
             self.assertTrue(0.25 <= b - a <= 1.5, (bare, full))
         self.assertEqual(pl.runs["embed"], 1)
+
+    def test_growing_the_click_count_past_eight_does_not_crash(self):
+        # F7.3: no OpenCV 5.1 a mesma Net do decodificador morre (crash nativo, sem
+        # exceção) quando o nº de pontos cresce de < 8 para ≥ 8 — num subprocesso, para
+        # o crash não derrubar a suíte
+        code = ("import numpy as np\n"
+                "from ptoo import segment_ai as A\n"
+                "m = A.get_model()\n"
+                "e = m.embed(np.full((400, 500, 3), 200, np.uint8))\n"
+                "for n in (1, 7, 3, 9):\n"
+                "    m.predict(e, [(20 + 30 * i, 20 + 20 * i) for i in range(n)], [1] * n)\n"
+                "print('ok')\n")
+        env = {**os.environ, "PYTHONPATH": ROOT}
+        p = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                           env=env, timeout=120)
+        self.assertEqual((p.returncode, p.stdout.strip()), (0, "ok"), p.stderr[-2000:])
 
     def test_trena_is_found_whole(self):
         r = Pipeline(load_image(TRENA_JPG)).run(Params(method="ai"))

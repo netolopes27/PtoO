@@ -130,12 +130,30 @@ def ensure_models(directory=None, download=True, opener=urllib.request.urlopen):
 # -----------------------------------------------------------------------------
 class SamModel:
     """Codificador + decodificador carregados uma vez por processo. O `cv2.dnn.Net` não é
-    thread-safe: cada chamada segura o lock."""
+    thread-safe: cada chamada segura o lock.
+
+    Uma Net do decodificador POR Nº DE PONTOS (F7.3): no OpenCV 5.1 a mesma Net morre
+    com crash nativo (0xC0000409, sem exceção) quando o nº de pontos cresce de < 8 para
+    ≥ 8 entre duas chamadas — 7 cliques depois de 5 derrubava o processo (app ou MCP).
+    Com uma Net por tamanho a forma da entrada nunca muda; ler uma custa ~0,16 s e ficam
+    no máximo DEC_NETS_KEPT (as usadas por último)."""
+
+    DEC_NETS_KEPT = 4
 
     def __init__(self, paths):
         self._enc = cv2.dnn.readNetFromONNX(paths["encoder"], cv2.dnn.ENGINE_OPENCV)
-        self._dec = cv2.dnn.readNetFromONNX(paths["decoder"], cv2.dnn.ENGINE_OPENCV)
+        self._dec_path = paths["decoder"]
+        self._decs = {}                       # nº de pontos → Net (ordem = uso)
         self._lock = threading.Lock()
+
+    def _decoder(self, n_points):
+        net = self._decs.pop(n_points, None)
+        if net is None:
+            net = cv2.dnn.readNetFromONNX(self._dec_path, cv2.dnn.ENGINE_OPENCV)
+        self._decs[n_points] = net
+        while len(self._decs) > self.DEC_NETS_KEPT:
+            self._decs.pop(next(iter(self._decs)))
+        return net
 
     @staticmethod
     def _forward(net, feeds):
@@ -175,7 +193,7 @@ class SamModel:
                  "has_mask_input": np.zeros(1, np.float32),
                  "orig_im_size": np.array([h, w], np.float32)}
         with self._lock:
-            out = self._forward(self._dec, feeds)
+            out = self._forward(self._decoder(len(pts)), feeds)
         return out["masks"][0, 0].astype(np.float32), float(np.ravel(out["iou_predictions"])[0])
 
 

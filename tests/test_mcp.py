@@ -249,6 +249,45 @@ class TestTools(ToolCase):
         err, (msg,), _ = call(self.s, "ptoo_edit", op="explode")
         self.assertTrue((err, msg.startswith("bad_request")))
 
+    def test_summary_counts_pins_lines_and_redo_right_after_the_edit(self):
+        # F7.3: o pin de um `move` só aparecia no resumo depois de um re-run
+        self.open()
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[14.5, -9.5])
+        self.assertEqual((doc["pins"], doc.get("lines")), (1, None))
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="straighten", i=1, j=2)
+        self.assertEqual(doc["lines"], 1)
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="undo")
+        self.assertTrue(doc["can_redo"])
+        self.assertEqual((doc["pins"], doc.get("lines")), (1, None))
+        _, (doc,), _ = call(self.s, "ptoo_run", params={"min_dist_mm": 5.0})
+        self.assertEqual(doc["pins"], 1)                 # o pin segue valendo no re-run
+        self.assertNotIn("can_redo", doc)
+
+    def test_edits_that_renumber_the_nodes_say_so(self):
+        # F7.3: depois de insert/delete/straighten os números da vista mudam
+        self.open()
+        _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
+        a, b = st["node_list"][2]["xy"], st["node_list"][3]["xy"]
+        mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="insert", segment=2, xy=mid)
+        self.assertEqual(doc["new_node"], 3)
+        self.assertIn("renumbered", doc["note"])
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[14.5, -9.5])
+        self.assertNotIn("note", doc)
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="delete", i=3)
+        self.assertIn("renumbered", doc["note"])
+        self.assertNotIn("new_node", doc)
+
+    def test_numbers_are_rounded_inside_nested_objects(self):
+        self.assertEqual(M._r({"shape": "rect", "r": 1.5, "infl": 4.55e-06, "v": [1.23456]}, 2),
+                         {"shape": "rect", "r": 1.5, "infl": 0.0, "v": [1.23]})
+
+    def test_humble_hint_points_to_the_ai(self):
+        # F7.3: no multímetro claro o humble_active era o único sinal de que a clássica
+        # perdeu um pedaço da peça; a saída foi a IA
+        self.assertIn("ptoo_ai_points", M.HINTS["humble_active"])
+        self.assertIn("segmented", M.INSTRUCTIONS)
+
     def test_undercontained_warning_carries_a_hint(self):
         self.open()
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[25.0, -25.0])
@@ -276,6 +315,12 @@ class TestTools(ToolCase):
             _, (doc,), _ = call(self.s, "ptoo_ai_points", points=[[25.0, -25.0, 1]])
             self.assertEqual((doc["params"]["method"], doc["ai"]["prompt"]), ("ai", "clicks"))
             self.assertEqual(doc["ai"]["points"], [[25.0, -25.0, 1]])
+            # F7.3: os cliques só no bloco `ai` (no referencial da tela); em params eles
+            # vinham repetidos, sem o giro e ainda presentes depois de voltar à foto
+            self.assertNotIn("ai_points", doc["params"])
+            _, (doc,), _ = call(self.s, "ptoo_run", params={"method": "photo"})
+            self.assertNotIn("ai_points", doc["params"])
+            self.assertNotIn("ai", doc)
             _, (doc,), _ = call(self.s, "ptoo_ai_points", points=[])
             self.assertEqual(doc["ai"]["prompt"], "box")
             err, (msg,), _ = call(self.s, "ptoo_ai_points", points=[[1, 2, 7]])
@@ -314,12 +359,13 @@ class TestBatch(ToolCase):
         self.open(params={"min_dist_mm": 4.0})
         err, (doc,), _ = call(self.s, "ptoo_batch", folder=self.dir)
         self.assertFalse(err)
-        self.assertEqual([os.path.basename(r["file"]) for r in doc["rows"]],
-                         ["a.png", "b.png", "c.jpg"])
+        # F7.3: com folder, a pasta vai uma vez e cada linha leva só o nome do arquivo
+        self.assertEqual(doc["folder"], os.path.normpath(self.dir))
+        self.assertEqual([r["file"] for r in doc["rows"]], ["a.png", "b.png", "c.jpg"])
         a, b, c = doc["rows"]
         self.assertEqual((a["ok"], a["opened"], a["part_mm"]), (True, "image", [20.0, 30.0]))
         self.assertEqual((c["ok"], c["error"]), (False, "image_not_found"))
-        self.assertEqual(doc["needs_attention"], [c["file"]])
+        self.assertEqual(doc["needs_attention"], ["c.jpg"])
         self.assertFalse(doc["saved"])
         self.assertNotIn("a.svg", os.listdir(self.dir))
         _, (st,), _ = call(self.s, "ptoo_status")                    # sessão intacta
@@ -331,6 +377,10 @@ class TestBatch(ToolCase):
                               params={"min_dist_mm": 5.0}, save=True)
         self.assertFalse(err)
         self.assertEqual(doc["count"], 3)                  # a lista explícita leva o _overlay_
+        self.assertNotIn("folder", doc)
+        a = doc["rows"][1]
+        self.assertEqual(a["file"], os.path.normpath(os.path.join(self.dir, "a.png")))
+        self.assertEqual(a["saved"], os.path.normpath(os.path.join(self.dir, "a.svg")))
         self.assertIn("a.svg", os.listdir(self.dir))
         self.assertIn("a.ptoo.json", os.listdir(self.dir))
         _, (doc,), _ = call(self.s, "ptoo_batch", paths=[os.path.join(self.dir, "a.png")])
@@ -359,9 +409,10 @@ class TestView(ToolCase):
     def test_frames_the_part_by_default(self):
         self.open()
         info, img = self.view()
-        x0, y0, x1, y1 = info["region_mm"]
+        x0, y0, x1, y1 = info["region_mm"]                 # a ordem do bbox_mm (F7.3)
         self.assertAlmostEqual(x0, 15.0 - M.VIEW_MARGIN_MM, delta=0.5)
-        self.assertAlmostEqual(y1, -40.0 - M.VIEW_MARGIN_MM, delta=0.5)
+        self.assertAlmostEqual(y0, -40.0 - M.VIEW_MARGIN_MM, delta=0.5)
+        self.assertAlmostEqual(y1, -10.0 + M.VIEW_MARGIN_MM, delta=0.5)
         self.assertEqual(info["nodes"]["drawn"], info["nodes"]["labelled"])
         self.assertGreater(info["nodes"]["drawn"], 3)
         self.assertIn("cyan", info["legend"])
@@ -371,7 +422,7 @@ class TestView(ToolCase):
     def test_region_zoom_and_limits(self):
         self.open()
         info, _ = self.view(region=[35.0, -10.0, 30.0, -15.0], max_px=2000)     # qualquer ordem
-        self.assertEqual(info["region_mm"], [30.0, -10.0, 35.0, -15.0])
+        self.assertEqual(info["region_mm"], [30.0, -15.0, 35.0, -10.0])
         self.assertEqual(info["px_per_mm"], 64.0)                   # zoom máximo 8× o pixel
         info, _ = self.view(region=[0, 0, 50, -50], max_px=200)
         self.assertEqual(info["image_px"], [200, 200])
@@ -387,6 +438,30 @@ class TestView(ToolCase):
         for what in ("mask", "photo"):
             info, _ = self.view(what=what)
             self.assertIsNone(info["nodes"])
+
+    def test_ai_clicks_are_drawn_where_they_were_given(self):
+        # F7.3: o agente não via onde os seus cliques tinham caído
+        from ptoo import segment_ai as A
+        from ptoo.pipeline import Pipeline
+        from tests.test_segment_ai import FakeModel
+        pl = Pipeline(self.rect)
+        pl.run(Params())
+        self.open()
+        with mock.patch.object(A, "get_model",
+                               return_value=FakeModel(pl._memo["segment"][1]["mask"])):
+            call(self.s, "ptoo_ai_points", points=[[25.0, -25.0, 1], [5.0, -45.0, 0]])
+        info, img = self.view(region=[0.0, -50.0, 40.0, -5.0], nodes=False, grid=False)
+        self.assertEqual(info["ai_points"], 2)
+        self.assertIn("AI click", info["legend"])
+        m = re.match(r"x_mm = (\S+) \+ \(col \+ 0\.5\) / (\S+); "
+                     r"y_mm = (\S+) - \(row \+ 0\.5\) / (\S+)", info["mapping"])
+        ax, ppm, ay = float(m[1]), float(m[2]), float(m[3])
+        for (x, y), bgr in (((25.0, -25.0), M.AI_POS_BGR), ((5.0, -45.0), M.AI_NEG_BGR)):
+            c, r = round((x - ax) * ppm - 0.5), round((ay - y) * ppm - 0.5)
+            near = img[r - 4:r + 5, c - 4:c + 5].astype(int)
+            self.assertTrue(np.all(np.abs(near - bgr) < 60, axis=2).any(), (x, y))
+        info, _ = self.view(what="photo")
+        self.assertNotIn("ai_points", info)
 
     def test_the_mapping_text_matches_the_drawing(self):
         """O texto diz onde cada mm cai na imagem; o ciano tem de estar lá (zoom 8×)."""

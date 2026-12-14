@@ -112,7 +112,9 @@ Acly/MobileSAM) no `cv2.dnn` do OpenCV 5 (D7). Os arquivos não vão no git nem 
 baixados na 1ª vez que a IA é usada, conferidos pelo SHA-256 fixado no código, para a pasta de
 cache do usuário (`PTOO_MODEL_DIR` muda). O estágio `embed` (o codificador, ~0,5 s) é
 memoizado pela chave da retificação: cliques e parâmetros não rodam o modelo de novo; só o
-decodificador (~0,05 s por indicação).
+decodificador (~0,05 s por indicação). O decodificador tem uma `Net` **por nº de pontos**
+(as 4 últimas ficam): no OpenCV 5.1 a mesma `Net` morre com crash nativo quando o nº de
+pontos cresce de < 8 para ≥ 8 (F7.3).
 
 - **Indicação:** `Params.ai_points` = cliques `(x_mm, y_mm, 1 peça | 0 não é peça)` no
   referencial da **segmentação** (antes de nível e giro). Sem cliques, uma caixa automática que
@@ -285,17 +287,23 @@ O desenho segue de quem usa: um agente com contexto caro, que precisa **ver** pa
 - **Rodar e editar devolvem um resumo em texto**, não o estado inteiro: parâmetros diferentes
   dos defaults, métricas arredondadas com `contains_ok`, o retângulo da peça (`bbox_mm`) e os
   avisos, cada um com uma dica do que fazer (`HINTS`; teste: toda dica é de um código real).
+  Pins e retas são os da curva **corrente** (um `move` conta na hora; pin fora de nó também);
+  os cliques da IA vêm só no bloco `ai`, no referencial da tela. Uma edição que muda o nº de
+  nós (`insert`, `delete`, `straighten`) avisa em `note` que os números mudaram (`insert` dá
+  o `new_node`).
 - **Ver é uma ferramenta à parte** (`ptoo_view`), em JPEG: enquadra a peça por padrão (ou a
   foto inteira, ou uma região em mm com zoom de até 8× o pixel), com grade em mm e os nós
   numerados (os números são o `i` de `ptoo_edit`; rótulo sem espaço fica só o ponto). A curva,
   a segmentação e os trechos laranja são desenhados **depois** do zoom, com traço fino, na
   mesma convenção de centro de pixel do `cv2.resize`; o texto devolve o mapeamento px ↔ mm
-  (teste: o ciano está onde o mapeamento diz).
+  (teste: o ciano está onde o mapeamento diz) e a região em `[x0, y0, x1, y1]`, y0 < y1, como
+  o `bbox_mm`. Com o método IA, os cliques aparecem (+ verde = peça, × magenta = não é peça).
 - **Parâmetros descritos pelo painel** (`ptoo_describe_params` = `presets.ui_spec()`); `ptoo_run`
   recebe parâmetros parciais.
 - **Salvar é explícito** (`ptoo_save`, ou `save=true` no lote). `ptoo_batch` roda uma pasta (ou
   uma lista com curingas) numa sessão por arquivo, sem mexer na aberta, e devolve uma linha por
-  imagem e a lista das que pedem atenção.
+  imagem e a lista das que pedem atenção (com `folder`, a pasta vai uma vez e cada linha leva
+  só o nome do arquivo; com `save=true`, `saved` é o caminho do SVG).
 
 Ferramentas: `ptoo_open`, `ptoo_describe_params`, `ptoo_status` (com a lista de nós),
 `ptoo_run`, `ptoo_view`, `ptoo_edit`, `ptoo_rotate`, `ptoo_ai_points`, `ptoo_clear_constraints`,

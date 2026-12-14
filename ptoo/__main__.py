@@ -106,8 +106,10 @@ def cmd_run(args):
     overlay PNG e o projeto `.ptoo.json` ao lado da imagem.
 
     Com um projeto, as flags passadas mudam só aqueles parâmetros e as restrições do
-    projeto são reaplicadas; sem flags, a curva salva no projeto é usada como está.
-    Com uma imagem que já tem projeto, o projeto NÃO é sobrescrito (avisa)."""
+    projeto são reaplicadas; sem flags, a curva salva no projeto é usada como está. O
+    projeto de entrada só é regravado com `--save-project` (F9.4: rodar um projeto para
+    olhar não pode mexer nele). Com uma imagem que já tem projeto, o projeto NÃO é
+    sobrescrito (avisa)."""
     from ptoo import project as PR
     from ptoo.session import Session, SessionError   # OpenCV só quando precisa
 
@@ -117,6 +119,10 @@ def cmd_run(args):
     if args.preset:                          # a predefinição é a base; as flags vencem
         changes = {**preset_params(args.preset), **changes}
     is_project = PR.is_project_path(args.image)
+    if args.save_project and not is_project:
+        print("ERROR: --save-project needs a .ptoo.json project as input (a new project is "
+              "written next to the image unless --no-project).", file=sys.stderr)
+        return EXIT_USAGE
     ses = Session()
     project = None
     try:
@@ -126,7 +132,11 @@ def cmd_run(args):
                 ses.name = args.name
             if changes:
                 state = ses.run(ses.result.params.replace(**changes))
-            project = os.path.abspath(args.image)
+            if args.save_project:
+                project = os.path.abspath(args.image)
+            elif changes or args.name:
+                print(f"NOTE: {args.image} was not changed; pass --save-project to keep the "
+                      "new parameters in it.", file=sys.stderr)
             image = ses.image_path
         else:
             image = args.image
@@ -198,6 +208,9 @@ def _add_run_args(sp):
                     help="do not write the _overlay_<name>.png check image")
     sp.add_argument("--no-project", action="store_true",
                     help="do not write the .ptoo.json project next to the image")
+    sp.add_argument("--save-project", action="store_true",
+                    help="with a .ptoo.json project as input: write the new parameters back "
+                         "into it (by default it is left unchanged)")
     sp.add_argument("--json", action="store_true", help="print the result as JSON")
     from ptoo.presets import PRESETS
     sp.add_argument("--preset", choices=[p["id"] for p in PRESETS], metavar="NAME",

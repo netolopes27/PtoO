@@ -660,12 +660,33 @@ TOOLS = [
 TOOL_NAMES = {t["name"] for t in TOOLS}
 
 
+PKG_DIR = os.path.dirname(os.path.abspath(__file__))
+STALE_CODE = ("stale_code: the ptoo code on disk changed after this MCP server started; these "
+              "tools still run the old code. Ask the user to reconnect the ptoo MCP server "
+              "(/mcp, Reconnect) before trusting results of the change.")
+
+
+def code_fingerprint(root=PKG_DIR):
+    """(caminho, mtime, tamanho) de cada `.py` do pacote — muda quando alguém edita o código
+    depois que o servidor subiu (F9.4: o agente testava código velho sem saber)."""
+    out = []
+    for dirpath, dirnames, files in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
+        for f in sorted(files):
+            if f.endswith(".py"):
+                st = os.stat(os.path.join(dirpath, f))
+                out.append((os.path.relpath(os.path.join(dirpath, f), root),
+                            st.st_mtime_ns, st.st_size))
+    return tuple(out)
+
+
 class McpServer:
     """O estado de uma conexão: a sessão aberta + o despacho do protocolo."""
 
     def __init__(self):
         self.session = Session()
         self.initialized = False
+        self._code = code_fingerprint()
 
     # ------------------------------------------------------------ ferramentas
     def _text(self, obj, is_error=False):
@@ -747,13 +768,16 @@ class McpServer:
         if not isinstance(args, dict):
             raise _RpcError(INVALID_PARAMS, "arguments must be an object")
         try:
-            return self.call_tool(name, args)
+            result = self.call_tool(name, args)
         except SessionError as e:
-            return self._text(f"{e.code}: {e.message}", is_error=True)
+            result = self._text(f"{e.code}: {e.message}", is_error=True)
         except ToolError as e:
-            return self._text(f"bad_request: {e}", is_error=True)
+            result = self._text(f"bad_request: {e}", is_error=True)
         except (TypeError, ValueError) as e:
-            return self._text(f"bad_params: {e}", is_error=True)
+            result = self._text(f"bad_params: {e}", is_error=True)
+        if code_fingerprint() != self._code:              # F9.4: código editado depois de subir
+            result["content"].append({"type": "text", "text": STALE_CODE})
+        return result
 
     # ------------------------------------------------------------ protocolo
     def handle(self, msg):

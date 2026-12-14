@@ -213,6 +213,10 @@ claude mcp add --transport stdio --env PYTHONPATH=C:/caminho/PtoO ptoo -- C:/cam
 **Outros agentes:** o mesmo comando, argumentos e `PYTHONPATH` na configuração de servidores
 MCP de cada um.
 
+O servidor roda o código que carregou ao subir. Se o código do PtoO mudar depois disso, toda
+resposta traz um aviso `stale_code`: reconecte o servidor (no Claude Code, `/mcp` →
+*Reconnect*) antes de confiar no resultado.
+
 | Ferramenta | O que faz |
 |---|---|
 | `ptoo_open` | abre uma imagem ou um projeto e roda (imagem nova: predefinição inicial) |
@@ -254,7 +258,8 @@ SVG/métricas da última gravação.
 - `ptoo gui foto.ptoo.json` — ou só `gui foto.jpg`, se o projeto existe — reabre o app
   exatamente onde parou (a curva bit a bit).
 - `ptoo run foto.ptoo.json` regrava o SVG da curva salva. Opções de parâmetro (ou `--preset`)
-  mudam só aqueles parâmetros e rodam a detecção de novo **mantendo** as restrições.
+  mudam só aqueles parâmetros e rodam a detecção de novo **mantendo** as restrições. O projeto
+  em si **não** muda (avisa); `--save-project` grava nele os parâmetros novos.
 - `ptoo run foto.jpg` grava o projeto, mas **nunca** sobrescreve um existente (avisa:
   rode o projeto para usá-lo); `--no-project` não grava.
 - Projeto de versão mais nova que o programa é recusado com mensagem clara.

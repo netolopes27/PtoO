@@ -189,6 +189,44 @@ class ToolCase(unittest.TestCase):
         return doc
 
 
+class TestStaleCode(unittest.TestCase):
+    """F9.4: o servidor MCP roda o código que importou ao subir; editar `ptoo/` depois não
+    muda nada até reconectar — e o agente achava que testava o código novo."""
+
+    def test_fingerprint_sees_an_edit_to_a_module(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        os.makedirs(os.path.join(tmp, "fit"))
+        for rel in ("a.py", os.path.join("fit", "b.py"), "notes.txt"):
+            with open(os.path.join(tmp, rel), "w", encoding="utf-8") as fh:
+                fh.write("x = 1\n")
+        before = M.code_fingerprint(tmp)
+        self.assertEqual(M.code_fingerprint(tmp), before)
+        with open(os.path.join(tmp, "notes.txt"), "w", encoding="utf-8") as fh:
+            fh.write("not code\n")                              # só .py conta
+        self.assertEqual(M.code_fingerprint(tmp), before)
+        with open(os.path.join(tmp, "fit", "b.py"), "w", encoding="utf-8") as fh:
+            fh.write("x = 22\n")
+        self.assertNotEqual(M.code_fingerprint(tmp), before)
+
+    def test_every_tool_reply_warns_while_the_code_on_disk_is_newer(self):
+        s = M.McpServer()
+        rpc(s, "initialize", {"protocolVersion": M.PROTOCOL_VERSIONS[0]})
+        resp = rpc(s, "tools/call", {"name": "ptoo_describe_params", "arguments": {}})
+        self.assertEqual(len(resp["result"]["content"]), 1)
+        with mock.patch.object(M, "code_fingerprint", return_value=("changed",)):
+            resp = rpc(s, "tools/call", {"name": "ptoo_describe_params", "arguments": {}})
+            content = resp["result"]["content"]
+            self.assertEqual(len(content), 2)
+            json.loads(content[0]["text"])                    # a resposta segue intacta
+            self.assertTrue(content[1]["text"].startswith("stale_code:"))
+            self.assertIn("reconnect", content[1]["text"])
+            self.assertTrue(content[1]["text"].isascii())
+            resp = rpc(s, "tools/call", {"name": "ptoo_status", "arguments": {}})
+            self.assertTrue(resp["result"]["isError"])        # erro também avisa
+            self.assertTrue(resp["result"]["content"][-1]["text"].startswith("stale_code:"))
+
+
 class TestTools(ToolCase):
     def test_open_runs_the_start_preset_and_summarizes(self):
         doc = self.open()

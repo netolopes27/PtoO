@@ -323,7 +323,11 @@ sobre a stdlib (D8). Métodos: `initialize` (negocia a versão do protocolo; man
 uso para o agente), `ping`, `tools/list`, `tools/call`; notificações são ignoradas. O stdout é
 só do protocolo: durante o serviço `sys.stdout` aponta para o stderr. Erro de protocolo vira
 erro JSON-RPC; erro de uma ferramenta (`SessionError`, argumento ruim) vira resultado com
-`isError` e `código: mensagem`, que o agente lê e corrige.
+`isError` e `código: mensagem`, que o agente lê e corrige. O servidor guarda, ao subir, o
+`(caminho, mtime, tamanho)` de cada `.py` do pacote (`code_fingerprint`); se mudar, toda
+resposta de ferramenta ganha um texto a mais, `stale_code: …`, pedindo para reconectar
+(F9.4: editar `ptoo/` não muda o servidor que já está rodando, e o agente testava o código
+velho sem saber).
 
 O desenho segue de quem usa: um agente com contexto caro, que precisa **ver** para julgar.
 

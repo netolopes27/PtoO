@@ -151,7 +151,8 @@ outline itself. Paths inside it are relative, so the folder can be moved.
 - `python -m ptoo gui photo.ptoo.json` — or just `gui photo.jpg` when the project exists — opens
   the app exactly where you left it.
 - `python -m ptoo run photo.ptoo.json` writes the SVG of the saved outline. Parameter flags
-  change only those parameters and re-run the detection keeping the pins and fixed segments.
+  change only those parameters and re-run the detection keeping the pins and fixed segments;
+  the project itself is left unchanged unless you pass `--save-project`.
 - `python -m ptoo run photo.jpg` never overwrites an existing project (it prints a note);
   `--no-project` skips writing one.
 

@@ -57,9 +57,11 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   (F9.1, `bench/parts.json`) roda a IA sem cliques nas 9 peças: desde a F9.3 **todas passam**
   (5 na F9.1; zoerax com o resgate da caixa da F9.2; trena, one_blade e multi_tester_up com os
   apêndices e o `humble` desligado na IA, F9.3). Medições em [historico.md](historico.md).
-  Atritos do agente no mesmo dia: o servidor MCP roda código velho até ser reiniciado; `ptoo
-  run` num projeto regrava o projeto (mexeu em `samples/` duas vezes); as métricas são medidas
-  contra a própria segmentação (cegas ao que ela perdeu); foto recortada perde a focal do EXIF.
+  Atritos do agente no mesmo dia: o servidor MCP roda código velho até ser reiniciado (desde a
+  F9.4, avisa); `ptoo run` num projeto regravava o projeto (mexeu em `samples/` duas vezes;
+  desde a F9.4, só com `--save-project`); as métricas são medidas contra a própria segmentação
+  (cegas ao que ela perdeu — a referência de verdade vem com as medidas da F8.2); foto
+  recortada perde a focal do EXIF.
 
 ### Decisões em aberto (F8)
 
@@ -98,8 +100,7 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F9.5 — a IA como padrão (o banco está verde nas 9 peças); antes, a F9.4
-(atritos do agente); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
+**Próximo passo:** F9.5 — a IA como padrão (o banco está verde nas 9 peças); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
 banco como faixas de medida). Pedido ao usuário: mandar as fotos **sem
 recortar** (a focal do EXIF só vale na foto inteira). Em paralelo: mais pares foto + scan do
 traço (F6.2).
@@ -122,7 +123,8 @@ traço (F6.2).
   o contorno **maior** (hoje diz "menor", contra a física e o aviso `photo_tilted`)
 - [ ] F8.2 Medidas da peça como parâmetros opcionais do projeto (largura, comprimento, altura,
   altura da seção mais larga, raio): grupo *Measurements* no app, campos no MCP e na CLI; medidas
-  de paquímetro do thermpro e de 2–3 amostras como referência (trabalho físico do usuário)
+  de paquímetro do thermpro e de 2–3 amostras como referência (trabalho físico do usuário); o
+  resumo do MCP mostra pocket − medida (veio da F9.4: sem medida guardada não há referência)
 - [ ] F8.3 Pose da câmera (altura e ponto sob ela) a partir da base + EXIF, no resumo e no
   aviso; estágio `parallax`: encolhe a silhueta em direção ao ponto sob a câmera por
   (H − z)/H, antes da simetria; com a largura medida, resolve o `z` pela foto
@@ -146,7 +148,8 @@ traço (F6.2).
   e a faixa bege do multi_tester_up (na IA, `auto` = desligado); o gancho da trena entra pela
   sondagem de apêndices; 9 de 9 no banco. Abas dos USB e o entalhe entre conectores: sem falha
   no banco (as pontas dos USB dos Pi passam)
-- [ ] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem pedir; o MCP avisa
-  quando roda código mais velho que o do disco; o resumo do MCP mostra pocket − referência
+- [x] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem `--save-project`; o
+  MCP avisa (`stale_code`) quando roda código mais velho que o do disco; pocket − referência
+  passou para a F8.2, que traz a referência
 - [ ] F9.5 IA como padrão: com o banco verde nas 9 peças, o preset inicial passa a usar `ai`;
   decidir o que sobra do clássico

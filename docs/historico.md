@@ -411,3 +411,20 @@ crescimento em 0, a sondagem acha uma lasca da borda preta do thermpro (6,7 mm²
 verdade); o teste do modelo puro a desliga para medir só o modelo. Testes: `HookModel`
 (modelo falso que deixa o gancho fora da caixa) com o gancho, a sombra, a própria peça, o
 marcador solto, os candidatos longe/pequenos e os cliques, em `test_segment_ai`.
+
+## F9.4 — Atritos do agente
+
+Dois atritos do agente ao operar o PtoO, vistos no mesmo dia da F9.1:
+
+- **`ptoo run` num projeto regravava o projeto.** Rodar um projeto de `samples/` só para olhar o
+  resultado mexeu nele duas vezes (desfeito com `git checkout`). Agora o projeto de entrada
+  fica como está, com um aviso; `--save-project` grava nele os parâmetros novos (e só vale com
+  um projeto de entrada). O SVG e o overlay continuam sendo gravados, que é o que `run` faz.
+- **O servidor MCP rodava código velho sem avisar.** Ele importa `ptoo/` ao subir; depois de
+  editar o código, as ferramentas seguiam com o antigo e o agente achava que testava o novo.
+  Agora o servidor guarda o `(caminho, mtime, tamanho)` de cada `.py` do pacote (30 arquivos,
+  ~1 ms por conferência) e, se mudar, toda resposta ganha um texto `stale_code` pedindo para
+  reconectar — inclusive as de erro.
+
+O terceiro item, "o resumo do MCP mostra pocket − referência", precisa de uma referência
+guardada no projeto: passou para a F8.2, que cria os campos de medida.

@@ -184,12 +184,14 @@ class TestRunCliProject(SessionCase):
         saved = self.s.save()
         svg_before = _text(saved["path"])
         os.remove(saved["path"])
+        project_before = _text(saved["project"])
         code, out, err = run_cli(["run", saved["project"], "--json", "--no-overlay"])
         self.assertEqual(code, 0, err)
         doc = json.loads(out)
         self.assertEqual(doc["svg"], saved["path"])
         self.assertEqual(_text(saved["path"]), svg_before)   # WYSIWYG
-        self.assertEqual(doc["project"], saved["project"])
+        self.assertIsNone(doc["project"])                     # F9.4: nada a gravar nele
+        self.assertEqual(_text(saved["project"]), project_before)
         # com uma flag: só aquele parâmetro muda e o pin continua
         code, out, err = run_cli(["run", saved["project"], "--json", "--no-overlay",
                                   "--min-dist", "5"])
@@ -198,8 +200,21 @@ class TestRunCliProject(SessionCase):
         self.assertEqual(doc["params"]["min_dist_mm"], 5.0)
         self.assertEqual(doc["params"]["smooth_mm"], FAST["smooth_mm"])
         self.assertEqual(doc["edits"]["pins"], [pin])
-        self.assertEqual(_json(saved["project"])["params"]
-                         ["min_dist_mm"], 5.0)
+        # F9.4: o projeto de entrada só é regravado com --save-project (rodar um projeto
+        # de samples/ para olhar regravava o projeto, duas vezes no mesmo dia)
+        self.assertIsNone(doc["project"])
+        self.assertEqual(_text(saved["project"]), project_before)
+        self.assertIn("--save-project", err)
+        code, out, err = run_cli(["run", saved["project"], "--json", "--no-overlay",
+                                  "--min-dist", "5", "--save-project"])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["project"], saved["project"])
+        self.assertEqual(_json(saved["project"])["params"]["min_dist_mm"], 5.0)
+
+    def test_save_project_needs_a_project(self):
+        code, _, err = run_cli(["run", self.img, "--save-project"])
+        self.assertEqual(code, 2)
+        self.assertIn("--save-project", err)
 
     def test_run_missing_project(self):
         code, _, err = run_cli(["run", os.path.join(self.tmp, "none.ptoo.json")])

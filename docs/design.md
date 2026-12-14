@@ -2,7 +2,7 @@
 
 Documento autoritativo da arquitetura, das regras e das decisões da v2. O uso está em
 [manual.md](manual.md); a evolução (e as medições que decidiram cada fase) em
-[historico.md](historico.md); o que ainda está por fazer (F6 e decisões em aberto) em
+[historico.md](historico.md); o que ainda está por fazer (F6, F8 e decisões em aberto) em
 [plano-v2.md](plano-v2.md).
 
 ## O quê

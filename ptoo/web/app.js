@@ -266,7 +266,17 @@ async function runNow(opts = {}) {
     render(st);
   } catch (e) {
     showRunNotices([]);
-    notify(e.message, "error", 9000);
+    if (e.code === "ai_model_unavailable" && $("preset").value === app.ui.start_preset) {
+      // F9.5: sem o modelo (sem rede na 1ª vez), o ponto de partida cai na foto
+      applyPreset(app.ui.fallback_preset, false);
+      notify(`AI model unavailable (${e.message}). Showing the photo segmentation ` +
+             `instead; pick "${app.ui.presets.find((p) => p.id === app.ui.start_preset).label}" ` +
+             `again when the model can be ` +
+             `downloaded.`, "warn", 15000);
+      runner.again = true;
+    } else {
+      notify(e.message, "error", 9000);
+    }
   } finally {
     runner.inflight = false;
     $("busy").hidden = true;

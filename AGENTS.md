@@ -27,7 +27,7 @@ ser o app principal; a CLI de lote e o servidor MCP são adaptadores da mesma AP
 .venv/Scripts/python tests/run_tests.py           # suíte da v2 (verde = exit 0; -q = resumo)
 .venv/Scripts/python -m ptoo --help               # subcomandos: gui | run | target | mcp
 .venv/Scripts/python -m ptoo target --out base.svg   # base de calibração (A4 a 100%)
-.venv/Scripts/python -m ptoo run foto.jpg --preset photo_detailed   # SVG + overlay + projeto ao lado
+.venv/Scripts/python -m ptoo run foto.jpg --preset ai   # SVG + overlay + projeto ao lado (IA)
 ```
 
 Banco de testes da IA (F9.1; baixa o modelo na 1ª vez): `.venv/Scripts/python tests/aibench.py

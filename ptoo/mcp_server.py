@@ -69,6 +69,9 @@ HINTS = {
                     "straight above, or a pen trace scan",
     "humble_flag": "an unsupported stretch (orange in ptoo_view): check it and edit nodes "
                    "there if the outline is off",
+    "ai_fallback": "the AI model could not be loaded, so this is the photo segmentation: look "
+                   "(ptoo_view whole=true) for missing pieces; when the model is reachable "
+                   "again, ptoo_run with params={\"method\": \"ai\"}",
     "humble_active": "little of the edge has visual support: look (ptoo_view whole=true); if "
                      "a piece of the part is outside the outline (light, grey or shiny part), "
                      "use ptoo_ai_points",
@@ -98,7 +101,8 @@ perspective pushes edges that stand above the paper outward (more on the side aw
 camera), so a symmetric part can look asymmetric. For a symmetric part, set symmetry.
 
 Loop: ptoo_open (an image, or a .ptoo.json project; an image with a project next to it opens \
-the project) -> read the summary -> ptoo_view to look at the outline over the photo (cyan = \
+the project; a new image runs the AI, method "ai" with no clicks, or the photo segmentation \
+with an ai_fallback warning when the model is not available) -> read the summary -> ptoo_view to look at the outline over the photo (cyan = \
 the outline that will be saved, thin red = the segmentation, orange = unsupported stretches) \
 -> adjust with ptoo_run (parameters; ptoo_describe_params lists them), ptoo_edit (nodes), \
 ptoo_rotate, ptoo_ai_points -> ptoo_save. Nothing is written to disk until ptoo_save (or \
@@ -121,6 +125,25 @@ segmentation misses the part (light, grey or shiny part on the white paper, only
 it detected), use method "ai" (ptoo_ai_points; [] first, then clicks spread over the part, \
 also on thin tabs the model left out); ptoo_view draws the clicks.\
 """
+
+
+def _warn(code, message):
+    """Um aviso do próprio servidor, no formato dos avisos do resumo."""
+    return {"code": code, "message": message, "hint": HINTS[code]}
+
+
+def run_start(ses, changes=None):
+    """Roda uma imagem nova na predefinição inicial (a IA). Sem o modelo (sem rede na 1ª
+    vez), roda a reserva (a foto) e devolve o aviso. Devolve (estado, aviso ou None)."""
+    changes = changes or {}
+    try:
+        return ses.run({**PS.preset_params(PS.START_PRESET), **changes}), None
+    except SessionError as e:
+        if e.code != "ai_model_unavailable":
+            raise
+        st = ses.run({**PS.preset_params(PS.FALLBACK_PRESET), **changes})
+        return st, _warn("ai_fallback", f"AI model unavailable ({e.message}); ran the photo "
+                                        "segmentation instead.")
 
 
 class ToolError(Exception):
@@ -498,16 +521,20 @@ def run_batch(args):
         ses = Session()
         try:
             got = ses.open_path(path)
+            fallback = None
             if got["kind"] == "project":
                 row["opened"] = "project"
                 st = ses.run(ses.result.params.replace(**base)) if base else got["state"]
             else:
                 row["opened"] = "image"
-                st = ses.run(base if (preset or changes) else
-                             PS.preset_params(PS.START_PRESET))
+                if preset or changes:
+                    st = ses.run(base)
+                else:
+                    st, fallback = run_start(ses)
             sm = summary(st)
             row.update({"ok": True, **sm["metrics"],
-                        "warnings": [w["code"] for w in sm["warnings"]]})
+                        "warnings": [w["code"] for w in sm["warnings"]] +
+                                    (["ai_fallback"] if fallback else [])})
             if save:                     # o SVG; check image e projeto têm nomes fixos
                 row["saved"] = os.path.normpath(ses.save()["path"])
         except SessionError as e:
@@ -710,8 +737,14 @@ class McpServer:
                 if preset or changes:
                     base = _preset(preset) if preset else {}
                     st = ses.run(ses.result.params.replace(**base, **changes))
+            elif preset:
+                st = ses.run({**_preset(preset), **changes})
             else:
-                st = ses.run({**_preset(preset or PS.START_PRESET), **changes})
+                st, fallback = run_start(ses, changes)
+                doc = {"opened": got["kind"], **summary(st)}
+                if fallback:
+                    doc["warnings"].append(fallback)
+                return self._text(doc)
             return self._text({"opened": got["kind"], **summary(st)})
         if name == "ptoo_status":
             return self._text(summary(ses.state(), nodes=bool(args.get("nodes"))))

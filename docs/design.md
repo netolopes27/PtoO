@@ -299,10 +299,21 @@ os valores de cada peça; números refeitos no OpenCV 5.1 (D7; os do 4.13 estão
 | `photo_fine` | 0,9997 | −0,40 mm | segura todas, até 114 nós |
 | **`photo_detailed`** | **0,9991** | **−0,33 mm** | segura todas com menos nós; vencedora da v1 em 4 |
 
-Por isso **`START_PRESET = "photo_detailed"`** ("Photo · general") é a predefinição inicial do
-app e a 1ª da lista; os defaults puros ficam por último ("Plain defaults"). `ptoo run` sem
-opções continua nos defaults puros (paridade com a v1) e aceita `--preset`.
-`tests/test_presets_real.py` segura a escolha.
+Por isso `photo_detailed` ("Photo · general") foi a predefinição inicial do app até a F9.5.
+Os defaults puros ficam por último ("Plain defaults"). `ptoo run` sem opções continua nos
+defaults puros (paridade com a v1) e aceita `--preset`.
+
+**F9.5 — a IA como padrão.** **`START_PRESET = "ai"`** ("AI · general", a 1ª da lista) é a
+`photo_detailed` com `method: ai`. Medido contra as medidas reais (banco, `bench/parts.json`):
+a IA sem cliques acerta as **9** peças, a foto acerta **1** (o thermpro). Nas 8 amostras,
+contra a própria segmentação, a IA contém 1,0000 com corte máximo ≤ 0,40 mm e menos nós (a
+foto: contém ≥ 0,9991, corte até 1,51 mm). A foto fica como **comparação e reserva**
+(`FALLBACK_PRESET = "photo_detailed"`): abrir uma imagem nova sem o modelo disponível (sem
+rede na 1ª vez) roda a foto com aviso — no app (`fallback_preset` no `ui_spec`, quando a 1ª
+execução falha com `ai_model_unavailable` na predefinição inicial) e no MCP (`ptoo_open` e
+`ptoo_batch` sem preset: aviso `ai_fallback`). Pedir a IA de propósito sem o modelo continua
+sendo erro. `tests/test_presets_real.py` segura as duas: a foto nas amostras como antes e a IA
+nas amostras com o modelo de verdade.
 
 ## CLI
 
@@ -409,7 +420,7 @@ máscara, sem a curva que ia para o SVG.
   regrava com `.venv/Scripts/python -m tests.test_parity --write-v2-golden`, com a medição no
   commit.
 - **Amostras e predefinições:** `test_samples` (cada foto tem projeto com a receita do golden),
-  `test_presets_real` (a predefinição inicial segura as 8 amostras).
+  `test_presets_real` (a foto e, com o modelo, a IA seguram as 8 amostras).
 - **Banco de testes da IA (F9.1):** `bench/parts.json` + `tests/aibench.py`. Mede a IA **sem
   cliques** (preset inicial + método `ai`) contra a peça de verdade, não contra a própria
   segmentação: por peça, pontos que o pocket tem que conter (`point`), regiões (`rrect`: a placa
@@ -439,8 +450,8 @@ máscara, sem a curva que ia para o SVG.
 - **Empacotamento (F5.2):** `pyproject.toml` com setuptools, versão de `ptoo.__version__`,
   comando `ptoo`, `ptoo/web` como dado do pacote, Python ≥ 3.11 (piso do numpy 2.5; testado em
   3.14). Faixas: `numpy>=2.5,<3`, `opencv-python>=5.1,<6` (D7; a suíte passa com a 5.1.0.95).
-- **Predefinição inicial (F5.3):** `photo_detailed`, por medição (ver
-  [Predefinições](#predefinições)).
+- **Predefinição inicial:** `photo_detailed` na F5.3; desde a F9.5, `ai` (a mesma com a IA),
+  com a foto como comparação e reserva sem o modelo (ver [Predefinições](#predefinições)).
 - **D7 — IA no `cv2.dnn` do OpenCV 5.1, sem dependência nova (F6.1).** O OpenCV 4.13 não
   carrega os modelos do tipo SAM (o importador antigo recusa entradas de tamanho dinâmico); o
   motor novo de DNN do 5.1 carrega EfficientSAM-Ti e MobileSAM com o mesmo resultado do

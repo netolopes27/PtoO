@@ -247,6 +247,14 @@ class TestUiSpec(unittest.TestCase):
     def test_presets_are_valid_params(self):
         ids = [p["id"] for p in presets.PRESETS]
         self.assertEqual(ids[0], presets.START_PRESET)     # o app começa nela (F5.3)
+        # F9.5: a IA é o ponto de partida (9 de 9 no banco; a foto, 1 de 9) e a foto fica
+        # como comparação e reserva quando o modelo não está disponível
+        self.assertEqual(presets.preset_params(presets.START_PRESET)["method"], "ai")
+        self.assertEqual(presets.FALLBACK_PRESET, "photo_detailed")
+        self.assertNotIn("method", presets.preset_params(presets.FALLBACK_PRESET))
+        start = presets.preset_params(presets.START_PRESET)
+        self.assertEqual({k: v for k, v in start.items() if k != "method"},
+                         presets.preset_params(presets.FALLBACK_PRESET))
         self.assertIn("default", ids)                       # = `ptoo run` sem flags
         self.assertEqual(len(ids), len(set(ids)))
         for p in presets.PRESETS:
@@ -260,6 +268,7 @@ class TestUiSpec(unittest.TestCase):
         self.assertEqual(spec["contain_limit"], 0.99)
         self.assertEqual(spec["max_cut_limit"], 0.3)
         self.assertEqual(spec["start_preset"], presets.START_PRESET)
+        self.assertEqual(spec["fallback_preset"], presets.FALLBACK_PRESET)
         self.assertEqual(presets.preset_params("default"), {})
         with self.assertRaises(KeyError):
             presets.preset_params("nope")

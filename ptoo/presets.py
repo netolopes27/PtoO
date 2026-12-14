@@ -18,9 +18,16 @@
 # deixam o pocket MENOR que a peça em 5 das 8 (até −1,08 mm na trena); a
 # "detailed" é a mais robusta com poucos nós — contém ≥ 0,998 em todas, folga
 # ≥ −0,26 mm (−0,33 no OpenCV 5.1, igual à da receita vencedora da v1 nele) — e
-# é a vencedora da v1 em 4 delas. Por isso é a predefinição
-# INICIAL do app (START_PRESET, a 1ª da lista). `ptoo run` sem flags continua nos
-# defaults puros (paridade com a v1); `--preset` escolhe uma destas.
+# é a vencedora da v1 em 4 delas. Por isso foi a predefinição
+# INICIAL do app até a F9.5. `ptoo run` sem flags continua nos defaults puros
+# (paridade com a v1); `--preset` escolhe uma destas.
+#
+# F9.5 — a IA como padrão: a predefinição inicial (START_PRESET, a 1ª da lista) é a
+# "detailed" com `method: ai`. No banco de medidas reais (bench/parts.json) a IA sem
+# cliques acerta as 9 peças e a foto, 1 (o thermpro); nas 8 amostras a IA contém
+# 1,0000 com corte máximo ≤ 0,40 mm (a foto chegava a 1,51). A foto fica como
+# comparação e como RESERVA (FALLBACK_PRESET): abrir uma foto sem o modelo disponível
+# (sem rede na 1ª vez) roda a foto com um aviso em vez de falhar.
 # =============================================================================
 
 from ptoo import pipeline as PL
@@ -107,14 +114,20 @@ GROUPS = [
 
 _BASE = {"shadow": "remove", "smooth_mm": 2.5, "pocket_eps_mm": 0.0, "mask_smooth_mm": 2.0}
 
-START_PRESET = "photo_detailed"
+START_PRESET = "ai"
+FALLBACK_PRESET = "photo_detailed"     # sem o modelo da IA
 
 PRESETS = [
+    {"id": "ai", "label": "AI · general",
+     "params": {**_BASE, "method": "ai", "min_dist_mm": 10.0, "mask_smooth_keep_bumps": True},
+     "help": "The starting point: a model finds the whole part, no clicks needed (it found "
+             "all 9 test parts against their real measurements). Click on the part with the "
+             "AI tool only if a piece is missing."},
     {"id": "photo_detailed", "label": "Photo · general",
      "params": {**_BASE, "min_dist_mm": 10.0, "mask_smooth_keep_bumps": True},
-     "help": "The starting point for a photo: the pocket held every sample part with few "
-             "nodes. Good for parts with buttons, connectors and tabs (v1 winners: "
-             "multimeter, Raspberry Pi)."},
+     "help": "The photo segmentation without the AI model (for comparison, or when the model "
+             "is not available): the pocket held every sample part with few nodes (v1 "
+             "winners: multimeter, Raspberry Pi)."},
     {"id": "photo_tight", "label": "Photo · tight pocket",
      "params": {**_BASE, "min_dist_mm": 4.0, "mask_smooth_keep_bumps": True},
      "help": "Simple rounded parts photographed with a shadow (v1 winner: thermpro)."},
@@ -147,5 +160,6 @@ def preset_params(preset_id):
 def ui_spec():
     """O que o front precisa para montar o painel: grupos, defaults e predefinições."""
     return {"groups": GROUPS, "defaults": PL.Params().to_json(), "presets": PRESETS,
-            "start_preset": START_PRESET, "contain_limit": CONTAIN_COVERAGE,
+            "start_preset": START_PRESET, "fallback_preset": FALLBACK_PRESET,
+            "contain_limit": CONTAIN_COVERAGE,
             "max_cut_limit": MAX_CUT_WARN_MM}

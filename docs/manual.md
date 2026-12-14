@@ -66,9 +66,12 @@ em *ArUco dictionary* (`--dict` na CLI).
 Abre no navegador, só neste computador (`http://127.0.0.1:<porta>`). *Open image…* (ou arrastar
 um arquivo para a área de desenho) abre uma foto, um scan ou um projeto.
 
-- **Predefinições.** Uma foto nova começa em **Photo · general** — a que, medida nas fotos de
-  exemplo, deu um pocket que contém todas as peças com poucos nós (ver
-  [design.md §Predefinições](design.md#predefinições)). As outras:
+- **Predefinições.** Uma foto nova começa em **AI · general**: a IA acha a peça inteira sem
+  cliques (acertou as 9 peças de teste contra as medidas reais; ver
+  [design.md §Predefinições](design.md#predefinições)). Sem o modelo — sem rede na primeira
+  vez —, o app cai em **Photo · general** (a segmentação da foto, que segura as peças das
+  fotos de exemplo com poucos nós) e avisa; escolha *AI · general* de novo quando o modelo
+  puder ser baixado. As outras:
   *Photo · tight pocket* (peças arredondadas simples), *Photo · fine detail* (peças pequenas com
   detalhe fino; mais nós), *Photo · rounded rectangle* (caixas: informe o raio de canto medido),
   *Pen trace* (scan do traço) e *Plain defaults* (os defaults puros, iguais aos da CLI sem
@@ -219,7 +222,7 @@ resposta traz um aviso `stale_code`: reconecte o servidor (no Claude Code, `/mcp
 
 | Ferramenta | O que faz |
 |---|---|
-| `ptoo_open` | abre uma imagem ou um projeto e roda (imagem nova: predefinição inicial) |
+| `ptoo_open` | abre uma imagem ou um projeto e roda (imagem nova: predefinição inicial, a IA; sem o modelo, a foto com o aviso `ai_fallback`) |
 | `ptoo_describe_params` | os parâmetros e as predefinições, como no painel |
 | `ptoo_status` | o resumo; `nodes=true` lista os nós (índice, posição, pin, reta) |
 | `ptoo_run` | roda de novo com parâmetros parciais ou outra predefinição |
@@ -338,4 +341,5 @@ Cada aviso tem um **código** estável (aparece ao lado da mensagem no app e no 
 | `fixed_segment_ignored` / `_not_spliced` / `_not_emitted` | um segmento fixo não pôde ser aplicado (pontas no mesmo vértice, ou o contorno novo se afastou demais dele) | refaça o trecho no editor |
 | `ai_low_confidence` | o modelo não tem certeza da peça (confiança < 0,85) | confira o contorno; clique em vários pontos da peça |
 | `ai_model_downloaded` | o modelo da IA foi baixado agora (arquivo e pasta na mensagem) | — |
+| `ai_fallback` | (MCP; no app, uma nota) o modelo não pôde ser carregado ao abrir uma imagem nova, então rodou a foto | confira se faltou pedaço; com o modelo de volta, rode a IA |
 | `v1_adjust_imported` / `v1_pan_ignored` / `v1_adjust_unreadable` | sidecar da v1 aplicado / pan descartado / sidecar ilegível | salve para gravar o projeto |

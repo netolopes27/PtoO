@@ -51,8 +51,10 @@ marks a spot that is not part). The model (~45 MB) is downloaded and checked on 
 The app opens in your browser (it runs only on this computer, at `http://127.0.0.1:<port>`).
 
 - **Open image…** (or drop a file on the view) loads a photo or a pen-trace scan.
-- A new photo starts on the **Photo · general** preset (on the sample photos it gave a pocket
-  that holds the part with few nodes). Pick another **preset** if one fits your part better,
+- A new photo starts on the **AI · general** preset: a model (MobileSAM, ~45 MB, downloaded on
+  first use) finds the whole part with no clicks. Without the model (no network the first
+  time) it falls back to **Photo · general** and says so. Pick another **preset** if one fits
+  your part better,
   then adjust the parameters: every change re-runs the detection and redraws the outline (cyan)
   over the rectified photo. The dashed magenta line is the silhouette the pocket was fitted to;
   **Mask overlay** shows the raw segmentation.

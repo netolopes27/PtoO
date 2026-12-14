@@ -428,3 +428,27 @@ Dois atritos do agente ao operar o PtoO, vistos no mesmo dia da F9.1:
 
 O terceiro item, "o resumo do MCP mostra pocket − referência", precisa de uma referência
 guardada no projeto: passou para a F8.2, que cria os campos de medida.
+
+## F9.5 — A IA como padrão
+
+Com o banco verde nas 9 peças, a predefinição inicial passou a ser **AI · general** (`ai`): a
+`photo_detailed` com `method: ai`. Medido antes da troca:
+
+| | banco (medidas reais) | amostras: contém | amostras: corte máximo | amostras: nós |
+|---|---|---|---|---|
+| Photo · general (foto) | 1 de 9 (só o thermpro) | 0,9991–1,0000 | até 1,51 mm (multi_tester_down) | 17–98 |
+| AI · general (IA, sem cliques) | **9 de 9** | **1,0000** nas 8 | **≤ 0,40 mm** (pi_down) | 17–80 |
+
+As colunas das amostras são contra a própria segmentação; o banco é contra a peça de verdade —
+por isso a foto parece boa nas amostras e erra 8 das 9 peças no banco (metade do multímetro,
+a trena sem 25 mm, o zoerax sem a cabeça).
+
+**O que sobra da foto:** comparação e reserva. Sem o modelo (sem rede na primeira vez), abrir
+uma imagem nova roda a foto com aviso em vez de falhar: no app, quando a primeira execução
+falha com `ai_model_unavailable` na predefinição inicial (conferido no navegador, com o modelo
+fora e a rede bloqueada); no MCP, `ptoo_open`/`ptoo_batch` sem preset devolvem o aviso
+`ai_fallback`. Pedir a IA de propósito sem o modelo continua sendo erro. A IA ainda usa a foto
+por dentro (a caixa nasce dela e a borda cresce por ela). A CLI sem `--preset` segue nos
+defaults puros da foto (paridade com a v1, D6). Testes: a IA nas 8 amostras com o modelo de
+verdade (contém ≥ 0,9999, corte ≤ 0,45 mm, folga ≥ −0,15 mm), a foto nas amostras como
+reserva, a reserva no MCP com um modelo que falha, e o MCP abrindo com um modelo falso.

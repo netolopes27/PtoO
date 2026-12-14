@@ -21,6 +21,8 @@ from ptoo import project as PR
 from ptoo.imageio import load_image
 from ptoo.pipeline import Params, Pipeline
 from tests.test_parity import ROOT
+from tests.test_segment_ai import _real_model_dir
+from unittest import mock
 
 PER_PART = ("val_frac", "symmetry", "corner_radius_mm")
 MIN_CONTAIN = 0.998          # medido: 0,9991 (pi_up) no OpenCV 5.1; 0,9983 (trena) no 4.13
@@ -30,11 +32,18 @@ TIGHT_MIN_CONTAIN = 0.998    # F8.1, medido com keep_bumps: 0,9986 (trena); sem 
 TIGHT_MAX_CUT_MM = 1.0       # F8.1, medido com keep_bumps: 0,92 mm (trena); sem ele, 17,7 mm (Pi)
 
 
+AI_MIN_CONTAIN = 0.9999      # F9.5, medido: 1,0000 nas 8
+AI_MAX_CUT_MM = 0.45         # F9.5, medido: 0,40 mm (pi_down); a foto chegava a 1,51
+AI_MIN_CLEARANCE_MM = -0.15  # F9.5, medido: −0,10 mm (trena)
+
+
 class TestStartPresetOnSamples(unittest.TestCase):
+    """A predefinição da FOTO — inicial até a F9.5, hoje a reserva sem o modelo."""
+
     @classmethod
     def setUpClass(cls):
         cls.metrics = {}
-        base = presets.preset_params(presets.START_PRESET)
+        base = presets.preset_params(presets.FALLBACK_PRESET)
         for f in sorted(glob.glob(os.path.join(ROOT, "samples", "*.ptoo.json"))):
             proj = PR.load_project(f)
             per_part = {k: getattr(proj.params, k) for k in PER_PART}
@@ -48,6 +57,31 @@ class TestStartPresetOnSamples(unittest.TestCase):
                 self.assertEqual(m["mode"], "pocket")
                 self.assertGreaterEqual(m["contain"], MIN_CONTAIN)
                 self.assertGreaterEqual(min(m["clearance_mm"]), MIN_CLEARANCE_MM)
+
+
+@unittest.skipUnless(_real_model_dir(), "MobileSAM model files not available locally")
+class TestAiStartPresetOnSamples(unittest.TestCase):
+    """F9.5: a predefinição inicial (IA, sem cliques) nas 8 amostras. Contra a própria
+    segmentação — as medidas reais estão no banco (bench/parts.json, test_aibench)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.metrics = {}
+        base = presets.preset_params(presets.START_PRESET)
+        with mock.patch.dict(os.environ, {"PTOO_MODEL_DIR": _real_model_dir()}):
+            for f in sorted(glob.glob(os.path.join(ROOT, "samples", "*.ptoo.json"))):
+                proj = PR.load_project(f)
+                per_part = {k: getattr(proj.params, k) for k in PER_PART}
+                p = Params().replace(**{**base, **per_part})
+                cls.metrics[os.path.basename(f)] = Pipeline(load_image(proj.image)).run(p).metrics
+
+    def test_every_sample_is_held_with_shallow_cuts(self):
+        self.assertEqual(len(self.metrics), 8)
+        for name, m in self.metrics.items():
+            with self.subTest(sample=name):
+                self.assertGreaterEqual(m["contain"], AI_MIN_CONTAIN)
+                self.assertLessEqual(m["max_cut_mm"], AI_MAX_CUT_MM)
+                self.assertGreaterEqual(min(m["clearance_mm"]), AI_MIN_CLEARANCE_MM)
 
 
 class TestTightPresetOnSamples(unittest.TestCase):

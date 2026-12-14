@@ -152,6 +152,9 @@ class TestProtocol(unittest.TestCase):
                         src += fh.read()
         codes = set(re.findall(r'(?:warn|Notice)\(\s*"([a-z_]+)"', src))
         self.assertTrue(codes)
+        # e os avisos do próprio servidor (F9.5: ai_fallback), emitidos por `_warn`
+        with open(os.path.join(ROOT, "ptoo", "mcp_server.py"), encoding="utf-8") as fh:
+            codes |= set(re.findall(r'\b_warn\(\s*"([a-z_]+)"', fh.read()))
         self.assertEqual(set(M.HINTS) - codes, set())
 
     def test_describe_params_is_the_panel(self):
@@ -177,9 +180,20 @@ class ToolCase(unittest.TestCase):
             fh.write(encode_png(self.rect))
         self.patch = fake_rectify(self.rect)
         self.patch.start()
+        # F9.5: abrir roda a IA (a predefinição inicial) — com um modelo falso que acha a
+        # peça como a segmentação da foto
+        from ptoo import segment_ai as A
+        from ptoo.pipeline import Pipeline
+        from tests.test_segment_ai import FakeModel
+        pl = Pipeline(self.rect)
+        pl.run(Params())
+        self.model = FakeModel(pl._memo["segment"][1]["mask"])
+        self.model_patch = mock.patch.object(A, "get_model", return_value=self.model)
+        self.model_patch.start()
         self.s = M.McpServer()
 
     def tearDown(self):
+        self.model_patch.stop()
         self.patch.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
@@ -228,6 +242,27 @@ class TestStaleCode(unittest.TestCase):
 
 
 class TestTools(ToolCase):
+    def test_open_falls_back_to_the_photo_when_the_model_is_unavailable(self):
+        from ptoo import segment_ai as A
+        with mock.patch.object(A, "get_model",
+                               side_effect=A.ModelUnavailableError("offline")):
+            doc = self.open()
+        self.assertNotIn("method", doc["params"])                   # a foto
+        self.assertEqual(doc["params"], {k: v for k, v in
+                                         PS.preset_params(PS.FALLBACK_PRESET).items()
+                                         if Params().to_json()[k] != v})
+        codes = [w["code"] for w in doc["warnings"]]
+        self.assertIn("ai_fallback", codes)
+        w = doc["warnings"][codes.index("ai_fallback")]
+        self.assertIn("offline", w["message"])
+        self.assertTrue(w["hint"])
+        # pedir a IA de propósito (preset) continua sendo erro: nada de trocar calado
+        with mock.patch.object(A, "get_model",
+                               side_effect=A.ModelUnavailableError("offline")):
+            err, (msg,), _ = call(self.s, "ptoo_open", path=self.img, preset=PS.START_PRESET)
+        self.assertTrue(err)
+        self.assertTrue(msg.startswith("ai_model_unavailable"))
+
     def test_open_runs_the_start_preset_and_summarizes(self):
         doc = self.open()
         self.assertEqual((doc["opened"], doc["name"]), ("image", "peça"))

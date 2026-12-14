@@ -84,8 +84,10 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 - **Ponto de partida sem cliques (F9.2):** caixa da região que difere do papel (não da clássica),
   a caixa do miolo inteiro, ou repetir com cliques espalhados quando o apoio visual for baixo.
   Decidir medindo no banco.
-- **O que sobra do método clássico:** comparação e fallback (sem modelo baixado), ou sai da
-  interface. Decidir na F9.5.
+- **O que sobra do método clássico:** decidido na F9.5 — fica como comparação e reserva sem o
+  modelo (a IA ainda usa a clássica para nascer a caixa e crescer a borda). Tirar da interface
+  só quando houver um motivo medido; a CLI sem `--preset` segue nos defaults puros da foto
+  (paridade com a v1, D6) enquanto `v1/` existir.
 
 ## 2. Roadmap herdado da v1 (o que sobrou)
 
@@ -100,8 +102,9 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F9.5 — a IA como padrão (o banco está verde nas 9 peças); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
-banco como faixas de medida). Pedido ao usuário: mandar as fotos **sem
+**Próximo passo:** F8.2 — as medidas da peça (campos no projeto, no app, no MCP e na CLI; o
+resumo do MCP mostra pocket − medida) e as medidas de paquímetro do usuário, que entram no banco
+como faixas de medida; com elas, peças novas no banco. Pedido ao usuário: mandar as fotos **sem
 recortar** (a focal do EXIF só vale na foto inteira). Em paralelo: mais pares foto + scan do
 traço (F6.2).
 
@@ -110,8 +113,8 @@ traço (F6.2).
 - [x] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
 - [x] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
-- [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão → decidido pelo
-  usuário (a IA vira o método único); a medição passa a ser a da F9.1
+- [x] F6.4 Medição contra a segmentação clássica; decidir se vira padrão → decidido pelo
+  usuário (a IA vira o método único); medido no banco da F9.1, padrão desde a F9.5
 
 ### F8 — Medidas e perspectiva
 
@@ -151,5 +154,5 @@ traço (F6.2).
 - [x] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem `--save-project`; o
   MCP avisa (`stale_code`) quando roda código mais velho que o do disco; pocket − referência
   passou para a F8.2, que traz a referência
-- [ ] F9.5 IA como padrão: com o banco verde nas 9 peças, o preset inicial passa a usar `ai`;
-  decidir o que sobra do clássico
+- [x] F9.5 IA como padrão: o preset inicial é `ai` ("AI · general"; banco: IA 9 de 9, foto 1 de
+  9); a foto fica como comparação e reserva sem o modelo (app e MCP caem nela com aviso)

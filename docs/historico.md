@@ -383,3 +383,31 @@ clara no branco e também sombra — por isso só cresce a caixa, nunca é borda
 lateral direita (~2,5 mm do corpo): borda, F9.3. Testes: modelo falso que para numa linha
 interna (`StallingModel`), resgate pela região que toca a máscara, sombra rente sem resgate e
 `paper_difference` vendo creme no branco, em `test_segment_ai`.
+
+## F9.3 — Bordas que a IA deixava de fora
+
+Depois da F9.2, três peças falhavam no banco. Olhando máscara por máscara (modelo, clássica,
+diferença ao papel), duas das falhas não eram do modelo:
+
+- **multi_tester_up** (faixa bege da lateral direita, 1,5 mm) e **one_blade** (topo da cabeça
+  verde, 0,8 mm): a máscara do modelo tinha a peça inteira; quem cortava era o `humble` (`auto`),
+  que troca por cordas a borda sem contraste em **cinza** — bege no branco e verde-claro na
+  sombra quase não têm. Com `humble` desligado na IA, as duas passam e nenhuma outra muda além
+  de décimos (multi_tester_down 72,70 → 73,04 mm de largura, dentro da faixa).
+- **trena** (gancho da fita, 4,7 mm para fora, 1,5 mm de largura): o modelo, com a caixa,
+  deixa o gancho de fora.
+
+Para o gancho, medido no banco:
+
+| Variante | trena | outras peças |
+|---|---|---|
+| crescer pela **cor** (croma Lab > 12/20, até 6 mm, ligada à máscara) | o gancho continua fora; +4,8 mm de largura | one_blade +860 mm² (a sombra é colorida no papel azulado) |
+| **perguntar ao modelo** com um ponto só em cada região muito diferente do papel (Lab > 35) perto da máscara; aceitar objeto pequeno (≤ 2 % da peça), novo e colado | gancho inteiro (13,3 mm², confiança 0,90); 65,0 mm de altura | nada entra |
+
+Na sombra, o modelo devolve o papel inteiro (34 018 mm²) ou a própria peça — as duas respostas
+ficam de fora pelo tamanho. O resultado não muda com limiar 25, 35 ou 45 nem com tamanho
+máximo de 2 % ou 5 %: em todos, só o gancho entra. Banco: **9 de 9**. Com a faixa de
+crescimento em 0, a sondagem acha uma lasca da borda preta do thermpro (6,7 mm², peça de
+verdade); o teste do modelo puro a desliga para medir só o modelo. Testes: `HookModel`
+(modelo falso que deixa o gancho fora da caixa) com o gancho, a sombra, a própria peça, o
+marcador solto, os candidatos longe/pequenos e os cliques, em `test_segment_ai`.

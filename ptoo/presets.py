@@ -53,7 +53,8 @@ GROUPS = [
         {"key": "humble", "label": "Unsupported edges", "kind": "choice",
          "method": ["photo", "ai"],
          "choices": [["auto", "Auto"], ["on", "Always chord"], ["off", "Never"]],
-         "help": "Replace edge stretches without visual support by straight chords."},
+         "help": "Replace edge stretches without visual support by straight chords. "
+                 "With AI, auto = off (the model edge does not need grey contrast)."},
         {"key": "trace_smooth_mm", "label": "Pen line cleanup", "kind": "number",
          "method": ["trace"], "unit": "mm", "min": 0, "max": 3, "step": 0.1,
          "help": "Removes hatching and retrace jitter from the pen line."},

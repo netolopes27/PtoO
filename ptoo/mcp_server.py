@@ -208,6 +208,8 @@ def summary(state, nodes=False):
                      "points": _r(state.get("ai_points") or [], 2)}
         if state["ai"].get("rescued"):      # F9.2: lados da caixa crescidos pela diferença ao papel
             doc["ai"]["rescued"] = list(state["ai"]["rescued"])
+        if state["ai"].get("appendages"):   # F9.3: saliências finas confirmadas pelo modelo
+            doc["ai"]["appendages"] = state["ai"]["appendages"]
     if nodes:
         pinned, lines = set(state["pinned"]), set(state["lines"])
         doc["node_list"] = [{"i": i, "xy": _r(p, 2), **({"pinned": True} if i in pinned else {}),

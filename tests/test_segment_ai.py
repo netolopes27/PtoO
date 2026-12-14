@@ -310,6 +310,93 @@ class TestSegmentAi(unittest.TestCase):
         self.assertTrue(notes[0].message.isascii())
 
 
+class HookModel(FakeModel):
+    """O SAM de verdade numa trena: com a caixa, devolve o corpo e deixa de fora o gancho fino;
+    com um ponto só, devolve o objeto sob ele — o gancho, o corpo, ou o papel inteiro (o que
+    ele faz num ponto de sombra)."""
+
+    def __init__(self, body, hook, score=0.99):
+        super().__init__(cv2.bitwise_or(body, hook), score)
+        self.body, self.hook = body, hook
+        self.point_calls = 0
+
+    def predict(self, emb, points_px=(), labels=(), box_px=None):
+        if box_px is not None:
+            self.calls.append({"points": [], "labels": [], "box": box_px})
+            m = self.body
+        else:
+            self.point_calls += 1
+            x, y = (int(round(v)) for v in points_px[0])
+            m = (self.hook if self.hook[y, x] else self.body if self.body[y, x]
+                 else np.full_like(self.body, 255))
+        return np.where(m > 0, 5.0, -5.0).astype(np.float32), self.score
+
+
+class TestAppendages(unittest.TestCase):
+    """F9.3: saliência fina que o modelo deixa de fora com a caixa (gancho da trena)."""
+
+    def setUp(self):
+        self.body = np.zeros((400, 600), np.uint8)
+        cv2.rectangle(self.body, (150, 120), (450, 320), 255, -1)
+        self.hook = np.zeros_like(self.body)
+        cv2.rectangle(self.hook, (160, 80), (172, 119), 255, -1)     # 1,5 × 5 mm, colado
+        self.model = HookModel(self.body, self.hook)
+        self.emb = self.model.embed(self.body)
+
+    def run_ai(self, strong, points=()):
+        return A.segment_ai(self.emb, self.model, MMPP, points=points, classic_mask=self.body,
+                            band_mm=0.0, strong_mask=strong)
+
+    def test_a_thin_part_the_box_misses_is_asked_to_the_model_and_added(self):
+        mask, rep = self.run_ai(self.hook)
+        self.assertTrue(np.array_equal(mask, cv2.bitwise_or(self.body, self.hook)))
+        self.assertEqual(rep["appendages"], 1)
+
+    def test_shadow_the_model_calls_paper_is_left_out(self):
+        shadow = np.zeros_like(self.body)
+        cv2.rectangle(shadow, (452, 140), (500, 300), 255, -1)       # rente ao corpo
+        mask, rep = self.run_ai(shadow)
+        self.assertTrue(np.array_equal(mask, self.body))
+        self.assertEqual(rep["appendages"], 0)
+        self.assertEqual(self.model.point_calls, 1)
+
+    def test_a_spot_the_model_calls_the_part_itself_adds_nothing(self):
+        # mancha escura dentro da faixa e um ponto que cai no próprio corpo (sem área nova)
+        inner = np.zeros_like(self.body)
+        cv2.rectangle(inner, (300, 322), (330, 330), 255, -1)
+        self.model.body = cv2.bitwise_or(self.body, inner)            # o modelo diz: é o corpo
+        mask, rep = self.run_ai(inner)
+        self.assertEqual(rep["appendages"], 0)
+
+    def test_an_object_that_does_not_touch_the_part_is_left_out(self):
+        # um marcador ArUco a 3 mm da peça: objeto pequeno e novo, mas solto
+        marker = np.zeros_like(self.body)
+        cv2.rectangle(marker, (474, 200), (500, 226), 255, -1)
+        self.model.hook = marker
+        mask, rep = self.run_ai(marker)
+        self.assertTrue(np.array_equal(mask, self.body))
+        self.assertEqual(rep["appendages"], 0)
+
+    def test_far_and_tiny_spots_are_not_asked(self):
+        spots = np.zeros_like(self.body)
+        cv2.rectangle(spots, (10, 10), (60, 60), 255, -1)             # a mais de 8 mm
+        spots[100, 300] = 255                                          # menor que 0,5 mm²
+        _, rep = self.run_ai(spots)
+        self.assertEqual((rep["appendages"], self.model.point_calls), (0, 0))
+
+    def test_clicks_are_not_probed(self):
+        _, rep = self.run_ai(self.hook, points=((300 * MMPP, -200 * MMPP, 1),))
+        self.assertEqual((rep["appendages"], self.model.point_calls), (0, 1))
+
+    def test_strong_difference_sees_a_dark_tip_and_not_a_soft_shadow(self):
+        flat = np.full((300, 400, 3), 235, np.uint8)
+        flat[100:200, 120:140] = (40, 90, 160)                       # latão escuro
+        flat[100:200, 200:260] = 205                                  # sombra suave
+        m = A.strong_difference(flat, 8.0)
+        self.assertTrue(m[150, 130] > 0)
+        self.assertEqual(m[150, 230], 0)
+
+
 # -----------------------------------------------------------------------------
 # B. Pipeline e sessão com o modelo falso
 # -----------------------------------------------------------------------------
@@ -351,6 +438,15 @@ class TestAiParams(unittest.TestCase):
 
 
 class TestAiPipeline(AiPipelineCase):
+    def test_unsupported_edge_rewrite_is_off_for_ai_unless_asked(self):
+        # F9.3: as cordas do `humble` cortavam o que o modelo achou (a faixa bege do
+        # multímetro, o topo da cabeça do one_blade) — a borda da IA não depende do cinza
+        pl = Pipeline(self.image)
+        self.assertIsNone(pl.run(Params(method="ai", shadow="remove")).humble_report)
+        self.assertIsNotNone(pl.run(Params(method="ai", shadow="remove",
+                                           humble="on")).humble_report)
+        self.assertIsNotNone(pl.run(Params(shadow="remove")).humble_report)
+
     def test_ai_mask_is_the_model_grown_by_the_classic_and_embeds_once(self):
         pl = Pipeline(self.image)
         r = pl.run(Params(method="ai", shadow="remove"))
@@ -454,7 +550,11 @@ class TestRealModel(unittest.TestCase):
         a, b = classic > 0, pl._memo["segment"][1]["mask"] > 0     # medido: 5 px de diferença
         self.assertGreaterEqual((a & b).sum() / (a | b).sum(), 0.9999)
         self.assertEqual(r.metrics["obj_mm"], photo)
-        bare = pl.run(Params(method="ai", shadow="remove", ai_band_mm=0)).metrics["obj_mm"]
+        # o modelo puro: sem a sondagem de apêndices (F9.3), que com a faixa 0 acha uma
+        # lasca da borda preta (6,7 mm², peça de verdade) e alarga a largura
+        with mock.patch.object(A, "_probe_appendages", lambda e, m, mask, s, p: (mask, 0)):
+            bare = pl.run(Params(method="ai", shadow="remove",
+                                 ai_band_mm=0)).metrics["obj_mm"]
         full = r.metrics["obj_mm"]
         for a, b in zip(bare, full):
             self.assertTrue(0.25 <= b - a <= 1.5, (bare, full))
@@ -480,7 +580,8 @@ class TestRealModel(unittest.TestCase):
         r = Pipeline(load_image(TRENA_JPG)).run(Params(method="ai"))
         w, h = r.metrics["obj_mm"]
         self.assertAlmostEqual(w, 60.0, delta=1.5)
-        self.assertAlmostEqual(h, 59.25, delta=1.5)
+        self.assertAlmostEqual(h, 65.0, delta=1.0)        # com o gancho da fita (F9.3)
+        self.assertEqual(r.ai_report["appendages"], 1)
         self.assertGreaterEqual(r.ai_report["steps"], 2)
         self.assertGreaterEqual(r.metrics["contain"], 0.998)
 

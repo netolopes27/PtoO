@@ -109,7 +109,9 @@ para essa parte.
   própria máscara até estabilizar — a trena, que a segmentação da foto nunca pegou, sai inteira.
   Quando a segmentação da foto pega só um pedaço e o modelo para dentro dele (peça clara no
   papel branco, peça com uma linha interna), a caixa cresce até a região que difere do papel na
-  cor: o multímetro claro e o zoerax saem inteiros sem cliques.
+  cor: o multímetro claro e o zoerax saem inteiros sem cliques. Uma saliência fina que o modelo
+  deixa de fora (o gancho da trena) é perguntada a ele com um ponto só e entra quando ele a
+  reconhece como um objeto pequeno, colado na peça.
 - **Cliques:** ao escolher a IA, a ferramenta **AI clicks** (`A`) fica ativa na barra de
   edição. Clique em **vários pontos espalhados** da peça (verde) — um clique só no centro pode
   pegar só uma parte dela, como o visor. **Alt+clique** marca um ponto que **não** é peça
@@ -271,7 +273,7 @@ Os mesmos no painel do app e na CLI. Default = o valor dos defaults puros.
 | Edge growth | `--ai-band MM` | 1,5 | IA: até onde a segmentação da foto cresce a borda do modelo (0 = só o modelo) |
 | Shadow | `--shadow off\|remove\|texture` | off | `remove`: peça colorida, recupera a borda arredondada e para na sombra cinza de contato. `texture`: corpo cinza sem cor com sombra projetada (recorta a sombra lisa). |
 | Brightness threshold | `--val-frac F` | 0,30 | pixel é peça se o brilho ≤ F × papel. **Suba** (~0,68–0,8) para corpo cinza de pouco contraste que sai pequeno; cuidado com a sombra vazando. |
-| Unsupported edges | `--humble auto\|on\|off` | auto | troca trechos de borda sem apoio visual por cordas e os marca em laranja. `auto` só liga com menos de 50% da borda firme. Ignorado no modo fiel e no traço. |
+| Unsupported edges | `--humble auto\|on\|off` | auto | troca trechos de borda sem apoio visual por cordas e os marca em laranja. `auto` só liga com menos de 50% da borda firme; na IA, `auto` = desligado (só `on` liga). Ignorado no modo fiel e no traço. |
 | Pen line cleanup | `--trace-smooth-mm MM` | 0,5 | traço: limpa hachura e tremido da linha de caneta |
 | Auto-level | `--level auto\|off` | auto no traço, off na foto | endireita peça apoiada levemente torta (0,5–5°) |
 | Symmetry | `--symmetry none\|vertical\|horizontal\|both` | none | espelha a silhueta no eixo pelo centro (peça simétrica com borda ruidosa) |

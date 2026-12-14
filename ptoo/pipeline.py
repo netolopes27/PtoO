@@ -294,10 +294,14 @@ def _stage_segment(rect, mmpp, p, embed=None):
         classic = segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac)
     except GridDetectionError:
         classic = None
-    paper = AI.paper_difference(flat, ppmm) if not p.ai_points else None
+    paper = strong = None
+    if not p.ai_points:                         # F9.2 (resgate) e F9.3 (apêndices)
+        dist = AI.paper_distance(flat)
+        paper = AI.paper_difference(flat, ppmm, dist=dist)
+        strong = AI.strong_difference(flat, ppmm, dist=dist)
     mask, report = AI.segment_ai(embed(), AI.get_model(), mmpp, points=p.ai_points,
                                  classic_mask=classic, band_mm=p.ai_band_mm,
-                                 paper_mask=paper)
+                                 paper_mask=paper, strong_mask=strong)
     return {"mask": mask, "flat": flat, "ai": report}
 
 
@@ -319,7 +323,9 @@ def _stage_mask(rect, flat, mask, mmpp, p):
         mask = regularize_silhouette(mask, p.mask_smooth_mm, ppmm=ppmm,
                                      preserve_convex=p.mask_smooth_keep_bumps)
     humble_report = None
-    if p.humble != "off":
+    # F9.3: na IA, `auto` = desligado — as cordas trocavam a borda do modelo onde o cinza
+    # não tem contraste (bege no branco) e cortavam a peça; `on` explícito ainda vale
+    if p.humble != "off" and not (p.method == "ai" and p.humble == "auto"):
         if p.faithful or p.method == "trace":
             if p.humble == "on":
                 diag.warn("humble_ignored",

@@ -25,6 +25,15 @@
 #     a caixa tirada direto da diferença ao papel dava 60,1, com a sombra de baixo).
 #     Medido no banco (bench/parts.json): multímetro 40 → 94,4 mm de altura, zoerax
 #     123,8 → 140,2; as outras peças com o mesmo pocket.
+#     APÊNDICES (F9.3): saliência fina que o modelo deixa de fora com a caixa (o gancho da
+#     trena, 1,5 × 5 mm). Perto da máscara (até AI_PROBE_RING_MM), cada região MUITO
+#     diferente do papel (`strong_difference`) é perguntada ao modelo com um ponto só, no
+#     seu miolo; a resposta entra se for um objeto pequeno (≤ AI_PROBE_MAX_FRAC da peça),
+#     quase todo fora da máscara e colado nela (≤ AI_PROBE_TOUCH_MM). Num ponto de sombra o
+#     modelo devolve o papel inteiro ou a própria peça — as duas respostas ficam de fora; um
+#     objeto solto perto da peça (marcador) também. Banco: só o gancho entra, nas 9 peças,
+#     com limiar 25, 35 ou 45 e tamanho máximo 2 % ou 5 %. Só sem cliques: com cliques, a
+#     máscara é o que o usuário apontou.
 #
 # A borda (F6.3, medida no thermpro contra o scan do traço): o modelo trabalha em 1024
 # px no maior lado (~0,23 mm/px) e corta por DENTRO da borda arredondada — 0,3–0,5 mm
@@ -73,6 +82,14 @@ AI_BAND_MM = 1.5             # até onde a segmentação clássica pode crescer 
 AI_LOW_SCORE = 0.85          # confiança prevista pelo modelo abaixo disto → aviso
 AI_PAPER_DIFF = 15.0         # F9.2: distância de cor (Lab de 8 bits) ao papel que conta como peça
 AI_RESCUE_MM = 8.0           # F9.2: a região fora do papel passa a caixa por mais que isto → resgate
+AI_PROBE_DIFF = 35.0         # F9.3: distância Lab ao papel de um candidato a apêndice (sombra fica abaixo)
+AI_PROBE_RING_MM = 8.0       # F9.3: até onde, fora da máscara, se procuram apêndices
+AI_PROBE_GAP_MM = 0.5        # F9.3: a faixa rente à máscara não é candidata (é a borda dela)
+AI_PROBE_MIN_MM2 = 0.5       # F9.3: candidato menor que isto não é perguntado
+AI_PROBE_MAX = 12            # F9.3: no máximo tantas perguntas (as maiores regiões primeiro)
+AI_PROBE_MAX_FRAC = 0.02     # F9.3: resposta maior que esta fração da peça = papel ou a peça
+AI_PROBE_NEW_FRAC = 0.5      # F9.3: ao menos esta fração da resposta fora da máscara
+AI_PROBE_TOUCH_MM = 1.0      # F9.3: a resposta tem de chegar a tanto da máscara
 
 
 class ModelUnavailableError(RuntimeError):
@@ -262,16 +279,55 @@ def mm_to_px(points_mm, mmpp):
     return [(x / mmpp, -y / mmpp) for x, y in points_mm]
 
 
-def paper_difference(flat, ppmm, thr=AI_PAPER_DIFF):
-    """Máscara (0/255) do que difere do papel na COR (distância Lab à mediana da foto, que é
-    o papel), sem ruído fino e com as frestas fechadas. Vê peça clara que o limiar de
-    brilho da clássica não vê (creme no branco); também vê sombra — por isso só serve
-    para crescer a caixa do modelo (resgate), nunca como borda."""
+def paper_distance(flat):
+    """Distância Lab (8 bits) de cada pixel à mediana da foto, que é o papel."""
     lab = cv2.cvtColor(flat, cv2.COLOR_BGR2LAB).astype(np.float32)
-    paper = np.median(lab.reshape(-1, 3), axis=0)
-    m = (np.linalg.norm(lab - paper, axis=2) > thr).astype(np.uint8) * 255
+    return np.linalg.norm(lab - np.median(lab.reshape(-1, 3), axis=0), axis=2)
+
+
+def paper_difference(flat, ppmm, thr=AI_PAPER_DIFF, dist=None):
+    """Máscara (0/255) do que difere do papel na COR (`paper_distance`), sem ruído fino e
+    com as frestas fechadas. Vê peça clara que o limiar de brilho da clássica não vê
+    (creme no branco); também vê sombra — por isso só serve para crescer a caixa do
+    modelo (resgate), nunca como borda."""
+    d = paper_distance(flat) if dist is None else dist
+    m = (d > thr).astype(np.uint8) * 255
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, _ellipse(0.6, ppmm))
     return cv2.morphologyEx(m, cv2.MORPH_CLOSE, _ellipse(2.0, ppmm))
+
+
+def strong_difference(flat, ppmm, thr=AI_PROBE_DIFF, dist=None):
+    """Máscara (0/255) do que difere MUITO do papel (latão, ponta escura) — a sombra suave
+    fica abaixo do limiar. Candidatos a apêndice: o modelo decide se cada um é peça."""
+    d = paper_distance(flat) if dist is None else dist
+    m = (d > thr).astype(np.uint8) * 255
+    return cv2.morphologyEx(m, cv2.MORPH_OPEN, _ellipse(0.3, ppmm))
+
+
+def _probe_appendages(emb, model, mask, strong_mask, ppmm):
+    """A máscara com os apêndices que o modelo confirma (ver o cabeçalho). Devolve
+    (máscara, nº de apêndices)."""
+    ring = cv2.bitwise_and(cv2.dilate(mask, _ellipse(AI_PROBE_RING_MM, ppmm)),
+                           cv2.bitwise_not(cv2.dilate(mask, _ellipse(AI_PROBE_GAP_MM, ppmm))))
+    cand = cv2.bitwise_and((np.asarray(strong_mask) > 0).astype(np.uint8), (ring > 0).astype(np.uint8))
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+    part = np.count_nonzero(mask)
+    near = cv2.dilate(mask, _ellipse(AI_PROBE_TOUCH_MM, ppmm)) > 0
+    order = sorted((i for i in range(1, n) if stats[i, 4] >= AI_PROBE_MIN_MM2 * ppmm ** 2),
+                   key=lambda i: -stats[i, 4])[:AI_PROBE_MAX]
+    out, found = mask, 0
+    for i in order:
+        dt = cv2.distanceTransform((labels == i).astype(np.uint8), cv2.DIST_L2, 3)
+        y, x = np.unravel_index(int(np.argmax(dt)), dt.shape)      # o miolo da região
+        logits, score = model.predict(emb, [(float(x), float(y))], [1])
+        m = clean_mask(logits > 0)
+        area = np.count_nonzero(m)
+        new = np.count_nonzero(cv2.bitwise_and(m, cv2.bitwise_not(mask)))
+        if (area and score >= AI_LOW_SCORE and area <= AI_PROBE_MAX_FRAC * part
+                and new >= AI_PROBE_NEW_FRAC * area and (near & (m > 0)).any()):
+            out = cv2.bitwise_or(out, m)
+            found += 1
+    return (clean_mask(out) if found else mask), found
 
 
 def _clip_box(box, hw):
@@ -322,10 +378,11 @@ def _rescue_box(raw, paper_mask, box, pad, ppmm):
 
 
 def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_MM,
-               paper_mask=None):
+               paper_mask=None, strong_mask=None):
     """Máscara (0/255) da peça indicada por `points` [(x_mm, y_mm, rótulo)] ou, sem
     pontos, pela caixa automática a partir de `classic_mask`, resgatada por `paper_mask`
-    (a região que difere do papel, F9.2) quando o modelo para dentro da peça.
+    (a região que difere do papel, F9.2) quando o modelo para dentro da peça e com os
+    apêndices que o modelo confirma entre os candidatos de `strong_mask` (F9.3).
     Devolve (máscara, relatório)."""
     ppmm = 1.0 / mmpp
     rescued = []
@@ -356,10 +413,13 @@ def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_M
     if raw is None or not raw.any():
         raise GridDetectionError("AI segmentation found no part — click on the part")
     mask = grow_with_classic(raw, classic_mask, ppmm, band_mm)
+    appendages = 0
+    if prompt == "box" and strong_mask is not None:
+        mask, appendages = _probe_appendages(emb, model, mask, strong_mask, ppmm)
     if score < AI_LOW_SCORE:
         diag.warn("ai_low_confidence",
                   f"AI segmentation is unsure of this part (score {score:.2f}); check the "
                   f"outline and click on the part (Alt+click: not part).",
                   score=round(score, 3), limit=AI_LOW_SCORE)
     return mask, {"score": round(score, 4), "prompt": prompt, "steps": steps,
-                  "rescued": rescued}
+                  "rescued": rescued, "appendages": appendages}

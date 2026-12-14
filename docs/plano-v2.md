@@ -54,11 +54,9 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   IA, e quem opera o PtoO no dia a dia é o agente (pelo MCP), então o atrito do agente com as
   ferramentas também é defeito. A F9 decide a F6.4 (a IA vira padrão) e troca o critério: em vez
   de "medir melhor que a clássica", **acertar as medidas reais** num banco de testes. O banco
-  (F9.1, `bench/parts.json`) roda a IA sem cliques nas 9 peças: passam case_usb,
-  multi_tester_down, thermpro, pi_up, pi_down e, desde a F9.2 (resgate da caixa pela diferença
-  ao papel), zoerax; falham trena (o gancho da fita), one_blade (o topo da cabeça) e
-  multi_tester_up (inteiro desde a F9.2, mas sem a faixa da lateral direita) — bordas que o
-  modelo deixa de fora (F9.3). Medições em [historico.md](historico.md).
+  (F9.1, `bench/parts.json`) roda a IA sem cliques nas 9 peças: desde a F9.3 **todas passam**
+  (5 na F9.1; zoerax com o resgate da caixa da F9.2; trena, one_blade e multi_tester_up com os
+  apêndices e o `humble` desligado na IA, F9.3). Medições em [historico.md](historico.md).
   Atritos do agente no mesmo dia: o servidor MCP roda código velho até ser reiniciado; `ptoo
   run` num projeto regrava o projeto (mexeu em `samples/` duas vezes); as métricas são medidas
   contra a própria segmentação (cegas ao que ela perdeu); foto recortada perde a focal do EXIF.
@@ -100,8 +98,8 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F9.3 — as bordas que o modelo deixa de fora (alvos no banco: trena,
-one_blade, multi_tester_up); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
+**Próximo passo:** F9.5 — a IA como padrão (o banco está verde nas 9 peças); antes, a F9.4
+(atritos do agente); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
 banco como faixas de medida). Pedido ao usuário: mandar as fotos **sem
 recortar** (a focal do EXIF só vale na foto inteira). Em paralelo: mais pares foto + scan do
 traço (F6.2).
@@ -144,9 +142,10 @@ traço (F6.2).
 - [x] F9.2 Ponto de partida sem cliques: a caixa da clássica é resgatada pela região que difere
   do papel na cor quando o modelo para dentro da peça (multi_tester_up e zoerax inteiros; 6 de 9
   no banco)
-- [ ] F9.3 Bordas que o modelo deixa de fora: saliências finas (gancho da trena, topo da cabeça
-  do one_blade, abas dos USB), a faixa bege da lateral direita do multi_tester_up (~2,5 mm do
-  corpo) e entalhe estreito entre conectores fechado no pocket (o pocket não precisa dele)
+- [x] F9.3 Bordas que o modelo deixa de fora: o `humble` cortava o topo da cabeça do one_blade
+  e a faixa bege do multi_tester_up (na IA, `auto` = desligado); o gancho da trena entra pela
+  sondagem de apêndices; 9 de 9 no banco. Abas dos USB e o entalhe entre conectores: sem falha
+  no banco (as pontas dos USB dos Pi passam)
 - [ ] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem pedir; o MCP avisa
   quando roda código mais velho que o do disco; o resumo do MCP mostra pocket − referência
 - [ ] F9.5 IA como padrão: com o banco verde nas 9 peças, o preset inicial passa a usar `ai`;

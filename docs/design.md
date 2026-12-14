@@ -134,8 +134,17 @@ pontos cresce de < 8 para ≥ 8 (F7.3).
   caixa converge de novo (`ai_report["rescued"]` e o bloco `ai` do resumo do MCP dizem os
   lados). Sombra rente à peça passa menos
   que isso e não mexe na caixa; a diferença ao papel nunca vira borda.
+- **Apêndices (F9.3):** sem cliques, cada região muito diferente do papel (`strong_difference`:
+  distância Lab > 35, aberta 0,3 mm) de 0,5 a 8 mm da máscara é perguntada ao modelo com um
+  ponto só, no miolo dela (até 12 regiões, as maiores primeiro). A resposta entra se for pequena
+  (≤ 2 % da peça), ao menos metade fora da máscara e colada nela (≤ 1 mm), com confiança ≥ 0,85.
+  Na sombra o modelo devolve o papel inteiro ou a própria peça, e as duas respostas ficam de
+  fora; um objeto solto (marcador) também. `ai_report["appendages"]` e o bloco `ai` do resumo
+  do MCP contam os apêndices.
 - **Borda:** o modelo decide a região; a segmentação clássica (com `shadow`/`val_frac`) só pode
-  **crescer** a borda dele até `ai_band_mm` (1,5 mm), nunca cortar.
+  **crescer** a borda dele até `ai_band_mm` (1,5 mm), nunca cortar. Na IA, `humble` `auto`
+  fica desligado (F9.3): as cordas trocavam a borda do modelo onde o cinza não tem contraste
+  (bege no branco) e cortavam a peça; `on` explícito ainda vale.
 - **Tela ↔ segmentação:** `Result.display_affine` (nível ∘ giro, px → px) leva os cliques da
   tela para `ai_points` e de volta (`Session.set_ai_points`, `/api/ai_points`).
 

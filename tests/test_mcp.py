@@ -359,6 +359,10 @@ class TestTools(ToolCase):
             st = self.s.session.state()
             st["ai"] = {**st["ai"], "rescued": ["top", "bottom"]}
             self.assertEqual(M.summary(st)["ai"]["rescued"], ["top", "bottom"])
+            self.assertNotIn("appendages", M.summary(st)["ai"])
+            # F9.3: apêndices que o modelo confirmou também aparecem
+            st["ai"] = {**st["ai"], "appendages": 1}
+            self.assertEqual(M.summary(st)["ai"]["appendages"], 1)
             err, (msg,), _ = call(self.s, "ptoo_ai_points", points=[[1, 2, 7]])
             self.assertTrue((err, msg.startswith("bad_params")))
 

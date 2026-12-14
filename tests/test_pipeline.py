@@ -409,6 +409,25 @@ class TestEndToEndThermpro(unittest.TestCase):
         far = (j + len(base) // 2) % len(base)
         self.assertEqual(out[far], base[far])
 
+    def test_lone_pins_are_exact_nodes_of_the_emitted_curve(self):
+        # F7.3: antes a curva passava a 0,07–0,13 mm destes pins (e até 1,3 mm noutras
+        # peças), sem nó neles; dentro, fora, com outro min_dist — todo pin vira nó
+        r0 = pipe(THERMPRO_JPG).run(Params(shadow="remove"))
+        nodes = [b[0] for b in r0.cubics]
+        cx = sum(p[0] for p in nodes) / len(nodes)
+        cy = sum(p[1] for p in nodes) / len(nodes)
+        pins = []
+        for k, d in ((1, 1.0), (3, 3.0), (5, -0.7)):
+            p = nodes[k * len(nodes) // 7]
+            L = math.hypot(p[0] - cx, p[1] - cy)
+            pins.append((p[0] + d * (p[0] - cx) / L, p[1] + d * (p[1] - cy) / L))
+        for md in (10.0, 6.0):
+            r = pipe(THERMPRO_JPG).run(Params(shadow="remove", min_dist_mm=md), Edits(pins=pins))
+            starts = [b[0] for b in r.cubics]
+            for pin in pins:
+                self.assertIn(pin, starts, (md, pin))
+            self.assertGreaterEqual(r.metrics["contain"], 0.99)
+
     def test_segments_replay(self):
         base = self.sil
         n = len(base)

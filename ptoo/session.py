@@ -243,9 +243,10 @@ class Session:
     def _curve_from_result(self, res):
         """Curva editável da saída do ajuste com as restrições À MOSTRA, sem mexer na
         geometria (WYSIWYG: o SVG continua sendo exatamente a saída do ajuste): pin que
-        cai num nó marca o nó; trecho reto fixo volta a ser reta. Um pin fora dos nós
-        (não acontece com o ajuste atual — medido na F4.2) fica guardado à parte e
-        continua valendo como restrição."""
+        cai num nó marca o nó; trecho reto fixo volta a ser reta. Desde a F7.3 todo pin é
+        nó exato da saída (pontas de segmento pela costura, pins soltos por
+        `constraints.emit_lone_pins`); um pin fora dos nós (só se a curva sumir, por
+        exemplo) fica guardado à parte e continua valendo como restrição."""
         curve = EC.from_cubics(res.cubics)
         pinned, extra = set(), []
         for p in res.edits.pins:

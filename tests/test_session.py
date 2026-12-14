@@ -196,9 +196,10 @@ class TestEdit(SessionCase):
         self.s.edit({"op": "move", "i": i, "xy": pin})
         st = self.s.run(dict(FAST, min_dist_mm=5.0))
         self.assertEqual(st["edits"]["pins"], [pin])
-        self.assertTrue(st["edited"])                # o pin aparece: nó fixado ou marcador
-        shown = [st["nodes"][i] for i in st["pinned"]] + st["extra_pins"]
-        self.assertEqual(shown, [pin])
+        self.assertTrue(st["edited"])
+        # F7.3: o pin solto (sem segmento) volta como NÓ exato da curva, não marcador
+        self.assertEqual([st["nodes"][i] for i in st["pinned"]], [pin])
+        self.assertEqual(st["extra_pins"], [])
         self.assertEqual(st["cubics"], [[list(p) for p in b]          # WYSIWYG: é a saída
                                         for b in self.s.result.cubics])  # do ajuste, intacta
         self.assertEqual(st["free_edits"], 0)

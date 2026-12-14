@@ -237,12 +237,26 @@ quatro cópias das amostras: Raspberry Pi, multímetro, trena e caixa USB.
     (resposta de 4 linhas: ~2,2 → ~1,1 mil caracteres);
   - a dica do `humble_active` e as instruções do servidor passaram a dizer que *Contains* é
     medido contra a peça segmentada e a apontar a IA quando falta um pedaço.
+- **Pins soltos se perdiam no re-run** (achado aqui, corrigido no pipeline):
+  - o ajuste não conhece pins: `apply_pins` só faz a silhueta passar pelo pin, e a suavização
+    e o pocket por cima levam a curva para longe. Só a ponta de um segmento fixo voltava a ser
+    nó exato (pela costura) — e todos os pins das amostras eram pontas de segmento, por isso a
+    F4.2 concluiu que pin fora de nó "não acontece". Um `move` isolado é um pin solto;
+  - medido com nós puxados 0,5 / 1 / 3 mm para fora em 7 pontos do thermpro, do Pi e da zoerax
+    e um re-run: **0 de 63** pins num nó; curva a 0,07–0,33 mm do pin em média e até 1,0–1,3
+    mm no pior caso (a correção sumia inteira; na zoerax, 0,5 mm para fora virou 0,5 para
+    dentro);
+  - `constraints.emit_lone_pins`, depois da costura: o nó da curva a ≤ 0,5 mm vai até o pin;
+    mais longe, a cúbica é cortada no ponto mais próximo e o nó novo vai ao pin. Resultado:
+    curva a 0,000 mm, todo pin num nó, *Contains* igual e no máximo +1 Bézier. As amostras e a
+    paridade com a v1 não mudam (lá todo pin é ponta de segmento).
 - **Ficou de fora:**
-  - **pins depois de um re-run** não caem num nó (viram `extra_pins`) e a curva passa a
-    0,1–0,3 mm deles, em foto e IA — é a lógica de restrições do pipeline, não o servidor;
   - **falha sem aviso** da clássica (trena, HDMI do Pi): nenhum número do resumo acusa; o
     remédio continua sendo olhar;
   - o enquadramento padrão da vista segue o contorno, então uma peça mal segmentada sai
     cortada — `whole=true` (agora citado na dica do `humble_active`) mostra o resto.
 - **Testes:** `test_mcp` (32) e `test_segment_ai` com o crash reproduzido num subprocesso (o
-  modelo de verdade) e uma `Net` falsa que confere uma `Net` por nº de pontos.
+  modelo de verdade) e uma `Net` falsa que confere uma `Net` por nº de pontos; pins soltos em
+  `test_constraints` (cortar, mover o nó vizinho, deixar pontas de segmento), no thermpro
+  (`test_pipeline`: três pins, dois `min_dist`) e na sessão (o pin volta como nó, não como
+  `extra_pins`).

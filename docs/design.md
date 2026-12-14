@@ -196,14 +196,18 @@ Na v1 o editor ficava depois do pipeline. No app os dois convivem, com esta regr
 - O que o usuário faz vira **restrição** sempre que possível: **giro**, **pins** (todo nó movido
   vira pin, como na v1; mexer numa alça fixa o nó e os vizinhos) e **segmentos fixos** (trecho
   entre dois pins, ex.: uma reta). As restrições entram no pipeline nos estágios `orient` e
-  `outline` e são emitidas literais nas cúbicas.
+  `outline` e são emitidas literais nas cúbicas: o segmento fixo pela costura
+  (`splice_fixed_cubics`), o pin solto como **nó exato** (`emit_lone_pins`: a cúbica mais
+  próxima é cortada no ponto mais perto do pin, ou o nó a ≤ 0,5 mm vai até ele). O ajuste em
+  si não conhece pins — sem o encaixe, a curva passava a 0,1–1,3 mm deles (F7.3).
 - `run` **sem** `edits` reaplica as restrições correntes (`edits={}` = nenhuma). O que não é
   restrição (nó só inserido/excluído, espelhamento) conta em `free_edits` e se perde no
   reajuste — o app pergunta antes.
 - A curva que nasce de um run é `from_cubics(result.cubics)`: **não** é re-traçada, só marca
   pins (pin a ≤ 1e-6 de um nó) e retas. Enquanto ela não é editada, as restrições reaplicadas
   são as do run (`_run_curve`), o que mantém o SVG da sessão idêntico ao do ajuste. Pin que não
-  cai num nó vira `extra_pins` (losango no app) e continua valendo.
+  cai num nó (com o encaixe acima, só num caso degenerado) vira `extra_pins` (losango no app)
+  e continua valendo.
 - **WYSIWYG:** o SVG salvo é exatamente a curva corrente.
 - Desfazer/refazer: pilhas na sessão (até `HISTORY_MAX = 200`).
 - O `pan_mm` da v1 não existe: ele comprovadamente não chegava ao SVG da v1; o deslocamento

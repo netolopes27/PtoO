@@ -138,6 +138,39 @@ class TestPins(unittest.TestCase):
         self.assertAlmostEqual(out[j1][1], pins[1][1], places=9)
 
 
+class TestLonePinsOnOutput(unittest.TestCase):
+    """F7.3: o ajuste não conhece pins — um pin SOLTO (não é ponta de segmento fixo) só
+    deformava a silhueta e a curva emitida passava a 0,1–1,3 mm dele, sem nó ali.
+    `emit_lone_pins` corta a curva no ponto mais próximo e encaixa o nó EXATO no pin
+    (ou encaixa o nó vizinho, se ele está a ≤ LONE_PIN_NODE_MM)."""
+
+    SQ = [_line_cubic((0, -10), (10, -10)), _line_cubic((10, -10), (10, 0)),
+          _line_cubic((10, 0), (0, 0)), _line_cubic((0, 0), (0, -10))]
+
+    def test_pin_mid_segment_splits_it_with_a_node_exactly_on_the_pin(self):
+        out = K.emit_lone_pins(self.SQ, [(5.0, -10.3)], [])
+        self.assertEqual(len(out), 5)
+        self.assertEqual(out[0][3], (5.0, -10.3))
+        self.assertEqual(out[1][0], (5.0, -10.3))
+        self.assertEqual((out[0][0], out[1][3]), (self.SQ[0][0], self.SQ[0][3]))
+        self.assertEqual(out[2:], self.SQ[1:])
+
+    def test_pin_next_to_a_node_moves_that_node(self):
+        out = K.emit_lone_pins(self.SQ, [(10.2, -9.8)], [])
+        self.assertEqual(len(out), 4)
+        self.assertEqual((out[0][3], out[1][0]), ((10.2, -9.8), (10.2, -9.8)))
+        # a ponta da emenda (a cúbica 3 → 0, nó compartilhado no fim da lista)
+        out = K.emit_lone_pins(self.SQ, [(0.1, -10.1)], [])
+        self.assertEqual((out[3][3], out[0][0]), ((0.1, -10.1), (0.1, -10.1)))
+
+    def test_pins_already_on_nodes_and_segment_ends_are_left_alone(self):
+        self.assertEqual(K.emit_lone_pins(self.SQ, [(10.0, 0.0)], []), self.SQ)
+        seg = {"a": (5.0, -10.3), "b": (10.0, -10.0), "line": True,
+               "cubic": _line_cubic((5.0, -10.3), (10.0, -10.0))}
+        self.assertEqual(K.emit_lone_pins(self.SQ, [(5.0, -10.3)], [seg]), self.SQ)
+        self.assertEqual(K.emit_lone_pins([], [(1.0, 1.0)], []), [])
+
+
 class TestFixedSegments(unittest.TestCase):
     """Segmentos FIXOS (v0.18): trecho do contorno com as DUAS pontas pinned é salvo
     no sidecar (geometria exata + flag de reta) e REAPLICADO em toda execução —

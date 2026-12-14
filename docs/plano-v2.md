@@ -52,10 +52,9 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
 
-**Próximo passo:** F7 fechada. Investigar os pins que não ficam num nó depois de um re-run
-(a F7.3 achou a curva passando a 0,1–0,3 mm do pin, em foto e IA; ver
-[historico.md](historico.md#f73--o-servidor-mcp-usado-por-um-agente-real)). Em paralelo, F6.2 —
-mais pares foto + scan do traço (trabalho físico do usuário), para a F6.4 medir a IA contra a
+**Próximo passo:** F7 fechada (inclusive os pins soltos que se perdiam no re-run; ver
+[historico.md](historico.md#f73--o-servidor-mcp-usado-por-um-agente-real)). Falta F6.2 — mais
+pares foto + scan do traço (trabalho físico do usuário), para a F6.4 medir a IA contra a
 segmentação clássica nas peças difíceis.
 
 ### F6 — Segmentação por IA

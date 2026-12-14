@@ -37,7 +37,8 @@ import cv2
 import numpy as np
 
 from ptoo import diag
-from ptoo.constraints import adjust_rot_affine, apply_pins, apply_segments, splice_fixed_cubics
+from ptoo.constraints import (adjust_rot_affine, apply_pins, apply_segments, emit_lone_pins,
+                              splice_fixed_cubics)
 from ptoo.contour import CONTAIN_COVERAGE, CONTAIN_TOL_MM, SMOOTH_MM, coverage, extract_outline
 from ptoo.fit.anchored import POCKET_EPS_MM, _scale_cubics_to_bbox, fit_closed_beziers_anchored
 from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM, ANCHOR_SIMPLIFY_MM
@@ -405,7 +406,8 @@ def _stage_outline(st, mmpp, edits):
 
 def _stage_fit(sil, p, edits):
     """Cúbicas PRONTAS p/ emissão (a v1 chamava isto de _fit_for_output): ajuste
-    ancorado; snap de bbox só no modo fiel; segmentos fixos costurados POR ÚLTIMO."""
+    ancorado; snap de bbox só no modo fiel; segmentos fixos costurados e, POR ÚLTIMO, os
+    pins soltos encaixados como nós exatos (F7.3)."""
     cub, report = fit_closed_beziers_anchored(
         sil, smooth_mm=p.smooth_mm, simplify_mm=p.simplify_mm, faithful=p.faithful,
         min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm, symmetry=p.symmetry,
@@ -416,6 +418,8 @@ def _stage_fit(sil, p, edits):
         cub = _scale_cubics_to_bbox(cub, *size(sil))
     if cub and edits.segments:
         cub = splice_fixed_cubics(cub, edits.segments_for_constraints())
+    if cub and edits.pins:                       # pin solto = nó exato (F7.3)
+        cub = emit_lone_pins(cub, edits.pins, edits.segments_for_constraints())
     return {"cubics": cub, "report": report}
 
 

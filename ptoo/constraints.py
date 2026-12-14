@@ -31,6 +31,9 @@ SEG_SPLICE_DEV_MM = 15.0    # v0.18: desvio máximo (mm) p/ CASAR um arco do con
                             # corrigiu (sombra de vários mm); acima disto a costura é
                             # recusada com aviso e o replay cai no comportamento v0.17
                             # (pins apenas) — melhor não costurar do que costurar errado.
+LONE_PIN_NODE_MM = 0.5      # F7.3: pin solto a ≤ isto de um nó da curva ajustada move esse
+                            # nó até o pin; mais longe, a cúbica é cortada e ganha um nó
+                            # (evita cúbicas minúsculas ao lado de um nó). Ver emit_lone_pins.
 
 
 def apply_pins(sil, pins, falloff_mm=PIN_FALLOFF_MM):
@@ -280,6 +283,39 @@ def splice_fixed_cubics(cubics, segments, max_dev_mm=SEG_SPLICE_DEV_MM):
         kept[0] = _snap_endpoint(kept[0], 0, first_pt)
         kept[-1] = _snap_endpoint(kept[-1], 3, last_pt)
         out = list(fixed) + kept
+    return out
+
+
+def emit_lone_pins(cubics, pins, segments, node_snap_mm=LONE_PIN_NODE_MM):
+    """Pins SOLTOS viram nós EXATOS da curva emitida (F7.3). O ajuste não conhece pins:
+    `apply_pins` só faz a silhueta passar pelo pin, e a suavização e o pocket por cima
+    levavam a curva a 0,1–1,3 mm dele, sem nó ali — a correção do usuário sumia no
+    re-run. Pin que é ponta de segmento fixo fica com `splice_fixed_cubics`. Para cada
+    pin solto: se um nó da cúbica mais próxima está a ≤ `node_snap_mm`, esse nó vai ao
+    pin; senão a cúbica é cortada (de Casteljau) no ponto mais próximo e o novo nó vai
+    ao pin. Handles transladados junto (G0 exato, G1 aproximado, como nas emendas)."""
+    out = list(cubics)
+    if not out or not pins:
+        return out
+    ends = [s["a"] for s in segments] + [s["b"] for s in segments]
+    for pin in pins:
+        pin = (float(pin[0]), float(pin[1]))
+        if any(_pts_close(pin, e) for e in ends):
+            continue
+        n = len(out)
+        k, t, _d = _nearest_on_path(out, pin)
+        bez = out[k]
+        d0 = math.hypot(bez[0][0] - pin[0], bez[0][1] - pin[1])
+        d3 = math.hypot(bez[3][0] - pin[0], bez[3][1] - pin[1])
+        if min(d0, d3) <= node_snap_mm:
+            j = k if d0 <= d3 else (k + 1) % n      # a cúbica que COMEÇA nesse nó
+            if _pts_close(out[j][0], pin, 0.0):
+                continue                             # já é nó exato
+            out[j] = _snap_endpoint(out[j], 0, pin)
+            out[(j - 1) % n] = _snap_endpoint(out[(j - 1) % n], 3, pin)
+            continue
+        a, b = _split_cubic(bez, t)
+        out[k:k + 1] = [_snap_endpoint(a, 3, pin), _snap_endpoint(b, 0, pin)]
     return out
 
 

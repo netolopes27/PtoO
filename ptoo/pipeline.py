@@ -420,6 +420,7 @@ def _stage_fit(sil, p, edits):
     cub, report = fit_closed_beziers_anchored(
         sil, smooth_mm=p.smooth_mm, simplify_mm=p.simplify_mm, faithful=p.faithful,
         min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm, symmetry=p.symmetry,
+        symmetry_turn_deg=edits.rot_deg,     # a máscara foi espelhada ANTES do giro manual
         line_tol_mm=p.line_tol_mm, arc_tol_mm=p.arc_tol_mm,
         shape=p.shape if not p.faithful else "off",
         corner_radius_mm=p.corner_radius_mm, return_report=True)

@@ -306,6 +306,23 @@ caminho, duas falhas apareceram, e elas viraram padrão:
   vertical, 2° de giro dão *Contains* 0,9927 e corte de 1,7 mm, mesmo contra a silhueta
   espelhada (sem simetria: 0,12 mm); 90° dão 0,73 mm. A simetria das Béziers no `fit` usa o
   eixo do quadro girado. Anotado no plano.
+- **Correção do achado:** a máscara é espelhada no `mask`, antes do giro; o espelho das Béziers
+  era feito num eixo vertical do quadro já girado. Confirmado desligando só o espelho das
+  Béziers: o corte voltou ao ruído em todos os ângulos. Agora o eixo das Béziers gira com a peça
+  (`symmetrize_part`: desfaz o giro, espelha, refaz), e o eixo do editor também (90° troca
+  vertical ↔ horizontal; fora dos múltiplos de 90°, sem eixo). Thermpro, simetria vertical,
+  corte contra a silhueta espelhada / *Contains*:
+
+  | Giro | antes | depois |
+  |---|---|---|
+  | 0° | 0,06 mm / 1,0000 | 0,06 mm / 1,0000 |
+  | 2° | 1,69 mm / 0,9927 | 0,13 mm / 1,0000 |
+  | 90° | 0,73 mm / 0,9983 | 0,06 mm / 1,0000 |
+  | −30° | 7,83 mm / 0,9475 | 0,09 mm / 1,0000 |
+
+  Contra a foto antes da simetria, o corte fica em 0,32–0,40 mm em todos os ângulos, como sem
+  giro (0,34 mm). Teste em `TestMaxCut` (contém, corte e pocket simétrico em torno do eixo
+  girado) e em `test_session` (eixo do editor).
 - **Testes:** `max_cut` em `test_contour` (sintético: corte raso e comprido, degrau, espinho
   de ruído); `TestMaxCut` em `test_pipeline` (thermpro: degrau comido, simetria contra a foto,
   giro, modo fiel); curva editada em `test_session`; resumo e dica em `test_mcp`; limite no

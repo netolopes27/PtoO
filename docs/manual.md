@@ -134,7 +134,7 @@ Os nós aparecem sobre o contorno; o que se vê é o que o Save grava.
 | **Pin** (K, ou duplo-clique no nó) | Fixa/solta os nós selecionados. |
 | **Line** (L) | Reta entre os dois nós selecionados. |
 | **Align \|** / **Align —** | Põe os nós selecionados numa vertical / horizontal. |
-| **Mirror** | Com eixo de simetria definido, refaz um lado como espelho do outro; enquanto o contorno é simétrico, as edições valem para os dois lados. |
+| **Mirror** | Com eixo de simetria definido, refaz um lado como espelho do outro; enquanto o contorno é simétrico, as edições valem para os dois lados. O eixo gira com a peça em *Rotate*: com 90° troca de vertical para horizontal; fora dos múltiplos de 90° o *Mirror* some (o eixo fica oblíquo), mas o pocket continua simétrico. |
 | **Rotate** | Giro fino da foto junto com a peça, em graus. |
 | Del, Ctrl+Z, Ctrl+Shift+Z (Ctrl+Y), Esc | Excluir, desfazer, refazer, cancelar / limpar a seleção. |
 

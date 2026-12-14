@@ -83,6 +83,21 @@ def _rotate_segment(seg, deg, center):
             "cubic": tuple(E.rotate_nodes(list(seg["cubic"]), deg, center))}
 
 
+def _turned_axis(symmetry, rot_deg):
+    """Eixo de simetria da peça no quadro desenhado, depois do giro manual (a simetria foi
+    imposta ANTES dele): 90° troca vertical↔horizontal, 180° mantém; fora dos múltiplos de
+    90° o eixo fica oblíquo e o editor (que só espelha em eixo vertical/horizontal) não tem
+    eixo → None."""
+    if symmetry not in ("vertical", "horizontal"):
+        return None
+    k = round(rot_deg / 90.0)
+    if abs(rot_deg - 90.0 * k) > 1e-9:
+        return None
+    if k % 2:
+        return "horizontal" if symmetry == "vertical" else "vertical"
+    return symmetry
+
+
 class Session:
     EDIT_OPS = ("move", "move_selection", "align", "insert", "delete", "straighten",
                 "toggle_pin", "handle", "mirror", "reset", "undo", "redo")
@@ -285,10 +300,11 @@ class Session:
         return m
 
     def _symmetry(self):
-        """Eixo de simetria da detecção (fixo: não anda com as edições) e se as edições
-        estão espelhadas agora (pareamento canônico dos nós válido em torno dele)."""
+        """Eixo de simetria da detecção (fixo: não anda com as edições de nós; gira com a
+        peça no giro manual) e se as edições estão espelhadas agora (pareamento canônico dos
+        nós válido em torno dele)."""
         r = self._result
-        axis = r.params.symmetry if r.params.symmetry in ("vertical", "horizontal") else None
+        axis = _turned_axis(r.params.symmetry, r.edits.rot_deg)
         if axis is None or not r.silhouette:
             return None, None, False
         x0, y0, x1, y1 = bbox(r.silhouette)
@@ -487,6 +503,10 @@ class Session:
             return out, 0
         if kind == "mirror":
             if axis is None:
+                if self._result.params.symmetry in ("vertical", "horizontal"):
+                    raise SessionError("bad_request", "mirror needs the symmetry axis "
+                                       "vertical or horizontal on screen: rotate by a "
+                                       "multiple of 90°")
                 raise SessionError("bad_request", "mirror needs a vertical or horizontal "
                                    "symmetry axis in the parameters")
             keep = op.get("keep")

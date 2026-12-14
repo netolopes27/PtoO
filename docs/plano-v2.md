@@ -104,6 +104,7 @@ do usuário) e os campos de medida no projeto; com elas, a F8.3. Em paralelo: o 
 - [ ] F8.4 Métrica pocket − medidas; medir F8.3 contra as medidas e decidir o padrão
 - [ ] F8.5 Raios iguais: agrupar arcos de raio parecido num raio único (ou o raio medido)
 - [ ] F8.6 Pesquisa: IA para endireitar a foto (profundidade monocular ou SAM tampo/parede)
-- [ ] Bug achado na F8.1: simetria + giro manual cortam a peça (thermpro, simetria vertical:
+- [x] Bug achado na F8.1: simetria + giro manual cortam a peça (thermpro, simetria vertical:
   2° de giro → *Contains* 0,9927 e corte de 1,7 mm; sem simetria, 0,12 mm). A simetria das
-  Béziers no `fit` espelha no eixo do quadro girado; a da máscara, no original
+  Béziers no `fit` espelha no eixo do quadro girado; a da máscara, no original. Corrigido: o
+  eixo das Béziers e o do editor giram com a peça

@@ -19,7 +19,7 @@ from ptoo.fit.contained import (_ceil_field, _fit_segment_contained, _floor_fiel
 from ptoo.fit.primitives import (ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM,
                                  _detect_arc_runs, _detect_line_runs, _fit_primitives)
 from ptoo.fit.shapes import _fit_shape_rect
-from ptoo.fit.symmetry import symmetrize_beziers
+from ptoo.fit.symmetry import symmetrize_part
 from ptoo.geom import (_cubic_is_simple, _segments_cross, _shrink_handles, bbox,
                        bezier_point, ensure_ccw, flatten_beziers, lowpass_closed,
                        resample_uniform)
@@ -119,7 +119,7 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
                                 step=0.4, ppm=12.0, faithful=False,
                                 min_dist_mm=ANCHOR_MIN_DIST_MM,
                                 pocket_eps=POCKET_EPS_MM, symmetry='none',
-                                line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
+                                symmetry_turn_deg=0.0, line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
                                 shape="off", corner_radius_mm=CORNER_RADIUS_MM,
                                 return_report=False):
     """Ajuste com TODOS os nós SUAVES (G1), contendo a peça. Devolve lista de
@@ -175,14 +175,9 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
 
     # Modelo paramétrico já é exato e simétrico na PRÓPRIA pose; espelhar em torno do
     # eixo da bbox (que ignora a rotação da peça) o entortaria — simetria só no genérico.
+    # `symmetry_turn_deg` = giro manual depois da simetria da máscara: o eixo gira junto.
     if symmetry and symmetry != 'none' and modeled is None:
-        min_x, min_y, max_x, max_y = bbox(silhouette)
-        if symmetry == 'both':
-            cubics = symmetrize_beziers(cubics, 'vertical', 0.5 * (min_x + max_x))
-            cubics = symmetrize_beziers(cubics, 'horizontal', 0.5 * (min_y + max_y))
-        else:
-            c = 0.5 * (min_x + max_x) if symmetry == 'vertical' else 0.5 * (min_y + max_y)
-            cubics = symmetrize_beziers(cubics, symmetry, c)
+        cubics = symmetrize_part(cubics, symmetry, silhouette, turn_deg=symmetry_turn_deg)
 
     # De-loop: garante um contorno fechado SIMPLES (sem auto-cruzar) — exigência geométrica
     # do pocket (dentro/fora bem definido p/ o boolean a jusante). Roda após a simetria p/

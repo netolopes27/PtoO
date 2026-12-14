@@ -596,6 +596,31 @@ class TestMaxCut(unittest.TestCase):
         self.assertAlmostEqual(h1, w0, delta=0.6)
         self.assertNotEqual(r.silhouette_seen, r.silhouette_ref)
 
+    def test_rotation_mirrors_the_curve_about_the_turned_axis(self):
+        """Bug achado na F8.1: a máscara é espelhada no quadro da foto e DEPOIS gira; as
+        Béziers eram espelhadas num eixo vertical do quadro já girado — com 2° o pocket
+        cortava 1,7 mm da silhueta espelhada (contém 0,9927), com 90° 0,73 mm. O eixo da
+        curva gira junto com a peça: girar não muda o formato do pocket."""
+        p = Params(**TIGHT, mask_smooth_keep_bumps=True, symmetry="vertical")
+        r0 = pipe(THERMPRO_JPG).run(p)
+        cx = sum(x for x, _ in r0.silhouette) / len(r0.silhouette)
+        cy = sum(y for _, y in r0.silhouette) / len(r0.silhouette)
+        for rot in (2.0, 90.0, -30.0):
+            with self.subTest(rot=rot):
+                r = pipe(THERMPRO_JPG).run(p, Edits(rot_deg=rot, center=(cx, cy)))
+                flat = G.flatten_beziers(r.cubics)
+                self.assertGreaterEqual(r.metrics["contain"], 0.999)
+                self.assertLessEqual(C.max_cut(flat, r.silhouette_ref)[0], 0.15)
+                # o pocket, desfeito o giro, é simétrico em torno de um eixo vertical
+                a = math.radians(-rot)
+                back = [(cx + (x - cx) * math.cos(a) - (y - cy) * math.sin(a),
+                         cy + (x - cx) * math.sin(a) + (y - cy) * math.cos(a))
+                        for x, y in flat]
+                x0, _, x1, _ = G.bbox(back)
+                mirror = [(x0 + x1 - x, y) for x, y in back]
+                self.assertLess(C.max_cut(back, mirror)[0], 0.05)
+                self.assertLess(C.max_cut(mirror, back)[0], 0.05)
+
     def test_faithful_mode_has_no_cut(self):
         r = pipe(THERMPRO_JPG).run(Params(faithful=True))
         self.assertNotIn("max_cut_mm", r.metrics)

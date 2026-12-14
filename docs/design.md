@@ -102,6 +102,12 @@ rectify(img, dict)            ← caro, 1× por imagem
   → metrics                   ← contém, corte máximo, folga, Béziers, firmeza, flags
 ```
 
+A simetria da máscara é imposta no `mask`, **antes** do giro manual; por isso o espelho das
+Béziers no `fit` usa o eixo da peça girado junto (`symmetrize_part`, com `symmetry_turn_deg` =
+o giro: desfaz o giro, espelha, refaz). Girar não muda o formato do pocket. O eixo do editor
+(*Mirror* e edição espelhada) também gira: 90° troca vertical ↔ horizontal, e fora dos
+múltiplos de 90° o eixo fica oblíquo e o editor fica sem eixo.
+
 Mudar `min_dist_mm` refaz só `fit` + `metrics`; é o que viabiliza a prévia ao vivo. O cache vive
 no objeto (sem estado global) e guarda também os avisos de cada estágio, reemitidos quando o
 estágio vem do cache. Mesma ordem e mesmos números da v1 em cada estágio — o detalhe de cada

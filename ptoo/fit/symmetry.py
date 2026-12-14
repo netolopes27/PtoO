@@ -5,13 +5,14 @@
 # Copiado do photo_to_outline.py da v1 (F1.5): raízes de cúbica (robustas à
 # raiz dupla), polinômio e divisão de cúbica, e symmetrize_beziers (espelha a
 # metade do contorno no eixo, cortando as cúbicas exatamente no cruzamento).
-# Mudanças da cópia: avisos estruturados (diag) e mensagens em inglês (D3).
+# Mudanças da cópia: avisos estruturados (diag) e mensagens em inglês (D3);
+# symmetrize_part escolhe o eixo da peça e o gira junto com o giro manual.
 # =============================================================================
 
 import math
 
 from ptoo import diag
-from ptoo.geom import bezier_point
+from ptoo.geom import bbox, bezier_point
 
 def cubic_roots(A, B, C, D):
     roots = []
@@ -77,6 +78,40 @@ def _split_cubic(bez, t):
     p123 = (p12[0] + t*(p23[0]-p12[0]), p12[1] + t*(p23[1]-p12[1]))
     p0123 = (p012[0] + t*(p123[0]-p012[0]), p012[1] + t*(p123[1]-p012[1]))
     return (p0, p01, p012, p0123), (p0123, p123, p23, p3)
+
+
+def _turn(pts, deg, center):
+    """Rotação rígida de pontos (mm, Y p/ cima, + = anti-horário) em torno de `center`."""
+    a = math.radians(deg)
+    ca, sa = math.cos(a), math.sin(a)
+    cx, cy = center
+    return [(cx + (x - cx) * ca - (y - cy) * sa, cy + (x - cx) * sa + (y - cy) * ca)
+            for (x, y) in pts]
+
+
+def symmetrize_part(cubics, symmetry, silhouette, turn_deg=0.0):
+    """Espelha as cúbicas no(s) eixo(s) DA PEÇA: centro da bbox da silhueta, no quadro em
+    que a simetria da máscara foi imposta. `turn_deg` = quanto a peça girou desde então (giro
+    manual): o eixo gira junto — desfaz o giro, espelha, refaz (rotação é rígida e as cúbicas
+    são invariantes a ela, então é exato). Sem isso o espelho num eixo vertical do quadro
+    girado cortava a peça (bug achado na F8.1)."""
+    if not cubics or symmetry in (None, "none"):
+        return cubics
+    pivot = (0.0, 0.0)
+    if turn_deg:
+        x0, y0, x1, y1 = bbox(silhouette)
+        pivot = (0.5 * (x0 + x1), 0.5 * (y0 + y1))
+        silhouette = _turn(silhouette, -turn_deg, pivot)
+        cubics = [tuple(_turn(b, -turn_deg, pivot)) for b in cubics]
+    min_x, min_y, max_x, max_y = bbox(silhouette)
+    cx, cy = 0.5 * (min_x + max_x), 0.5 * (min_y + max_y)
+    if symmetry in ("vertical", "both"):
+        cubics = symmetrize_beziers(cubics, "vertical", cx)
+    if symmetry in ("horizontal", "both"):
+        cubics = symmetrize_beziers(cubics, "horizontal", cy)
+    if turn_deg:
+        cubics = [tuple(_turn(b, turn_deg, pivot)) for b in cubics]
+    return cubics
 
 
 def symmetrize_beziers(cubics, axis, c):

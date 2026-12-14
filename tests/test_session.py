@@ -17,6 +17,7 @@ from unittest import mock
 import numpy as np
 
 from ptoo import pipeline as PL
+from ptoo.geom import bbox
 from ptoo.imageio import write_image
 from ptoo.session import Session, SessionError
 from ptoo.svg import _svg_from_cubics
@@ -305,6 +306,24 @@ class TestEdit(SessionCase):
         self.assertAlmostEqual(q[1], p[1] + 0.2, places=9)
         self.assertTrue(st["symmetry"]["active"])
         self.assertEqual(set(st["pinned"]), {i, j})
+
+    def test_symmetry_axis_turns_with_the_part(self):
+        # O eixo do editor é o da peça no quadro desenhado: 90° troca vertical↔horizontal,
+        # 180° o mantém; um giro fora de múltiplos de 90° deixa o eixo oblíquo, e o editor
+        # (que só espelha em eixo vertical/horizontal) fica sem eixo.
+        self.s.run(dict(FAST, symmetry="vertical"), {})
+        for deg, axis in ((90.0, "horizontal"), (-90.0, "horizontal"), (180.0, "vertical"),
+                          (2.0, None)):
+            with self.subTest(deg=deg):
+                st = self.s.rotate(deg)
+                self.assertEqual(st["symmetry"]["axis"], axis)
+        st = self.s.rotate(90.0)
+        x0, y0, x1, y1 = bbox([tuple(p) for p in st["silhouette"]])
+        self.assertAlmostEqual(st["symmetry"]["c"], 0.5 * (y0 + y1), places=6)
+        st = self.s.edit({"op": "mirror", "keep": "high"})
+        self.assertTrue(st["symmetry"]["active"])
+        st = self.s.rotate(2.0)
+        self.assertError("bad_request", self.s.edit, {"op": "mirror", "keep": "high"})
 
     def test_constraints_feed_back_into_run(self):
         # Nó movido vira pin; reajustar com as restrições faz a silhueta passar por ele.

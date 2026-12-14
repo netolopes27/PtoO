@@ -354,6 +354,11 @@ class TestTools(ToolCase):
             self.assertNotIn("ai", doc)
             _, (doc,), _ = call(self.s, "ptoo_ai_points", points=[])
             self.assertEqual(doc["ai"]["prompt"], "box")
+            self.assertNotIn("rescued", doc["ai"])           # o modelo falso não para dentro
+            # F9.2: a caixa resgatada pela diferença ao papel aparece no resumo
+            st = self.s.session.state()
+            st["ai"] = {**st["ai"], "rescued": ["top", "bottom"]}
+            self.assertEqual(M.summary(st)["ai"]["rescued"], ["top", "bottom"])
             err, (msg,), _ = call(self.s, "ptoo_ai_points", points=[[1, 2, 7]])
             self.assertTrue((err, msg.startswith("bad_params")))
 

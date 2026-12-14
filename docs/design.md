@@ -127,6 +127,13 @@ pontos cresce de < 8 para ≥ 8 (F7.3).
 - **Indicação:** `Params.ai_points` = cliques `(x_mm, y_mm, 1 peça | 0 não é peça)` no
   referencial da **segmentação** (antes de nível e giro). Sem cliques, uma caixa automática que
   parte da segmentação clássica (+3 mm) e é refeita da máscara do modelo até estabilizar.
+  **Resgate (F9.2):** o modelo se prende à caixa e para numa linha interna da peça; depois de a
+  caixa convergir, a região que difere do papel na cor (`paper_difference`: distância Lab à
+  mediana da foto > 15, aberta 0,6 mm e fechada 2 mm) e toca a máscara é comparada com a
+  caixa — o lado que ela passa por mais de `AI_RESCUE_MM` (8 mm) cresce até ela, uma vez, e a
+  caixa converge de novo (`ai_report["rescued"]` e o bloco `ai` do resumo do MCP dizem os
+  lados). Sombra rente à peça passa menos
+  que isso e não mexe na caixa; a diferença ao papel nunca vira borda.
 - **Borda:** o modelo decide a região; a segmentação clássica (com `shadow`/`val_frac`) só pode
   **crescer** a borda dele até `ai_band_mm` (1,5 mm), nunca cortar.
 - **Tela ↔ segmentação:** `Result.display_affine` (nível ∘ giro, px → px) leva os cliques da

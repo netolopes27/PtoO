@@ -55,10 +55,10 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   ferramentas também é defeito. A F9 decide a F6.4 (a IA vira padrão) e troca o critério: em vez
   de "medir melhor que a clássica", **acertar as medidas reais** num banco de testes. O banco
   (F9.1, `bench/parts.json`) roda a IA sem cliques nas 9 peças: passam case_usb,
-  multi_tester_down, thermpro, pi_up e pi_down; falham multi_tester_up (só a metade de baixo) e
-  zoerax (a cabeça inteira fora) — os dois porque, sem cliques, a caixa que alimenta o modelo
-  vem da segmentação **clássica** (`segment_ai.segment_ai`) — e trena (o gancho da fita) e
-  one_blade (o topo da cabeça), saliências finas. Medições em [historico.md](historico.md).
+  multi_tester_down, thermpro, pi_up, pi_down e, desde a F9.2 (resgate da caixa pela diferença
+  ao papel), zoerax; falham trena (o gancho da fita), one_blade (o topo da cabeça) e
+  multi_tester_up (inteiro desde a F9.2, mas sem a faixa da lateral direita) — bordas que o
+  modelo deixa de fora (F9.3). Medições em [historico.md](historico.md).
   Atritos do agente no mesmo dia: o servidor MCP roda código velho até ser reiniciado; `ptoo
   run` num projeto regrava o projeto (mexeu em `samples/` duas vezes); as métricas são medidas
   contra a própria segmentação (cegas ao que ela perdeu); foto recortada perde a focal do EXIF.
@@ -100,8 +100,8 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F9.2 — o ponto de partida sem cliques (alvos no banco: multi_tester_up e
-zoerax); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
+**Próximo passo:** F9.3 — as bordas que o modelo deixa de fora (alvos no banco: trena,
+one_blade, multi_tester_up); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
 banco como faixas de medida). Pedido ao usuário: mandar as fotos **sem
 recortar** (a focal do EXIF só vale na foto inteira). Em paralelo: mais pares foto + scan do
 traço (F6.2).
@@ -141,10 +141,12 @@ traço (F6.2).
 - [x] F9.1 Banco de testes da IA (`bench/parts.json`, `tests/aibench.py`, `test_aibench`): a IA
   sem cliques contra pontos, regiões e medidas de referência por peça (Pi pelo desenho oficial,
   thermpro pelo traço, as outras pela foto); 5 de 9 passam
-- [ ] F9.2 Ponto de partida sem cliques que não dependa da segmentação clássica (alvos:
-  multi_tester_up e zoerax inteiros sem cliques)
-- [ ] F9.3 Saliências finas (gancho da trena, topo da cabeça do one_blade, abas dos USB) e
-  entalhe estreito entre conectores fechado no pocket (o pocket não precisa dele)
+- [x] F9.2 Ponto de partida sem cliques: a caixa da clássica é resgatada pela região que difere
+  do papel na cor quando o modelo para dentro da peça (multi_tester_up e zoerax inteiros; 6 de 9
+  no banco)
+- [ ] F9.3 Bordas que o modelo deixa de fora: saliências finas (gancho da trena, topo da cabeça
+  do one_blade, abas dos USB), a faixa bege da lateral direita do multi_tester_up (~2,5 mm do
+  corpo) e entalhe estreito entre conectores fechado no pocket (o pocket não precisa dele)
 - [ ] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem pedir; o MCP avisa
   quando roda código mais velho que o do disco; o resumo do MCP mostra pocket − referência
 - [ ] F9.5 IA como padrão: com o banco verde nas 9 peças, o preset inicial passa a usar `ai`;

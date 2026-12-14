@@ -294,8 +294,10 @@ def _stage_segment(rect, mmpp, p, embed=None):
         classic = segment_tool(flat, deshadow=deshadow, val_frac=p.val_frac)
     except GridDetectionError:
         classic = None
+    paper = AI.paper_difference(flat, ppmm) if not p.ai_points else None
     mask, report = AI.segment_ai(embed(), AI.get_model(), mmpp, points=p.ai_points,
-                                 classic_mask=classic, band_mm=p.ai_band_mm)
+                                 classic_mask=classic, band_mm=p.ai_band_mm,
+                                 paper_mask=paper)
     return {"mask": mask, "flat": flat, "ai": report}
 
 

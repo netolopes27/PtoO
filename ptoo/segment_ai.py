@@ -15,6 +15,16 @@
 #     amostras: a trena (que a clássica nunca pegou inteira: o golden da v1 tinha só o
 #     clipe, 25×35 mm) converge para a peça toda, ~60×59 mm, em 3 passos; as outras
 #     estabilizam no 1º. Caixa fixa maior não serve: o multímetro engorda (39 → 57 mm).
+#     RESGATE (F9.2): o modelo se prende à caixa e, numa peça com linha interna, para
+#     nela — sem cliques, o multímetro claro saía só a metade de baixo e o zoerax sem a
+#     cabeça (24 mm), porque a caixa nasce da clássica, que perde essas peças. Depois de
+#     a caixa convergir, a região que DIFERE DO PAPEL na cor (`paper_difference`, Lab)
+#     e toca a máscara do modelo é comparada com ela: o lado que essa região passa por
+#     mais de AI_RESCUE_MM cresce até ela, uma vez, e a caixa converge de novo. Sombra
+#     rente à peça passa menos que isso e não mexe na caixa (pi_down: 58,9 mm de altura;
+#     a caixa tirada direto da diferença ao papel dava 60,1, com a sombra de baixo).
+#     Medido no banco (bench/parts.json): multímetro 40 → 94,4 mm de altura, zoerax
+#     123,8 → 140,2; as outras peças com o mesmo pocket.
 #
 # A borda (F6.3, medida no thermpro contra o scan do traço): o modelo trabalha em 1024
 # px no maior lado (~0,23 mm/px) e corta por DENTRO da borda arredondada — 0,3–0,5 mm
@@ -61,6 +71,8 @@ AI_BOX_ITERATIONS = 4        # a caixa é refeita da máscara do modelo até ist
 AI_BOX_STABLE_MM = 1.0       # caixa que mudou menos que isto em cada lado = estável
 AI_BAND_MM = 1.5             # até onde a segmentação clássica pode crescer a borda do modelo
 AI_LOW_SCORE = 0.85          # confiança prevista pelo modelo abaixo disto → aviso
+AI_PAPER_DIFF = 15.0         # F9.2: distância de cor (Lab de 8 bits) ao papel que conta como peça
+AI_RESCUE_MM = 8.0           # F9.2: a região fora do papel passa a caixa por mais que isto → resgate
 
 
 class ModelUnavailableError(RuntimeError):
@@ -250,10 +262,73 @@ def mm_to_px(points_mm, mmpp):
     return [(x / mmpp, -y / mmpp) for x, y in points_mm]
 
 
-def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_MM):
+def paper_difference(flat, ppmm, thr=AI_PAPER_DIFF):
+    """Máscara (0/255) do que difere do papel na COR (distância Lab à mediana da foto, que é
+    o papel), sem ruído fino e com as frestas fechadas. Vê peça clara que o limiar de
+    brilho da clássica não vê (creme no branco); também vê sombra — por isso só serve
+    para crescer a caixa do modelo (resgate), nunca como borda."""
+    lab = cv2.cvtColor(flat, cv2.COLOR_BGR2LAB).astype(np.float32)
+    paper = np.median(lab.reshape(-1, 3), axis=0)
+    m = (np.linalg.norm(lab - paper, axis=2) > thr).astype(np.uint8) * 255
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, _ellipse(0.6, ppmm))
+    return cv2.morphologyEx(m, cv2.MORPH_CLOSE, _ellipse(2.0, ppmm))
+
+
+def _clip_box(box, hw):
+    h, w = hw
+    return (max(box[0], 0.0), max(box[1], 0.0), min(box[2], w - 1.0), min(box[3], h - 1.0))
+
+
+def _converge(model, emb, box, pad, ppmm):
+    """Pede a máscara com a caixa e refaz a caixa a partir dela até estabilizar.
+    Devolve (máscara, confiança, passos, caixa)."""
+    raw, score, steps = None, 0.0, 0
+    for steps in range(1, AI_BOX_ITERATIONS + 1):
+        logits, score = model.predict(emb, box_px=box)
+        raw = clean_mask(logits > 0)
+        if not raw.any():
+            break
+        new = _clip_box(_bbox(raw, pad), emb["size_hw"])
+        if max(abs(a - b) for a, b in zip(new, box)) <= AI_BOX_STABLE_MM * ppmm:
+            break
+        box = new
+    return raw, score, steps, box
+
+
+def _rescue_box(raw, paper_mask, box, pad, ppmm):
+    """A caixa crescida até a região fora do papel que toca a máscara, nos lados em que
+    ela passa a caixa por mais de AI_RESCUE_MM. Devolve (caixa, lados) — lados = [] se não."""
+    n, labels, stats, _ = cv2.connectedComponentsWithStats(
+        (np.asarray(paper_mask) > 0).astype(np.uint8), connectivity=8)
+    if n <= 1:
+        return box, []
+    touch = np.bincount(labels[raw > 0].ravel(), minlength=n)
+    touch[0] = 0
+    if not touch.any():
+        return box, []
+    x, y, bw, bh = stats[int(np.argmax(touch)), :4]
+    far = (x - pad, y - pad, x + bw - 1 + pad, y + bh - 1 + pad)
+    e = AI_RESCUE_MM * ppmm
+    new, sides = list(box), []
+    for k, side in ((0, "left"), (1, "top")):
+        if far[k] < box[k] - e:
+            new[k] = far[k]
+            sides.append(side)
+    for k, side in ((2, "right"), (3, "bottom")):
+        if far[k] > box[k] + e:
+            new[k] = far[k]
+            sides.append(side)
+    return tuple(new), sides
+
+
+def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_MM,
+               paper_mask=None):
     """Máscara (0/255) da peça indicada por `points` [(x_mm, y_mm, rótulo)] ou, sem
-    pontos, pela caixa automática a partir de `classic_mask`. Devolve (máscara, relatório)."""
+    pontos, pela caixa automática a partir de `classic_mask`, resgatada por `paper_mask`
+    (a região que difere do papel, F9.2) quando o modelo para dentro da peça.
+    Devolve (máscara, relatório)."""
     ppmm = 1.0 / mmpp
+    rescued = []
     if points:
         pts = mm_to_px([(p[0], p[1]) for p in points], mmpp)
         logits, score = model.predict(emb, pts, [1 if p[2] else 0 for p in points])
@@ -265,17 +340,18 @@ def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_M
                 "AI segmentation: the photo segmentation found nothing to start from — "
                 "click on the part")
         pad = AI_BOX_PAD_MM * ppmm
-        box = _bbox(classic_mask, pad)
-        raw, score, steps = None, 0.0, 0
-        for steps in range(1, AI_BOX_ITERATIONS + 1):
-            logits, score = model.predict(emb, box_px=box)
-            raw = clean_mask(logits > 0)
-            if not raw.any():
-                break
-            new = _bbox(raw, pad)
-            if max(abs(a - b) for a, b in zip(new, box)) <= AI_BOX_STABLE_MM * ppmm:
-                break
-            box = new
+        box = _clip_box(_bbox(classic_mask, pad), emb["size_hw"])
+        raw, score, steps, box = _converge(model, emb, box, pad, ppmm)
+        if paper_mask is not None and raw is not None and raw.any():
+            big, rescued = _rescue_box(raw, paper_mask, box, pad, ppmm)
+            if rescued:
+                raw2, score2, more, _ = _converge(model, emb, _clip_box(big, emb["size_hw"]),
+                                                  pad, ppmm)
+                steps += more
+                if raw2 is not None and raw2.any():
+                    raw, score = raw2, score2
+                else:
+                    rescued = []
         prompt = "box"
     if raw is None or not raw.any():
         raise GridDetectionError("AI segmentation found no part — click on the part")
@@ -285,4 +361,5 @@ def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_M
                   f"AI segmentation is unsure of this part (score {score:.2f}); check the "
                   f"outline and click on the part (Alt+click: not part).",
                   score=round(score, 3), limit=AI_LOW_SCORE)
-    return mask, {"score": round(score, 4), "prompt": prompt, "steps": steps}
+    return mask, {"score": round(score, 4), "prompt": prompt, "steps": steps,
+                  "rescued": rescued}

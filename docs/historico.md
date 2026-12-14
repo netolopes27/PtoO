@@ -358,3 +358,28 @@ aviso.
   *Contains* 0,9998.
 - **Testes:** `test_aibench` (pontuação sintética, dados do banco e, com o modelo local, a
   expectativa de cada peça: ~16 s).
+
+## F9.2 — Ponto de partida da IA sem cliques
+
+Sem cliques, a caixa que alimenta o modelo nascia da segmentação clássica; o modelo se prende à
+caixa e, numa peça com linha interna, para nela. O multímetro claro (a clássica acha a metade
+de baixo) saía com 40 mm de altura em vez de 94; o zoerax (a clássica perde 35 mm da cabeça),
+sem a cabeça. Variantes medidas no banco (scratch, `start_ab*.py`):
+
+| Ponto de partida | multi_tester_up | zoerax | pi_down (altura) | efeito colateral |
+|---|---|---|---|---|
+| caixa da clássica (antes) | 40 mm | sem a cabeça | 58,9 | — |
+| + crescer o lado que a máscara toca | 40 mm (o modelo para antes da borda da caixa) | inteiro | 58,9 | — |
+| caixa do canvas inteiro | o papel todo | — | — | o modelo devolve o papel |
+| caixa da diferença ao papel (Lab > 10/15/20) | 94,4 | inteiro | 59,3–60,1 | a sombra de baixo entra |
+| clássica + resgate a cada passo | 94,4 | inteiro | 59,7 | oscila (a caixa encolhe e cresce) |
+| **clássica + resgate único, > 8 mm** | **94,4** | **inteiro** | **58,9** | nenhum (com 5 mm, a sombra de baixo do pi_down resgatava: 60,1) |
+
+Ficou a última: a caixa converge pela clássica como antes; a região que difere do papel na cor
+(distância Lab de 8 bits à mediana da foto > 15) e toca a máscara do modelo, se passar a caixa
+por mais de 8 mm num lado, faz esse lado crescer até ela, uma vez. A diferença ao papel vê peça
+clara no branco e também sombra — por isso só cresce a caixa, nunca é borda. Banco: 6 de 9
+(zoerax passa). O multi_tester_up sai inteiro, mas o modelo deixa de fora a faixa bege da
+lateral direita (~2,5 mm do corpo): borda, F9.3. Testes: modelo falso que para numa linha
+interna (`StallingModel`), resgate pela região que toca a máscara, sombra rente sem resgate e
+`paper_difference` vendo creme no branco, em `test_segment_ai`.

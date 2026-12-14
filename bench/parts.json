@@ -44,7 +44,7 @@
       ],
       "size": {"w": [72.0, 75.5], "h": [93.0, 95.5]},
       "expect": "fail",
-      "note": "light part on white paper: the zero-click box comes from the classic segmentation, which finds only the lower half (socket and label) — F9.2"
+      "note": "the whole case is found since F9.2 (before: only the lower half), but the model leaves out the light beige band along the right side (~2.5 mm of the case) — F9.3"
     },
     "one_blade": {
       "image": "samples/one_blade.jpg",
@@ -133,8 +133,7 @@
         {"label": "body bottom-right", "kind": "point", "at": [141.5, -139.0]},
         {"label": "teeth", "kind": "point", "at": [111.0, -118.0]}
       ],
-      "expect": "fail",
-      "note": "with the start preset and no clicks the model leaves out the whole head above the jaw (~24 mm); the sample project (v1 recipe) finds it — F9.2"
+      "expect": "pass"
     }
   }
 }

@@ -77,6 +77,28 @@ class FakeModel:
         return np.where(m > 0, 5.0, -5.0).astype(np.float32), self.score
 
 
+class StallingModel(FakeModel):
+    """O SAM de verdade numa peça com uma linha interna (multímetro claro, zoerax): com uma
+    caixa que não cobre a peça, devolve só o painel `inner` dentro dela e não cresce."""
+
+    SPILL = 0
+
+    def __init__(self, truth, inner, score=0.99):
+        super().__init__(truth, score)
+        self.inner = inner
+
+    def predict(self, emb, points_px=(), labels=(), box_px=None):
+        if box_px is None:
+            return super().predict(emb, points_px, labels, box_px)
+        ys, xs = np.nonzero(self.truth)
+        x0, y0, x1, y1 = box_px
+        covers = x0 <= xs.min() and y0 <= ys.min() and x1 >= xs.max() and y1 >= ys.max()
+        if covers:
+            return super().predict(emb, points_px, labels, box_px)
+        self.calls.append({"points": [], "labels": [], "box": box_px})
+        return np.where(self.inner > 0, 5.0, -5.0).astype(np.float32), self.score
+
+
 # -----------------------------------------------------------------------------
 # A. Sem modelo
 # -----------------------------------------------------------------------------
@@ -236,6 +258,49 @@ class TestSegmentAi(unittest.TestCase):
             A.segment_ai(self.emb, self.model, MMPP)
         with self.assertRaises(GridDetectionError):           # clique fora da peça
             A.segment_ai(self.emb, self.model, MMPP, points=((1.0, -1.0, 1),))
+
+    def test_the_paper_difference_rescues_a_box_the_model_stalls_in(self):
+        # F9.2: o SAM de verdade se prende à caixa e para numa linha interna (multímetro
+        # claro: só a metade de baixo; zoerax: sem a cabeça) — o modelo falso sem
+        # transbordo faz o mesmo. A região que difere do papel mostra a peça inteira.
+        self.model = StallingModel(self.truth, self.classic)
+        partial, rep = A.segment_ai(self.emb, self.model, MMPP, classic_mask=self.classic)
+        self.assertLess(np.count_nonzero(partial), np.count_nonzero(self.truth) / 4)
+        self.assertEqual(rep["rescued"], [])
+        mask, rep = A.segment_ai(self.emb, self.model, MMPP, classic_mask=self.classic,
+                                 paper_mask=self.truth)
+        self.assertTrue(np.array_equal(mask, self.truth))
+        self.assertEqual(rep["prompt"], "box")
+        self.assertEqual(sorted(rep["rescued"]), ["bottom", "left", "right", "top"])
+
+    def test_a_paper_difference_just_past_the_box_is_not_a_rescue(self):
+        # sombra rente à peça: passa da caixa menos que AI_RESCUE_MM → a caixa não muda
+        shadow = cv2.dilate(self.truth, A._ellipse(A.AI_RESCUE_MM - 3.0, 1 / MMPP))
+        _, rep = A.segment_ai(self.emb, self.model, MMPP, classic_mask=self.classic)
+        calls = len(self.model.calls)
+        mask, rep2 = A.segment_ai(self.emb, self.model, MMPP, classic_mask=self.classic,
+                                  paper_mask=shadow)
+        self.assertTrue(np.array_equal(mask, self.truth))
+        self.assertEqual(rep2["rescued"], [])
+        self.assertEqual(len(self.model.calls) - calls, rep["steps"])
+
+    def test_the_rescue_follows_the_paper_region_that_touches_the_part(self):
+        self.model = StallingModel(self.truth, self.classic)
+        noise = np.zeros_like(self.truth)
+        cv2.rectangle(noise, (0, 340), (599, 399), 255, -1)    # faixa longe da máscara
+        mask, rep = A.segment_ai(self.emb, self.model, MMPP, classic_mask=self.classic,
+                                 paper_mask=noise)
+        self.assertEqual(rep["rescued"], [])
+        self.assertLess(np.count_nonzero(mask), np.count_nonzero(self.truth) / 4)
+
+    def test_paper_difference_sees_a_light_part_the_brightness_threshold_misses(self):
+        flat = np.full((300, 400, 3), 235, np.uint8)               # papel branco
+        flat[100:200, 120:300] = (190, 222, 236)                    # creme (BGR), claro
+        flat[150:160, 50:60] = 225                                  # mancha cinza pequena
+        m = A.paper_difference(flat, 8.0)
+        self.assertTrue(m[150, 200] > 0 and m[105, 125] > 0)
+        self.assertEqual(m[20, 20], 0)
+        self.assertEqual(m[155, 55], 0)
 
     def test_low_model_confidence_warns(self):
         self.model.score = 0.5

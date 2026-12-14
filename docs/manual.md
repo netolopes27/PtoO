@@ -106,8 +106,10 @@ dentro de bordas arredondadas. Os campos *Shadow* e *Brightness threshold* conti
 para essa parte.
 
 - **Sem cliques**, a IA parte de uma caixa em volta da segmentação da foto e a refaz a partir da
-  própria máscara até estabilizar — nas fotos de exemplo isso já pega a peça inteira (a trena,
-  que a segmentação da foto nunca pegou, sai inteira).
+  própria máscara até estabilizar — a trena, que a segmentação da foto nunca pegou, sai inteira.
+  Quando a segmentação da foto pega só um pedaço e o modelo para dentro dele (peça clara no
+  papel branco, peça com uma linha interna), a caixa cresce até a região que difere do papel na
+  cor: o multímetro claro e o zoerax saem inteiros sem cliques.
 - **Cliques:** ao escolher a IA, a ferramenta **AI clicks** (`A`) fica ativa na barra de
   edição. Clique em **vários pontos espalhados** da peça (verde) — um clique só no centro pode
   pegar só uma parte dela, como o visor. **Alt+clique** marca um ponto que **não** é peça

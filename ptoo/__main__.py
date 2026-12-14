@@ -7,8 +7,6 @@
 #   run     CLI de lote (F1)
 #   target  gera a base de calibração base.svg (F0.5)
 #   mcp     servidor MCP para agentes (F7)
-# Enquanto a fase de um subcomando não fecha, ele sai com exit 2 e uma mensagem
-# em inglês (D3), sem traceback.
 # =============================================================================
 
 import argparse
@@ -43,11 +41,10 @@ def _force_utf8():
             pass
 
 
-def _not_implemented(name):
-    def handler(_args):
-        print(f"ptoo {name}: not implemented yet.", file=sys.stderr)
-        return EXIT_USAGE
-    return handler
+def cmd_mcp(_args):
+    """`ptoo mcp`: servidor MCP em stdio (F7; mcp_server.py)."""
+    from ptoo import mcp_server     # OpenCV só quando precisa
+    return mcp_server.main()
 
 
 def cmd_target(args):
@@ -294,8 +291,12 @@ def build_parser():
                     help="ArUco dictionary (must match the one used to detect)")
     sp.set_defaults(func=cmd_target)
 
-    sp = sub.add_parser("mcp", help="serve the session API to AI agents over MCP (stdio)")
-    sp.set_defaults(func=_not_implemented("mcp"))
+    sp = sub.add_parser(
+        "mcp", help="serve the session API to AI agents over MCP (stdio)",
+        description="Serve PtoO to an AI agent (Claude Code, Gemini CLI, ...) as MCP tools "
+                    "over stdio: open, run, look at the outline, edit, save, batch. Register "
+                    "it in the agent as a stdio server running `python -m ptoo mcp`.")
+    sp.set_defaults(func=cmd_mcp)
     return p
 
 

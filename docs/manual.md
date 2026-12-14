@@ -161,6 +161,38 @@ POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07)
 - **Códigos de saída:** `0` ok · `2` entrada ou parâmetro inválido · `3` base de calibração não
   encontrada na imagem · `4` nenhum contorno detectado (o overlay é gravado mesmo assim).
 
+## 5. Agentes de IA (MCP)
+
+```bash
+.venv/Scripts/python -m ptoo mcp
+```
+
+Serve o PtoO a um agente de IA (Claude Code, Gemini CLI, …) como ferramentas MCP, em stdio: o
+agente abre a foto, lê as métricas, **olha** o contorno sobre a foto, ajusta parâmetros, edita
+nós e salva — o mesmo laço do app. Registre-o no agente como servidor stdio. No Claude Code,
+com caminhos absolutos (o `PYTHONPATH` aponta para a pasta do PtoO, que não é instalado no
+venv):
+
+```bash
+claude mcp add --transport stdio --env PYTHONPATH=C:/caminho/PtoO ptoo -- C:/caminho/PtoO/.venv/Scripts/python.exe -m ptoo mcp
+```
+
+| Ferramenta | O que faz |
+|---|---|
+| `ptoo_open` | abre uma imagem ou um projeto e roda (imagem nova: predefinição inicial) |
+| `ptoo_describe_params` | os parâmetros e as predefinições, como no painel |
+| `ptoo_status` | o resumo; `nodes=true` lista os nós (índice, posição, pin, reta) |
+| `ptoo_run` | roda de novo com parâmetros parciais ou outra predefinição |
+| `ptoo_view` | a imagem: a peça enquadrada com grade em mm e nós numerados; zoom por região em mm; a segmentação crua ou a foto |
+| `ptoo_edit` | as operações do editor (mover, inserir, excluir, endireitar, pin, alça, alinhar, espelhar, desfazer) |
+| `ptoo_rotate` / `ptoo_clear_constraints` | giro manual / soltar pins e segmentos fixos |
+| `ptoo_ai_points` | método IA guiado por pontos (1 = peça, 0 = não é peça) |
+| `ptoo_save` | grava SVG, imagem de conferência e projeto (nada é gravado antes) |
+| `ptoo_batch` | roda uma pasta, sem mexer na sessão aberta: uma linha por imagem e as que pedem atenção; `save=true` grava |
+
+Cada resposta traz um resumo curto: tamanho da peça e do pocket, folga, *Contains*, nº de
+Béziers e os avisos com o código e o que fazer. Coordenadas em mm com Y para cima, como no SVG.
+
 ## Projetos
 
 O projeto `<foto>.ptoo.json` (ao lado da foto) guarda tudo para chegar ao mesmo contorno de

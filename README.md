@@ -110,6 +110,17 @@ overrides it:
 .venv/Scripts/python -m ptoo run photo.jpg --preset photo_detailed --val-frac 0.68
 ```
 
+### AI agents (MCP)
+
+`python -m ptoo mcp` serves PtoO to an AI agent (Claude Code, Gemini CLI, …) as MCP tools over
+stdio: the agent opens a photo, reads the metrics, looks at the outline over the photo (framed
+on the part, with a mm grid and numbered nodes), changes parameters, edits nodes and saves.
+Nothing is written until it saves. In Claude Code:
+
+```bash
+claude mcp add --transport stdio --env PYTHONPATH=C:/path/to/PtoO ptoo -- C:/path/to/PtoO/.venv/Scripts/python.exe -m ptoo mcp
+```
+
 ### Projects
 
 A project (`photo.ptoo.json`, next to the photo) keeps everything needed to get the same outline

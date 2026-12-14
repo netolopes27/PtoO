@@ -11,7 +11,7 @@ Foto (ou scan do traço a caneta) de uma peça sobre a base ArUco impressa → *
 **pocket**: a cavidade que **contém** a peça, para um bin gridfinity. O fluxo termina no SVG.
 
 A v2 é um **app local** (a interface principal) sobre **uma API única** (`session.py`), que
-também serve a CLI de lote e, na F7, um servidor MCP para agentes:
+também serve a CLI de lote e um servidor MCP para agentes:
 
 ```
 abrir imagem → foto retificada → parâmetros com prévia ao vivo → métricas sempre visíveis
@@ -40,7 +40,7 @@ abrir imagem → foto retificada → parâmetros com prévia ao vivo → métric
 
 ```
 ptoo/
-  __main__.py        `python -m ptoo` → gui | run | target | mcp (mcp: F7)
+  __main__.py        `python -m ptoo` → gui | run | target | mcp
   session.py         a ÚNICA API: abrir, rodar, editar, métricas, salvar
   server.py          adaptador HTTP local do app (stdlib)
   web/               index.html, app.js, editor.js, curve.js, style.css (sem build)
@@ -173,7 +173,7 @@ HTTP, exit code ou MCP).
 ```
                  ┌── server.py      (app web: HTTP/JSON)
 session.py ──────┼── __main__ run   (CLI de lote)
-                 └── mcp_server.py  (agentes: MCP/stdio — F7)
+                 └── mcp_server.py  (agentes: MCP/stdio)
 ```
 
 Regra: nenhum adaptador tem lógica própria de pipeline ou de edição; operação nova nasce na
@@ -270,6 +270,37 @@ curva salva é usada como está. `run imagem` nunca sobrescreve um projeto exist
 
 `python -m ptoo target` gera o `base.svg`. A saída força UTF-8 no console do Windows.
 
+## Servidor MCP
+
+`python -m ptoo mcp` (`mcp_server.py`, F7) expõe a sessão a agentes de IA (Claude Code, Gemini
+CLI, …) como ferramentas MCP, em **stdio**: JSON-RPC 2.0, uma mensagem por linha, escrito à mão
+sobre a stdlib (D8). Métodos: `initialize` (negocia a versão do protocolo; manda instruções de
+uso para o agente), `ping`, `tools/list`, `tools/call`; notificações são ignoradas. O stdout é
+só do protocolo: durante o serviço `sys.stdout` aponta para o stderr. Erro de protocolo vira
+erro JSON-RPC; erro de uma ferramenta (`SessionError`, argumento ruim) vira resultado com
+`isError` e `código: mensagem`, que o agente lê e corrige.
+
+O desenho segue de quem usa: um agente com contexto caro, que precisa **ver** para julgar.
+
+- **Rodar e editar devolvem um resumo em texto**, não o estado inteiro: parâmetros diferentes
+  dos defaults, métricas arredondadas com `contains_ok`, o retângulo da peça (`bbox_mm`) e os
+  avisos, cada um com uma dica do que fazer (`HINTS`; teste: toda dica é de um código real).
+- **Ver é uma ferramenta à parte** (`ptoo_view`), em JPEG: enquadra a peça por padrão (ou a
+  foto inteira, ou uma região em mm com zoom de até 8× o pixel), com grade em mm e os nós
+  numerados (os números são o `i` de `ptoo_edit`; rótulo sem espaço fica só o ponto). A curva,
+  a segmentação e os trechos laranja são desenhados **depois** do zoom, com traço fino, na
+  mesma convenção de centro de pixel do `cv2.resize`; o texto devolve o mapeamento px ↔ mm
+  (teste: o ciano está onde o mapeamento diz).
+- **Parâmetros descritos pelo painel** (`ptoo_describe_params` = `presets.ui_spec()`); `ptoo_run`
+  recebe parâmetros parciais.
+- **Salvar é explícito** (`ptoo_save`, ou `save=true` no lote). `ptoo_batch` roda uma pasta (ou
+  uma lista com curingas) numa sessão por arquivo, sem mexer na aberta, e devolve uma linha por
+  imagem e a lista das que pedem atenção.
+
+Ferramentas: `ptoo_open`, `ptoo_describe_params`, `ptoo_status` (com a lista de nós),
+`ptoo_run`, `ptoo_view`, `ptoo_edit`, `ptoo_rotate`, `ptoo_ai_points`, `ptoo_clear_constraints`,
+`ptoo_save`, `ptoo_batch`. Coordenadas = as do contorno: mm, Y para cima, referencial da tela.
+
 ## Projeto
 
 `<nome>.ptoo.json` ao lado da imagem (formato `ptoo-project`, versão 1):
@@ -305,8 +336,9 @@ máscara, sem a curva que ia para o SVG.
 - **Unidade por módulo** (`test_geom`, `test_target`, `test_rectify`, `test_segment`,
   `test_maskops`, `test_fit`, `test_contour`, `test_constraints`, `test_editcore`,
   `test_editcurve`, `test_imageio`, `test_diag`, `test_svg`) — os da v1 portados com o código.
-- **Pipeline, sessão, CLI, servidor, projeto** (`test_pipeline`, `test_session`, `test_cli`,
-  `test_server`, `test_project`, `test_packaging`).
+- **Pipeline, sessão, CLI, servidor, projeto, IA, MCP** (`test_pipeline`, `test_session`,
+  `test_cli`, `test_server`, `test_project`, `test_packaging`, `test_segment_ai`, `test_mcp`;
+  o `test_mcp` inclui `python -m ptoo mcp` num subprocesso com uma amostra real).
 - **Paridade com a v1:** `tests/golden/v1_metrics.json` (11 casos, a v1 rodada nas amostras com
   a receita vencedora e sem sidecar) e `tests/golden/v1_sidecar_metrics.json` (3 casos, com o
   sidecar ao lado da foto; o conteúdo do sidecar vai no golden). Métricas e o SHA-256 do `d` do
@@ -350,5 +382,11 @@ máscara, sem a curva que ia para o SVG.
   máximo 0,50 nível de cinza contra 2,25 do 4.13, medido contra a bilinear exata) e o
   `warpAffine` arredonda a coordenada de outro jeito. Nada mais no pipeline muda: com os warps
   do 4.x emulados, a v2 no 5.1 dá o golden da v1 byte a byte (ver [Testes](#testes)).
-- Em aberto: D8 (implementação do MCP), D9 (texto do `base.svg`) — em
-  [plano-v2.md](plano-v2.md).
+- **D8 — MCP à mão sobre a stdlib (F7.1).** O SDK oficial `mcp` (2.3) traz ~15 dependências
+  diretas (pydantic, starlette, uvicorn, httpx, cryptography via pyjwt, pywin32…), quase todas
+  para transportes HTTP e autenticação que um servidor local em stdio não usa. Em stdio o MCP é
+  JSON-RPC linha a linha: ~250 linhas de protocolo, testáveis sem rede, no estilo do
+  `server.py`. O que importa ao agente — ferramentas com esquema, texto e imagem, erros
+  legíveis — é igual nos dois; o custo é acompanhar o protocolo à mão (a F7.3 confere com um
+  agente real).
+- Em aberto: D9 (texto do `base.svg`) — em [plano-v2.md](plano-v2.md).

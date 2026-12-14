@@ -2,7 +2,7 @@
 
 Status: **F0–F5 fechadas** — a v2 está utilizável (app, editor, projetos, CLI). Este documento
 guarda só o trabalho por fazer e as decisões em aberto. O que as fases fechadas decidiram está
-nos docs autoritativos: [design.md](design.md) (arquitetura, regras, decisões D1–D6),
+nos docs autoritativos: [design.md](design.md) (arquitetura, regras, decisões D1–D8),
 [manual.md](manual.md) (uso) e [historico.md](historico.md) (evolução e medições). Quando uma
 fase daqui fechar, o que ela decidiu migra para lá e sai daqui.
 
@@ -42,8 +42,6 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 
 ## 3. Decisões em aberto (decidir quando a fase chegar)
 
-- **D8 — Implementação do MCP (F7).** Protocolo à mão sobre stdlib (JSON-RPC em stdio, sem
-  dependência) ou o SDK oficial `mcp` para Python (menos código, +1 dependência).
 - **D9 — Texto dentro do `base.svg`.** O comentário e o rodapé de impressão da base estão em
   pt-BR (sem acento), herdados da v1; D3 pede inglês, mas o contrato da F0.5 é o arquivo
   **byte-idêntico**. Traduzir não muda a geometria (as bases impressas seguem detectáveis), só
@@ -54,7 +52,9 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
 
-**Próximo passo:** F6.2 — mais pares foto + scan do traço (trabalho físico do usuário), para a
+**Próximo passo:** F7.3 — usar o servidor MCP num agente real (Claude Code) numa amostra e
+ajustar as ferramentas ao que faltar. Em paralelo, F6.2 — mais pares foto + scan do traço
+(trabalho físico do usuário), para a
 F6.4 medir a IA contra a segmentação clássica nas peças difíceis.
 
 ### F6 — Segmentação por IA
@@ -66,6 +66,6 @@ F6.4 medir a IA contra a segmentação clássica nas peças difíceis.
 
 ### F7 — Servidor MCP
 
-- [ ] F7.1 Decidir D8 (stdlib vs SDK `mcp`)
-- [ ] F7.2 `mcp_server.py` sobre a `session.py` (inclui overlay como imagem e lote)
+- [x] F7.1 Decidir D8 (stdlib vs SDK `mcp`)
+- [x] F7.2 `mcp_server.py` sobre a `session.py` (inclui overlay como imagem e lote)
 - [ ] F7.3 Teste de ponta a ponta com um agente real

@@ -2,9 +2,9 @@
 # =============================================================================
 # test_cli.py — contrato da porta de entrada `python -m ptoo`
 # -----------------------------------------------------------------------------
-# Subcomandos previstos (design.md §Pacote): gui | run | target | mcp. Enquanto uma
-# fase não implementa o seu, ele existe, aparece no help e sai com exit 2 e uma
-# mensagem em inglês (D3) — nunca com traceback.
+# Subcomandos (design.md §Pacote): gui | run | target | mcp — todos no help; erro de
+# uso sai com exit 2 e mensagem em inglês (D3), nunca com traceback. O `mcp` (stdio) é
+# testado de ponta a ponta em test_mcp.py.
 # =============================================================================
 
 import contextlib
@@ -39,12 +39,10 @@ class TestCliSkeleton(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("usage", err.lower())
 
-    def test_unimplemented_subcommands_exit_2_in_english(self):
-        for name in ("mcp",):
-            with self.subTest(name=name):
-                code, _, err = run_cli([name])
-                self.assertEqual(code, 2)
-                self.assertIn("not implemented yet", err)
+    def test_mcp_help_says_how_to_register_it(self):
+        code, out, _ = run_cli(["mcp", "--help"])
+        self.assertEqual(code, 0)
+        self.assertIn("python -m ptoo mcp", out)
 
     def test_version_flag(self):
         import ptoo

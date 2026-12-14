@@ -183,3 +183,19 @@ Não vieram: a view tkinter; `--edit` (o app é o editor), `--inkscape`, `--poly
   peça, clique num ponto o remove, *Clear clicks*). Os cliques ficam no projeto em
   coordenadas da segmentação e acompanham giro e nível. Conferido no app com a trena: cliques,
   Alt+clique no gancho da fita e giro de 5° com os pontos acompanhando a foto.
+
+## F7.1–F7.2 — Servidor MCP
+
+- **D8:** à mão sobre a stdlib. O SDK oficial `mcp` 2.3 traria ~15 dependências diretas para
+  transportes HTTP e autenticação que o stdio local não usa.
+- **Desenho pelo uso:** quem usa é um agente com contexto caro. Rodar e editar devolvem um
+  resumo curto (métricas, `bbox_mm`, avisos com o que fazer); a imagem só vem em `ptoo_view`.
+- **A vista, ajustada olhando o que o agente recebe** (Raspberry Pi):
+  - a 1ª versão mostrava a foto inteira (a peça ocupava ~⅓) e um zoom pedido às cegas caiu no
+    papel vazio — o resumo passou a dar o `bbox_mm` e a vista enquadra a peça, com grade em mm;
+  - rótulos de nós encavalados nos cantos — passaram a procurar lugar livre;
+  - no zoom, o traço de 2 px da foto virava uma faixa grossa que escondia a borda — curva,
+    segmentação e trechos laranja agora são desenhados depois do zoom, com traço fino, na
+    convenção de centro de pixel do `cv2.resize` (sem ela, 3,5 px de erro no zoom de 8×).
+- **Testes:** `test_mcp` (27): protocolo, cada ferramenta na cena sintética, o mapeamento
+  px ↔ mm contra o desenho e `python -m ptoo mcp` num subprocesso com uma amostra real.

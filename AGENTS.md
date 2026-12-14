@@ -19,7 +19,7 @@ duplique entre eles:
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
 calibração ArUco impressa → **SVG em mm** do pocket de encaixe (gridfinity). Na v2 a GUI passa a
-ser o app principal; a CLI de lote e, no futuro, um servidor MCP são adaptadores da mesma API.
+ser o app principal; a CLI de lote e o servidor MCP são adaptadores da mesma API.
 
 ## Comandos
 

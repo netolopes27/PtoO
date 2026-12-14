@@ -331,6 +331,20 @@ class TestEdit(SessionCase):
         self.assertLess(st["metrics"]["contain"], before)
         self.assertIn("pocket_undercontained", [n["code"] for n in st["notices"]])
 
+    def test_edited_curve_reports_how_deep_it_cuts_the_part(self):
+        # F8.1: o corte máximo é medido na curva editada, e o aviso acompanha.
+        self.assertLess(self.st["metrics"]["max_cut_mm"], 0.3)
+        self.assertNotIn("pocket_cuts_part", [n["code"] for n in self.st["notices"]])
+        c = self.st["cubics"]
+        cx = sum(b[0][0] for b in c) / len(c)
+        cy = sum(b[0][1] for b in c) / len(c)
+        x, y = c[0][0]
+        k = 2.0 / ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5          # 2 mm para dentro
+        st = self.s.edit({"op": "move", "i": 0, "xy": [x - k * (x - cx), y - k * (y - cy)]})
+        self.assertGreater(st["metrics"]["max_cut_mm"], 0.5)
+        (w,) = [n for n in st["notices"] if n["code"] == "pocket_cuts_part"]
+        self.assertEqual(w["data"]["depth_mm"], round(st["metrics"]["max_cut_mm"], 2))
+
 
 @unittest.skipUnless(os.path.exists(THERMPRO_JPG), "thermpro.jpg ausente")
 class TestRunCli(unittest.TestCase):
@@ -354,7 +368,7 @@ class TestRunCli(unittest.TestCase):
         line = out.strip().splitlines()[-1]
         self.assertRegex(line, r"POCKET \d+ beziers \| obj [\d.]+x[\d.]+ \| pocket "
                                r"[\d.]+x[\d.]+ \(clearance [+-][\d.]+/[+-][\d.]+\) \| "
-                               r"contains [\d.]+ \| firm \d+%")
+                               r"contains [\d.]+ \| max cut [\d.]+ mm \| firm \d+%")
         with open(svg, encoding="utf-8") as fh:
             w = float(re.search(r'width="([\d.]+)mm"', fh.read()).group(1))
         pw = float(re.search(r"pocket ([\d.]+)x", line).group(1))

@@ -42,8 +42,12 @@ em *ArUco dictionary* (`--dict` na CLI).
 
 ## 2. A foto (ou o scan)
 
-- **De cima, o mais perpendicular possível.** Peça alta tem paralaxe: o topo flutua sobre o
-  papel e o contorno sai menor. O app mede a inclinação e avisa (`photo_tilted`).
+- **De cima, o mais perpendicular possível.** Peça alta tem paralaxe: a base de calibração
+  corrige a perspectiva só no plano do papel, e o que fica acima dele projeta **para fora** —
+  mais no lado longe da câmera —, então o contorno sai **maior** e uma peça simétrica pode
+  parecer torta. Com o celular a ~18 cm do papel, uma borda a 10 mm de altura já desloca
+  ~2 mm. O app mede a inclinação e avisa (`photo_tilted`); para peça fabricada, ligue a
+  simetria e confira com uma medida de paquímetro.
 - **A folha inteira no quadro**, todos os marcadores visíveis, luz uniforme.
 - **Peça no centro do miolo branco**, sem encostar na borda dele. Se encostar, o contorno é
   cortado ali e o app avisa (`outline_at_image_edge`, com o lado e o comprimento do contato).
@@ -74,8 +78,12 @@ um arquivo para a área de desenho) abre uma foto, um scan ou um projeto.
   do cache) e redesenha o contorno (ciano) sobre a foto retificada. A linha tracejada magenta é
   a silhueta em que o pocket foi ajustado; *Mask overlay* mostra a segmentação crua.
 - **Barra de métricas** (embaixo): nº de Béziers, tamanho da peça e do pocket, a **folga**
-  (pocket − peça, em largura e altura) e **Contains** — a fração da peça dentro do pocket. Abaixo
-  de **0,99** fica vermelho e há aviso. *Firm edge* é a fração da borda com apoio visual.
+  (pocket − peça, em largura e altura), **Contains** — a fração da peça dentro do pocket; abaixo
+  de **0,99** fica vermelho e há aviso — e **Max cut**: o quanto o pocket corta a peça, em mm,
+  no ponto mais fundo, medido contra a peça como a foto a mostra (antes da simetria). Acima de
+  **0,3 mm** fica vermelho e há aviso (`pocket_cuts_part`, com o lugar). O *Contains* é fração
+  de área e quase não vê um corte raso e comprido: no thermpro, um degrau lateral comido em
+  0,56 mm deu *Contains* 0,9999. *Firm edge* é a fração da borda com apoio visual.
 - **Avisos** do último run ficam atrás do botão **⚠ N warnings** (ver [Avisos](#avisos)).
 - **Vista:** roda do mouse = zoom; espaço + arrastar (ou botão do meio) = mover; duplo-clique
   num ponto vazio (ou *Fit*, ou `F`) = enquadrar.
@@ -214,8 +222,8 @@ MCP de cada um.
 | `ptoo_save` | grava SVG, imagem de conferência e projeto (nada é gravado antes) |
 | `ptoo_batch` | roda uma pasta, sem mexer na sessão aberta: uma linha por imagem e as que pedem atenção; `save=true` grava |
 
-Cada resposta traz um resumo curto: tamanho da peça e do pocket, folga, *Contains*, nº de
-Béziers, pins e retas, e os avisos com o código e o que fazer. Coordenadas em mm com Y para
+Cada resposta traz um resumo curto: tamanho da peça e do pocket, folga, *Contains*, corte
+máximo (`max_cut_mm`, com `cut_ok`), nº de Béziers, pins e retas, e os avisos com o código e o que fazer. Coordenadas em mm com Y para
 cima, como no SVG. Depois de inserir, excluir ou endireitar, a resposta avisa que os números
 dos nós mudaram: olhe de novo antes da próxima edição por número.
 
@@ -225,6 +233,12 @@ brilhante, lado claro, gancho fino), ele continua bom. Na sessão de teste com u
 agente só achou olhando, e a IA (`ptoo_ai_points`, primeiro `[]`, depois cliques espalhados)
 resolveu as quatro peças. Na vista, os cliques aparecem como + verde (peça) e × magenta (não
 é peça).
+
+As instruções do servidor mandam o agente **perguntar antes do trabalho pesado** numa peça
+nova: se é fabricada e simétrica (em que eixo), com raios iguais, e pedir medidas de
+paquímetro (largura, comprimento, altura e a altura da parte mais larga). Com simetria
+ligada, o agente confere os dois lados na foto crua: o contorno espelhado pode cortar um lado
+da foto, e esse corte só fica se uma medida concordar.
 
 ## Projetos
 
@@ -277,6 +291,7 @@ Os mesmos no painel do app e na CLI. Default = o valor dos defaults puros.
 | Sintoma | Ação |
 |---|---|
 | *Contains* abaixo de 0,99 | baixe *Anchor spacing*; depois *Outline smoothing*; depois *Allowed penetration* |
+| *Max cut* acima de 0,3 mm | olhe o lugar do aviso: se a peça está lá, *Keep convex bumps*, *Anchor spacing* menor ou mova o nó para fora; com simetria, a foto pode enganar (perspectiva): confira com o paquímetro |
 | pocket folgado demais | baixe *Anchor spacing* (contraintuitivo, mas é o espaçamento grande que arqueia) |
 | contorno serrilhado | suba *Outline smoothing* (+1..2) ou use *Silhouette smoothing* ~2 |
 | a segmentação "come" a borda arredondada de peça colorida | *Shadow → Remove* |
@@ -300,6 +315,7 @@ Cada aviso tem um **código** estável (aparece ao lado da mensagem no app e no 
 | Código | Significado | O que fazer |
 |---|---|---|
 | `pocket_undercontained` | *Contains* < 0,99 | ver a tabela de sintomas |
+| `pocket_cuts_part` | o pocket corta a peça mais de 0,3 mm (profundidade e lugar na mensagem; com simetria, contra a foto antes do espelhamento) | ver a tabela de sintomas |
 | `outline_at_image_edge` | a peça encosta na borda do miolo branco; o contorno é cortado ali | centralize a peça e fotografe de novo |
 | `photo_tilted` | a foto foi tirada inclinada (paralaxe) | fotografe mais de cima, ou use o traço |
 | `humble_active` / `humble_flag` | pouca borda com apoio visual, cordas aplicadas / um trecho incerto (laranja, com posição e comprimento) | confira os trechos laranja; edite se precisar |

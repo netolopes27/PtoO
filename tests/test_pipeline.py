@@ -533,5 +533,73 @@ class TestEndToEndTraced(unittest.TestCase):
         self.assertEqual(r.silhouette, self.sil)
 
 
+# =============================================================================
+# F8.1 — CORTE MÁXIMO (o quanto o pocket corta a peça, em mm)
+# =============================================================================
+TIGHT = dict(shadow="remove", smooth_mm=2.5, pocket_eps_mm=0.0, mask_smooth_mm=2.0,
+             min_dist_mm=4.0)                    # o photo_tight antes da F8.1 (sem keep_bumps)
+
+
+class TestMaxCut(unittest.TestCase):
+    """Medido no thermpro (2026-12-14): o photo_tight sem `keep_bumps` comia 0,56 mm do degrau
+    esquerdo com contém 0,9999; com `keep_bumps`, 0,13 mm (ruído). Com simetria, a referência é
+    a foto ANTES do espelhamento: o resultado aprovado pelo usuário corta 0,34 mm da foto na
+    curva de baixo à direita, e contra a silhueta espelhada isso some (0,06 mm)."""
+
+    def cut_codes(self, r):
+        return [n for n in r.notices if n.code == "pocket_cuts_part"]
+
+    def test_metric_is_the_depth_on_the_emitted_curve(self):
+        r = pipe(THERMPRO_JPG).run(Params(**TIGHT, mask_smooth_keep_bumps=True))
+        depth, at = C.max_cut(G.flatten_beziers(r.cubics), r.silhouette_seen)
+        self.assertAlmostEqual(r.metrics["max_cut_mm"], depth, places=9)
+        self.assertEqual(r.metrics["max_cut_at_mm"], list(at))
+        self.assertLess(r.metrics["max_cut_mm"], C.MAX_CUT_WARN_MM)
+        self.assertEqual(self.cut_codes(r), [])
+
+    def test_eaten_step_warns_where_it_is(self):
+        r = pipe(THERMPRO_JPG).run(Params(**TIGHT))
+        self.assertGreater(r.metrics["contain"], 0.999)        # o contém não vê
+        self.assertGreater(r.metrics["max_cut_mm"], 0.45)
+        x, y = r.metrics["max_cut_at_mm"]
+        self.assertLess(x, 80.0)                               # o degrau esquerdo
+        self.assertTrue(-90.0 < y < -84.0)
+        (w,) = self.cut_codes(r)
+        self.assertAlmostEqual(w.data["depth_mm"], round(r.metrics["max_cut_mm"], 2))
+        self.assertEqual(w.data["limit_mm"], C.MAX_CUT_WARN_MM)
+
+    def test_symmetry_is_measured_against_the_photo_before_mirroring(self):
+        p = Params(**TIGHT, mask_smooth_keep_bumps=True, symmetry="vertical")
+        r = pipe(THERMPRO_JPG).run(p)
+        plain = pipe(THERMPRO_JPG).run(p.replace(symmetry="none"))
+        self.assertEqual(r.silhouette_seen, plain.silhouette_ref)
+        flat = G.flatten_beziers(r.cubics)
+        self.assertLess(C.max_cut(flat, r.silhouette_ref)[0], 0.15)
+        self.assertGreater(r.metrics["max_cut_mm"], C.MAX_CUT_WARN_MM)
+        (w,) = self.cut_codes(r)
+        self.assertIn("symmetry is on", w.message.lower())
+        self.assertEqual(w.data["symmetry"], "vertical")
+
+    def test_without_symmetry_the_seen_part_is_the_reference(self):
+        r = pipe(THERMPRO_JPG).run(Params(**TIGHT, mask_smooth_keep_bumps=True))
+        self.assertIs(r.silhouette_seen, r.silhouette_ref)
+
+    def test_rotation_turns_the_seen_part_too(self):
+        p = Params(**TIGHT, mask_smooth_keep_bumps=True, symmetry="vertical")
+        r0 = pipe(THERMPRO_JPG).run(p)
+        cx = sum(x for x, _ in r0.silhouette) / len(r0.silhouette)
+        cy = sum(y for _, y in r0.silhouette) / len(r0.silhouette)
+        r = pipe(THERMPRO_JPG).run(p, Edits(rot_deg=90.0, center=(cx, cy)))
+        w0, h0 = G.size(r0.silhouette_seen)
+        w1, h1 = G.size(r.silhouette_seen)
+        self.assertAlmostEqual(w1, h0, delta=0.6)
+        self.assertAlmostEqual(h1, w0, delta=0.6)
+        self.assertNotEqual(r.silhouette_seen, r.silhouette_ref)
+
+    def test_faithful_mode_has_no_cut(self):
+        r = pipe(THERMPRO_JPG).run(Params(faithful=True))
+        self.assertNotIn("max_cut_mm", r.metrics)
+
+
 if __name__ == "__main__":
     unittest.main()

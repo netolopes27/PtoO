@@ -344,6 +344,10 @@ function renderMetrics(st) {
   const lim = app.ui.contain_limit;
   add(m.mode === "pocket" ? "Contains" : "Fit", m.contain.toFixed(4),
       m.contain >= lim ? "ok" : "bad");
+  if ("max_cut_mm" in m) {                     // F8.1: o quanto o pocket corta a peça
+    add("Max cut", `${m.max_cut_mm.toFixed(2)} mm`,
+        m.max_cut_mm <= app.ui.max_cut_limit ? "ok" : "bad");
+  }
   if ("shape" in m) {
     add("Shape", m.shape ? `${m.shape.shape} r=${fmt(m.shape.r)} +${fmt(m.shape.infl)}`
                          : "fallback", m.shape ? "" : "bad");

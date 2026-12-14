@@ -267,3 +267,46 @@ quatro cópias das amostras: Raspberry Pi, multímetro, trena e caixa USB.
   inglês (D3), em ASCII. Só essas duas linhas mudaram: o SHA-256 do arquivo sem elas é o da v1
   (fixado em `test_target`), e o hash do arquivo inteiro passou de `615ccdc3…` para `c1b0cabf…`.
   Bases impressas com a v1 seguem valendo.
+
+## F8.1 — Corte máximo e os aprendizados do thermpro
+
+O thermpro rodado pela IA com simetria vertical foi aprovado pelo usuário (2026-12-14). No
+caminho, duas falhas apareceram, e elas viraram padrão:
+
+- **Métrica de corte máximo** (`max_cut_mm`, *Max cut*, aviso `pocket_cuts_part` acima de
+  0,3 mm). O *Contains* (fração de área, com 0,3 mm de tolerância) deu 0,9999 com o
+  `photo_tight` comendo o degrau lateral do thermpro; a profundidade dá 0,56 mm no degrau
+  esquerdo. Medido contra a peça vista (antes da simetria), aberta por 0,25 mm contra o
+  ruído:
+
+  | Caso | Corte máximo |
+  |---|---|
+  | thermpro, resultados bons (geral, tight + `keep_bumps`) | 0,12–0,13 mm |
+  | thermpro, `photo_tight` sem `keep_bumps` | 0,56 mm (degrau esquerdo) |
+  | thermpro aprovado (IA, simetria) contra a foto antes do espelhamento | 0,34 mm (curva de baixo à direita); contra a silhueta espelhada, 0,06 |
+  | amostras com segmentação ruim, predefinição inicial | 0,7–1,5 mm (multímetro, Pi, trena) — olhado: o corte cai onde a segmentação erra (sombra, conector brilhante) |
+
+  Sem a abertura, a serrilha da segmentação dava até 0,45 mm num resultado bom (case_usb).
+- **`photo_tight` com `mask_smooth_keep_bumps`** (8 amostras + thermpro, com os parâmetros de
+  cada peça):
+
+  | | sem `keep_bumps` | com |
+  |---|---|---|
+  | *Contains* mínimo | 0,9783 (trena) | 0,9986 (trena) |
+  | corte máximo | 17,66 mm (pi_down: o conector inteiro) | 0,92 mm (trena) |
+  | folga mínima | +0,04 mm | −0,40 mm (multímetro) |
+
+  Piora só no multímetro (corte de 0,20 para 0,81–0,88 mm), de segmentação já ruim. Custa
+  mais nós (Pi 68 → 105).
+- **Agente:** as instruções do MCP mandam perguntar antes (fabricada? simétrica? medidas de
+  paquímetro?) e conferir os dois lados na foto crua com simetria; a dica do `photo_tilted` e o
+  manual diziam que a paralaxe deixa o contorno menor — ela o deixa **maior** (o que fica acima
+  do papel projeta para fora).
+- **Achado, fora do escopo:** simetria + giro manual cortam a peça. No thermpro com simetria
+  vertical, 2° de giro dão *Contains* 0,9927 e corte de 1,7 mm, mesmo contra a silhueta
+  espelhada (sem simetria: 0,12 mm); 90° dão 0,73 mm. A simetria das Béziers no `fit` usa o
+  eixo do quadro girado. Anotado no plano.
+- **Testes:** `max_cut` em `test_contour` (sintético: corte raso e comprido, degrau, espinho
+  de ruído); `TestMaxCut` em `test_pipeline` (thermpro: degrau comido, simetria contra a foto,
+  giro, modo fiel); curva editada em `test_session`; resumo e dica em `test_mcp`; limite no
+  `ui_spec`; `photo_tight` nas amostras em `test_presets_real`.

@@ -99,7 +99,7 @@ rectify(img, dict)            ← caro, 1× por imagem
   → orient(edits.rot)         ← giro manual: foto + máscaras giram juntas
   → outline(edits.pins/segs)  ← extract_outline + pins + segmentos fixos; aviso de borda
   → fit(min_dist, smooth, eps, line/arc tol, shape, …)
-  → metrics                   ← contém, folga, Béziers, firmeza, flags
+  → metrics                   ← contém, corte máximo, folga, Béziers, firmeza, flags
 ```
 
 Mudar `min_dist_mm` refaz só `fit` + `metrics`; é o que viabiliza a prévia ao vivo. O cache vive
@@ -148,6 +148,19 @@ modos `--edit`/`--inkscape` (o app é o editor).
   dele, aviso `pocket_undercontained`. A referência é a silhueta **antes** da regularização
   (medir contra a regularizada esconderia uma saliência comida) e **depois** do contorno humilde
   (a anterior é sabidamente errada nos vãos incertos).
+- **max_cut_mm / max_cut_at_mm** (`Max cut`, F8.1): profundidade (mm) do ponto da peça mais
+  longe do pocket entre os que ficam fora dele, e onde (`contour.max_cut`). O *contain* é fração
+  de área e quase não vê um corte raso e comprido — no thermpro o `photo_tight` sem
+  `keep_bumps` comia 0,56 mm de um degrau com *contain* 0,9999. A referência é a silhueta
+  **vista** (`Result.silhouette_seen`): depois do nível, antes da simetria e da regularização
+  (ou a pós-humilde, quando o humilde a reescreve); sem simetria é a mesma do *contain*. Com
+  simetria, o corte é o quanto o contorno espelhado se afasta da foto — às vezes de propósito
+  (a foto engana pela perspectiva), por isso o aviso diz. A referência é **aberta** por
+  `MAX_CUT_OPEN_MM` (0,25 mm) antes: espinho da segmentação mais estreito que 0,5 mm é ruído.
+  Acima de **`MAX_CUT_WARN_MM` = 0,3 mm** (a profundidade que o *contain* já perdoa), aviso
+  `pocket_cuts_part`. Medido: resultados bons dão 0,06–0,14 mm; as amostras com segmentação
+  ruim (multímetro, Pi, trena) dão 0,7–1,5 mm na predefinição inicial — o aviso aponta onde.
+  Só no modo pocket.
 - **obj_mm / pocket_mm / clearance_mm**: tamanhos da peça e do pocket e a folga por eixo
   (pocket − peça). Folga negativa = o pocket é menor que a peça naquele eixo.
 - **beziers**, **firm_frac** (fração da borda com apoio visual), **flags** (trechos incertos do
@@ -166,7 +179,9 @@ está no [manual](manual.md#avisos).
 
 `outline_at_image_edge` (F5.4) é o único aviso novo da v2 sobre o pipeline: comprimento (mm) da
 máscara na 1ª/última linha e coluna do canvas retificado, por lado, a partir de
-`EDGE_CONTACT_MIN_MM = 0,5`. Só avisa; não muda métrica nem SVG.
+`EDGE_CONTACT_MIN_MM = 0,5`. Só avisa; não muda métrica nem SVG. `pocket_cuts_part` (F8.1)
+acompanha o corte máximo (ver [Métricas](#métricas)); a sessão o refaz na curva editada, como o
+`pocket_undercontained`.
 
 ## Sessão
 
@@ -257,7 +272,7 @@ os valores de cada peça; números refeitos no OpenCV 5.1 (D7; os do 4.13 estão
 | Predefinição | Contains mínimo | Folga mínima | Observação |
 |---|---|---|---|
 | defaults puros | 0,9950 | −1,11 mm | pocket menor que a peça (folga < −0,25 mm) em 6 das 8 |
-| `photo_tight` | 0,9783 | — | cai na trena |
+| `photo_tight` | 0,9986 | −0,40 mm | com `keep_bumps` desde a F8.1; sem ele, 0,9783 e corte de 17,7 mm (perdia o conector do Pi) |
 | `photo_rect` | 0,9798 | — | idem |
 | `photo_fine` | 0,9997 | −0,40 mm | segura todas, até 114 nós |
 | **`photo_detailed`** | **0,9991** | **−0,33 mm** | segura todas com menos nós; vencedora da v1 em 4 |
@@ -293,6 +308,9 @@ O desenho segue de quem usa: um agente com contexto caro, que precisa **ver** pa
 - **Rodar e editar devolvem um resumo em texto**, não o estado inteiro: parâmetros diferentes
   dos defaults, métricas arredondadas com `contains_ok`, o retângulo da peça (`bbox_mm`) e os
   avisos, cada um com uma dica do que fazer (`HINTS`; teste: toda dica é de um código real).
+  O corte máximo vem como `max_cut_mm` e `cut_ok` (F8.1). As instruções mandam o agente
+  perguntar antes do trabalho pesado (peça fabricada? simétrica? medidas de paquímetro?) e
+  conferir os dois lados na foto crua com simetria ligada.
   Pins e retas são os da curva **corrente** (um `move` conta na hora; pin fora de nó também);
   os cliques da IA vêm só no bloco `ai`, no referencial da tela. Uma edição que muda o nº de
   nós (`insert`, `delete`, `straighten`) avisa em `note` que os números mudaram (`insert` dá

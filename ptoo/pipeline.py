@@ -12,7 +12,7 @@
 #     → orient(edits.rot)         ← giro manual: gira foto + máscara juntas
 #     → outline(edits.pins/segs)  ← pins e segmentos fixos deformam/costuram a silhueta
 #     → fit(params.fit)           ← min-dist, line/arc tol, shape…
-#     → metrics                   ← contém, folga, nós
+#     → metrics                   ← contém, folga, nós, corte máximo (F8.1)
 #
 # Cada estágio é memoizado no objeto Pipeline (uma entrada por estágio, sem estado
 # global) pela fatia de parâmetros que ele usa + a chave do estágio anterior: mudar
@@ -39,7 +39,8 @@ import numpy as np
 from ptoo import diag
 from ptoo.constraints import (adjust_rot_affine, apply_pins, apply_segments, emit_lone_pins,
                               splice_fixed_cubics)
-from ptoo.contour import CONTAIN_COVERAGE, CONTAIN_TOL_MM, SMOOTH_MM, coverage, extract_outline
+from ptoo.contour import (CONTAIN_COVERAGE, CONTAIN_TOL_MM, MAX_CUT_WARN_MM, SMOOTH_MM,
+                          coverage, extract_outline, max_cut)
 from ptoo.fit.anchored import POCKET_EPS_MM, _scale_cubics_to_bbox, fit_closed_beziers_anchored
 from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM, ANCHOR_SIMPLIFY_MM
 from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
@@ -209,6 +210,8 @@ class Result:
     mask: object                 # máscara final (0/255) no canvas retificado
     silhouette: list             # polígono em mm (Y p/ cima) que alimenta o fit
     silhouette_ref: list         # referência do `contém` (pré mask-smooth)
+    silhouette_seen: list        # referência do corte máximo (F8.1): a peça como a foto a
+                                 # mostra, antes da simetria (= silhouette_ref sem simetria)
     cubics: list                 # [(p0, c1, c2, p3)] em mm
     fit_report: dict
     humble_report: dict | None
@@ -306,6 +309,7 @@ def _stage_mask(rect, flat, mask, mmpp, p):
         if level_deg is not None:
             diag.warn("level_applied", f"Auto-level: part rotated {level_deg:+.2f}°.",
                       angle_deg=round(level_deg, 2))
+    seen_mask = mask                   # referência do corte máximo: a foto antes da simetria
     if p.symmetry != "none":
         mask = symmetrize_mask(mask, p.symmetry, ppmm=ppmm)
     raw_mask = mask                    # referência do `contém`: o que a segmentação viu
@@ -338,8 +342,10 @@ def _stage_mask(rect, flat, mask, mmpp, p):
                     # A referência passa a ser a silhueta PÓS-humilde: a pré é sabidamente
                     # errada nos vãos incertos — medir contra ela puniria o conserto.
                     mask = mask_h
-                    raw_mask = mask
-    return {"rect": rect, "mask": mask, "raw_mask": raw_mask,
+                    raw_mask = seen_mask = mask
+    if p.symmetry == "none":
+        seen_mask = raw_mask
+    return {"rect": rect, "mask": mask, "raw_mask": raw_mask, "seen_mask": seen_mask,
             "humble_report": humble_report, "level_deg": level_deg, "level_M": level_M}
 
 
@@ -348,16 +354,18 @@ def _stage_orient(st, mmpp, edits):
     if not edits.rot_deg:
         return {**st, "rot_M": None}
     M = adjust_rot_affine(edits.rot_deg, edits.center, mmpp, mmpp)
-    rect, mask, raw = st["rect"], st["mask"], st["raw_mask"]
+    rect, mask, raw, seen = st["rect"], st["mask"], st["raw_mask"], st["seen_mask"]
     ah, aw = rect.shape[:2]
-    same_ref = raw is mask
+    same_ref, same_seen = raw is mask, seen is raw
     rect = cv2.warpAffine(rect, M, (aw, ah), flags=cv2.INTER_LINEAR,
                           borderMode=cv2.BORDER_REPLICATE)
     mask = cv2.warpAffine(mask, M, (aw, ah), flags=cv2.INTER_NEAREST,
                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-    raw = mask if same_ref else cv2.warpAffine(raw, M, (aw, ah), flags=cv2.INTER_NEAREST,
-                                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-    return {**st, "rect": rect, "mask": mask, "raw_mask": raw, "rot_M": M}
+    turn = lambda m: cv2.warpAffine(m, M, (aw, ah), flags=cv2.INTER_NEAREST,
+                                    borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+    raw_r = mask if same_ref else turn(raw)
+    seen = raw_r if same_seen else turn(seen)
+    return {**st, "rect": rect, "mask": mask, "raw_mask": raw_r, "seen_mask": seen, "rot_M": M}
 
 
 EDGE_CONTACT_MIN_MM = 0.5    # contato com a borda da área branca abaixo disto é ruído (F5.4)
@@ -401,7 +409,8 @@ def _stage_outline(st, mmpp, edits):
     _warn_edge_contact(st["mask"], mmpp)
     sil = constrained(st["mask"])
     sil_ref = sil if st["raw_mask"] is st["mask"] else constrained(st["raw_mask"])
-    return {"sil": sil, "sil_ref": sil_ref}
+    sil_seen = sil_ref if st["seen_mask"] is st["raw_mask"] else constrained(st["seen_mask"])
+    return {"sil": sil, "sil_ref": sil_ref, "sil_seen": sil_seen}
 
 
 def _stage_fit(sil, p, edits):
@@ -423,8 +432,9 @@ def _stage_fit(sil, p, edits):
     return {"cubics": cub, "report": report}
 
 
-def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report):
-    """As métricas da linha POCKET/FIEL da v1, como dados: medidas NA curva emitida."""
+def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report, sil_seen=None):
+    """As métricas da linha POCKET/FIEL da v1, como dados: medidas NA curva emitida. No modo
+    pocket, mais o corte máximo (F8.1) contra `sil_seen` (a peça antes da simetria)."""
     ow, oh = size(sil)
     m = {"mode": "faithful" if p.faithful else "pocket", "beziers": len(cubics),
          "obj_mm": [ow, oh]}
@@ -435,6 +445,9 @@ def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report):
             pw, ph = size(flat)
             m["pocket_mm"] = [pw, ph]
             m["clearance_mm"] = [pw - ow, ph - oh]
+            depth, at = max_cut(flat, sil_seen if sil_seen is not None else sil_ref)
+            m["max_cut_mm"] = depth
+            m["max_cut_at_mm"] = list(at) if at else None
     else:
         m["contain"] = 0.0
     if not p.faithful and p.shape != "off":
@@ -446,6 +459,27 @@ def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report):
         m["flags"] = [{"at_mm": [float(fx), float(fy)], "length_mm": float(ext)}
                       for (fx, fy), ext in humble_report["flags"]]
     return m
+
+
+def cut_warning(metrics, symmetry):
+    """F8.1: o aviso `pocket_cuts_part` de umas métricas — (mensagem, dados) — ou None quando
+    o pocket não corta a peça mais fundo que MAX_CUT_WARN_MM. A sessão o usa na curva
+    editada; com simetria, o corte pode ser a foto que engana (perspectiva), e a mensagem diz."""
+    depth = metrics.get("max_cut_mm")
+    if depth is None or depth <= MAX_CUT_WARN_MM:
+        return None
+    x, y = metrics["max_cut_at_mm"]
+    msg = (f"The pocket cuts {depth:.2f} mm into the part near ({x:.0f}, {y:.0f}) mm "
+           f"(limit {MAX_CUT_WARN_MM} mm). ")
+    if symmetry != "none":
+        msg += ("Symmetry is on: this is how far the mirrored outline departs from the photo "
+                "there. Keep it if the photo is off (perspective) and a measurement agrees; "
+                "otherwise move the outline out there.")
+    else:
+        msg += ("Use Keep convex bumps, a smaller anchor spacing (min-dist), or move the "
+                "outline out there.")
+    return msg, {"depth_mm": round(depth, 2), "at_mm": [round(x, 1), round(y, 1)],
+                 "limit_mm": MAX_CUT_WARN_MM, "symmetry": symmetry}
 
 
 # -----------------------------------------------------------------------------
@@ -509,13 +543,16 @@ class Pipeline:
             k_fit = (k_outline, fit_slice)
             ft = self._stage("fit", k_fit, lambda: _stage_fit(ol["sil"], p, e))
             metrics = compute_metrics(ft["cubics"], ol["sil"], ol["sil_ref"], p,
-                                      ft["report"], st["humble_report"])
+                                      ft["report"], st["humble_report"], ol["sil_seen"])
             if metrics["mode"] == "pocket" and metrics["contain"] < CONTAIN_COVERAGE:
                 diag.warn("pocket_undercontained",
                           f"The pocket does not fully contain the part (contains "
                           f"{metrics['contain']:.4f} < {CONTAIN_COVERAGE:.2f}); use a smaller "
                           f"anchor spacing (min-dist).",
                           contain=round(metrics["contain"], 4), limit=CONTAIN_COVERAGE)
+            cut = cut_warning(metrics, p.symmetry)
+            if cut:
+                diag.warn("pocket_cuts_part", cut[0], **cut[1])
             for f in metrics.get("flags", []):
                 diag.warn("humble_flag",
                           f"Uncertain stretch of ~{f['length_mm']:.0f} mm near "
@@ -523,6 +560,7 @@ class Pipeline:
                           **f)
         return Result(params=p, edits=e, rectified=st["rect"], mm_per_px=mmpp,
                       mask=st["mask"], silhouette=ol["sil"], silhouette_ref=ol["sil_ref"],
+                      silhouette_seen=ol["sil_seen"],
                       cubics=ft["cubics"], fit_report=ft["report"],
                       humble_report=st["humble_report"], level_deg=st["level_deg"],
                       metrics=metrics, notices=list(notes),

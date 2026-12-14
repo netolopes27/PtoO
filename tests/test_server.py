@@ -258,6 +258,7 @@ class TestUiSpec(unittest.TestCase):
         spec = json.loads(json.dumps(presets.ui_spec()))
         self.assertEqual(spec["defaults"], Params().to_json())
         self.assertEqual(spec["contain_limit"], 0.99)
+        self.assertEqual(spec["max_cut_limit"], 0.3)
         self.assertEqual(spec["start_preset"], presets.START_PRESET)
         self.assertEqual(presets.preset_params("default"), {})
         with self.assertRaises(KeyError):

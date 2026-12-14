@@ -56,9 +56,10 @@ The app opens in your browser (it runs only on this computer, at `http://127.0.0
   then adjust the parameters: every change re-runs the detection and redraws the outline (cyan)
   over the rectified photo. The dashed magenta line is the silhouette the pocket was fitted to;
   **Mask overlay** shows the raw segmentation.
-- The bar at the bottom shows the part and pocket size, the clearance and **Contains**: the
-  fraction of the part inside the pocket (it must stay at 0.99 or above). Warnings about the run
-  are behind the **⚠ warnings** button.
+- The bar at the bottom shows the part and pocket size, the clearance, **Contains** (the
+  fraction of the part inside the pocket; it must stay at 0.99 or above) and **Max cut** (how
+  deep the pocket cuts into the part as the photo shows it, before symmetry; above 0.3 mm it
+  turns red and warns). Warnings about the run are behind the **⚠ warnings** button.
 - **Save SVG** (Ctrl+S) writes `<photo>.svg`, the check image `_overlay_<photo>.png` (the saved
   outline over the rectified photo, with the segmentation in thin red) and the project
   `<photo>.ptoo.json` next to the photo. If the image was uploaded from the browser, the SVG is
@@ -99,7 +100,7 @@ thin red over the rectified photo: look at it before trusting the SVG) and the p
 `photo.ptoo.json`, and prints one line of metrics:
 
 ```
-POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07) | contains 0.9999 | firm 95%
+POCKET 24 beziers | obj 67.62x70.88 | pocket 67.72x70.92 (clearance +0.10/+0.04) | contains 0.9999 | max cut 0.46 mm | firm 95%
 ```
 
 Without options `run` uses the plain parameter defaults. `--preset NAME` starts from one of the

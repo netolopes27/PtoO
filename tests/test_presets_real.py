@@ -25,6 +25,9 @@ from tests.test_parity import ROOT
 PER_PART = ("val_frac", "symmetry", "corner_radius_mm")
 MIN_CONTAIN = 0.998          # medido: 0,9991 (pi_up) no OpenCV 5.1; 0,9983 (trena) no 4.13
 MIN_CLEARANCE_MM = -0.35     # medido: −0,327 mm no 5.1 (multímetro, = a receita vencedora da v1)
+THERMPRO = os.path.join(ROOT, "tests", "fixtures", "thermpro.jpg")
+TIGHT_MIN_CONTAIN = 0.998    # F8.1, medido com keep_bumps: 0,9986 (trena); sem ele, 0,9783
+TIGHT_MAX_CUT_MM = 1.0       # F8.1, medido com keep_bumps: 0,92 mm (trena); sem ele, 17,7 mm (Pi)
 
 
 class TestStartPresetOnSamples(unittest.TestCase):
@@ -45,6 +48,36 @@ class TestStartPresetOnSamples(unittest.TestCase):
                 self.assertEqual(m["mode"], "pocket")
                 self.assertGreaterEqual(m["contain"], MIN_CONTAIN)
                 self.assertGreaterEqual(min(m["clearance_mm"]), MIN_CLEARANCE_MM)
+
+
+class TestTightPresetOnSamples(unittest.TestCase):
+    """F8.1: o photo_tight sem `mask_smooth_keep_bumps` comia saliências em silêncio — no Pi o
+    conector inteiro (corte de 17,7 mm, contém 0,98), na trena 3,8 mm, no thermpro o degrau
+    lateral (0,56 mm com contém 0,9999). Com ele: contém ≥ 0,9986 e corte ≤ 0,92 mm nas 8."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.metrics = {}
+        base = presets.preset_params("photo_tight")
+        for f in sorted(glob.glob(os.path.join(ROOT, "samples", "*.ptoo.json"))):
+            proj = PR.load_project(f)
+            per_part = {k: getattr(proj.params, k) for k in PER_PART}
+            p = Params().replace(**{**base, **per_part})
+            cls.metrics[os.path.basename(f)] = Pipeline(load_image(proj.image)).run(p).metrics
+        cls.thermpro = Pipeline(load_image(THERMPRO)).run(Params().replace(**base)).metrics
+
+    def test_it_keeps_bumps(self):
+        self.assertTrue(presets.preset_params("photo_tight")["mask_smooth_keep_bumps"])
+
+    def test_every_sample_is_held_without_deep_cuts(self):
+        self.assertEqual(len(self.metrics), 8)
+        for name, m in self.metrics.items():
+            with self.subTest(sample=name):
+                self.assertGreaterEqual(m["contain"], TIGHT_MIN_CONTAIN)
+                self.assertLessEqual(m["max_cut_mm"], TIGHT_MAX_CUT_MM)
+
+    def test_thermpro_step_is_not_eaten(self):
+        self.assertLessEqual(self.thermpro["max_cut_mm"], 0.3)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,11 @@ CONTAIN_TOL_MM = 0.3        # tolerância de PROFUNDIDADE do `contém` (v0.7): m
                             # coberto pelo --clearance a jusante) — um corte profundo (feature
                             # real perdida, ex.: gancho da trena) continua derrubando o gate.
 RASTER_PPM = 16.0           # px/mm das operações raster (filete/IoU)
+MAX_CUT_WARN_MM = 0.3       # F8.1: o pocket cortando a peça mais fundo que isto vira aviso
+                            # (`pocket_cuts_part`) — a mesma profundidade que o `contém` perdoa.
+                            # Medido: resultados bons dão 0,06–0,14 mm (ruído da segmentação);
+                            # o degrau do thermpro comido pelo photo_tight dava 0,55 mm.
+MAX_CUT_OPEN_MM = 0.25      # espinho da segmentação mais estreito que 2× isto não é peça
 
 
 # --- filete por morfologia raster: arredonda TODO canto ao raio mínimo --------
@@ -148,3 +153,32 @@ def coverage(outer, inner, ppm=8.0, tol_mm=0.0):
     inside = np.count_nonzero(cv2.bitwise_and(mo, mi))
     total = np.count_nonzero(mi)
     return (inside / total) if total else 0.0
+
+
+def max_cut(outer, inner, ppm=RASTER_PPM, open_mm=MAX_CUT_OPEN_MM):
+    """F8.1: o quanto o pocket `outer` CORTA a peça `inner` — a distância (mm) do ponto de
+    `inner` mais longe de `outer` entre os que ficam fora dele — e onde (x, y em mm). O
+    `coverage` é fração de área e quase não vê um corte raso e comprido (um degrau de
+    0,4 × 10 mm comido mal o move); a profundidade é o que diz se a peça entra. `inner` é
+    ABERTO por `open_mm` antes: espinho da segmentação mais estreito que 2·`open_mm` é
+    ruído, não peça. Devolve (0.0, None) sem corte."""
+    bo, bi = bbox(outer), bbox(inner)
+    min_x, min_y = min(bo[0], bi[0]) - 1.0, min(bo[1], bi[1]) - 1.0
+    max_x, max_y = max(bo[2], bi[2]) + 1.0, max(bo[3], bi[3]) + 1.0
+    w = int(math.ceil((max_x - min_x) * ppm)) + 2
+    h = int(math.ceil((max_y - min_y) * ppm)) + 2
+    to_px = lambda poly: [((x - min_x) * ppm, (y - min_y) * ppm) for (x, y) in _xy(poly)]
+    mo = _polys_to_mask([to_px(outer)], w, h)
+    mi = _polys_to_mask([to_px(inner)], w, h)
+    r = int(round(open_mm * ppm))
+    if r > 0:
+        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
+        mi = cv2.morphologyEx(mi, cv2.MORPH_OPEN, k)
+    depth = cv2.distanceTransform(cv2.bitwise_not(mo), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    depth[mi == 0] = 0
+    i = int(np.argmax(depth))
+    if depth.flat[i] <= 0:
+        return 0.0, None
+    row, col = divmod(i, w)
+    return (float(depth.flat[i]) / ppm,
+            (float((col + 0.5) / ppm + min_x), float((row + 0.5) / ppm + min_y)))

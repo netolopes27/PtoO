@@ -86,6 +86,8 @@ def format_metrics(m):
             (pw, ph), (cw, ch) = m["pocket_mm"], m["clearance_mm"]
             line += f" | pocket {pw:.2f}x{ph:.2f} (clearance {cw:+.2f}/{ch:+.2f})"
         line += f" | contains {m['contain']:.4f}"
+        if "max_cut_mm" in m:
+            line += f" | max cut {m['max_cut_mm']:.2f} mm"
         if "shape" in m:
             shp = m["shape"]
             line += (f" | shape {shp['shape']} r={shp['r']:.2f} infl +{shp['infl']:.2f}"

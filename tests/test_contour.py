@@ -97,5 +97,39 @@ class TestCoverageTolerance(unittest.TestCase):
                                C.coverage(outer, inner, ppm=16.0, tol_mm=0.0), places=9)
 
 
+class TestMaxCut(unittest.TestCase):
+    """F8.1: `max_cut` = profundidade (mm) do ponto da peça mais fundo FORA do pocket, e onde.
+    O `coverage` é fração de área: um degrau de 0,4 × 10 mm cortado mal o move (thermpro:
+    0,9999). A profundidade é o que diz se a peça entra."""
+
+    def test_contained_part_has_no_cut(self):
+        depth, at = C.max_cut(rectangle(20, 20), rectangle(10, 10))
+        self.assertLess(depth, 0.1)
+
+    def test_shallow_long_cut_is_measured_by_depth(self):
+        inner = rectangle(20, 20)
+        outer = rectangle(19.6, 20, cx=-0.2)        # corta 0,4 mm em toda a borda direita
+        self.assertGreater(C.coverage(outer, inner, tol_mm=C.CONTAIN_TOL_MM), 0.99)
+        depth, (x, _y) = C.max_cut(outer, inner)
+        self.assertAlmostEqual(depth, 0.4, delta=0.1)
+        self.assertGreater(x, 9.0)                   # o corte é na borda direita (x = +10)
+
+    def test_bump_cut_is_found_where_it_is(self):
+        # Peça = quadrado + um degrau de 1 × 8 mm à esquerda; pocket = só o quadrado.
+        part = [(-10, -10), (10, -10), (10, 10), (-10, 10), (-10, 4), (-11, 4), (-11, -4),
+                (-10, -4)]
+        depth, (x, y) = C.max_cut(rectangle(20, 20), part)
+        self.assertAlmostEqual(depth, 1.0, delta=0.1)
+        self.assertLess(x, -10.5)
+        self.assertLess(abs(y), 4.5)
+
+    def test_one_pixel_spike_is_noise(self):
+        # Espinho de 0,2 mm de largura e 1 mm para fora: ruído da segmentação crua.
+        part = [(-10, -10), (10, -10), (10, -0.1), (11, -0.1), (11, 0.1), (10, 0.1), (10, 10),
+                (-10, 10)]
+        depth, _at = C.max_cut(rectangle(20, 20), part)
+        self.assertLess(depth, 0.15)
+
+
 if __name__ == "__main__":
     unittest.main()

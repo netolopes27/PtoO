@@ -55,12 +55,18 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR =
 
 # o que fazer diante de cada aviso (o mesmo do docs/manual.md §Avisos, curto)
 HINTS = {
+    "pocket_cuts_part": "look there (ptoo_view region around the warning's at_mm, what=check "
+                        "and what=photo): if the part really is there, set "
+                        "mask_smooth_keep_bumps=true, lower min_dist_mm or move the node out; "
+                        "with symmetry on the photo may be off (perspective): ask the user to "
+                        "measure the part and keep the cut only if the measurement agrees",
     "pocket_undercontained": "lower min_dist_mm first, then smooth_mm, then pocket_eps_mm; "
                              "or move the offending node out to the part edge (ptoo_edit move)",
     "outline_at_image_edge": "the part touches the edge of the white center: the outline is "
                              "cut there; ask for a new photo with the part centered",
-    "photo_tilted": "the photo was taken at an angle (parallax: a tall part comes out "
-                    "small); ask for a photo from straight above, or a pen trace scan",
+    "photo_tilted": "the photo was taken at an angle (parallax: the top of a tall part "
+                    "projects outward, so the outline comes out bigger); ask for a photo from "
+                    "straight above, or a pen trace scan",
     "humble_flag": "an unsupported stretch (orange in ptoo_view): check it and edit nodes "
                    "there if the outline is off",
     "humble_active": "little of the edge has visual support: look (ptoo_view whole=true); if "
@@ -85,6 +91,12 @@ INSTRUCTIONS = """\
 PtoO turns a photo (or a pen-trace scan) of a part lying on the printed ArUco calibration \
 base into an SVG pocket outline in mm (a gridfinity bin cut-out).
 
+Before the hard work on a new part, ask the user: is it a manufactured part, symmetric \
+(about which axis), with equal corner radii? And ask for caliper measurements (width, \
+length, height, and how high the widest section is). The photo is a clue, not the truth: \
+perspective pushes edges that stand above the paper outward (more on the side away from the \
+camera), so a symmetric part can look asymmetric. For a symmetric part, set symmetry.
+
 Loop: ptoo_open (an image, or a .ptoo.json project; an image with a project next to it opens \
 the project) -> read the summary -> ptoo_view to look at the outline over the photo (cyan = \
 the outline that will be saved, thin red = the segmentation, orange = unsupported stretches) \
@@ -93,11 +105,14 @@ ptoo_rotate, ptoo_ai_points -> ptoo_save. Nothing is written to disk until ptoo_
 ptoo_batch with save=true).
 
 Judge a result by the summary: contains must stay >= 0.99 (fraction of the segmented part \
-inside the pocket), clearance (pocket - part) should be small and positive, fewer beziers is \
-better. min_dist_mm is the main lever: SMALLER = tighter pocket that contains more. Always \
+inside the pocket), max_cut_mm (how deep the pocket cuts into the part as the photo shows it, \
+before symmetry; cut_ok = <= 0.3 mm) is the number that says whether the part fits, clearance \
+(pocket - part) should be small and positive, fewer beziers is better. min_dist_mm is the main lever: SMALLER = tighter pocket that contains more. Always \
 look (ptoo_view, region to zoom in) before saving: the numbers are measured against the \
 segmented part, so they stay good when the segmentation itself missed a piece of the part \
-(a shiny connector, a light side, a thin tab) or followed a shadow.
+(a shiny connector, a light side, a thin tab) or followed a shadow. With symmetry on, look \
+at both sides on the raw photo (what=photo): the mirrored outline can cut one side; keep \
+that cut only if a measurement agrees.
 
 Coordinates are mm with Y UP (the photo is at y <= 0), in the frame the outline is drawn in \
 (after level and rotation); ptoo_view prints the mapping. Node numbers in ptoo_view are the \
@@ -164,6 +179,9 @@ def summary(state, nodes=False):
         met["shape"] = _r(m["shape"], 2) if m["shape"] else "fallback"
     if m["mode"] == "pocket":
         met["contains_ok"] = bool(m["contain"] >= PS.CONTAIN_COVERAGE)
+    if "max_cut_mm" in m:
+        met["max_cut_mm"] = _r(m["max_cut_mm"], 2)
+        met["cut_ok"] = bool(m["max_cut_mm"] <= PS.MAX_CUT_WARN_MM)
     warnings = []
     for n in state["notices"]:
         w = {"code": n["code"], "message": n["message"]}

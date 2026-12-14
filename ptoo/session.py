@@ -35,7 +35,7 @@ from ptoo import project as PR
 from ptoo.contour import CONTAIN_COVERAGE
 from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
-from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics
+from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics, cut_warning
 from ptoo.rectify import GridDetectionError
 from ptoo.segment_ai import ModelUnavailableError
 from ptoo.svg import _svg_from_cubics, render_check_overlay
@@ -280,7 +280,7 @@ class Session:
         if not self._curve:
             return dict(r.metrics)
         m = compute_metrics(self._curve.cubics, r.silhouette, r.silhouette_ref,
-                            r.params, r.fit_report, r.humble_report)
+                            r.params, r.fit_report, r.humble_report, r.silhouette_seen)
         m["edited"] = True
         return m
 
@@ -308,6 +308,9 @@ class Session:
                 f"The edited outline does not fully contain the part (contains "
                 f"{m['contain']:.4f} < {CONTAIN_COVERAGE:.2f}).",
                 {"contain": round(m["contain"], 4), "limit": CONTAIN_COVERAGE}).to_json())
+        cut = cut_warning(m, r.params.symmetry) if self._curve else None
+        if cut:
+            notices.append(diag.Notice("pocket_cuts_part", cut[0], cut[1]).to_json())
         cub = self.cubics
         axis, c, active = self._symmetry()
         doc = {"name": self.name, "image": self.image_path,

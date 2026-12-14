@@ -199,6 +199,8 @@ class TestTools(ToolCase):
         m = doc["metrics"]
         self.assertEqual((m["mode"], m["part_mm"]), ("pocket", [20.0, 30.0]))
         self.assertTrue(m["contains_ok"])
+        self.assertLess(m["max_cut_mm"], 0.3)              # F8.1
+        self.assertTrue(m["cut_ok"])
         self.assertEqual(doc["warnings"], [])
         x0, y0, x1, y1 = doc["bbox_mm"]
         self.assertAlmostEqual(x1 - x0, 20.0, delta=0.5)
@@ -288,12 +290,41 @@ class TestTools(ToolCase):
         self.assertIn("ptoo_ai_points", M.HINTS["humble_active"])
         self.assertIn("segmented", M.INSTRUCTIONS)
 
+    def test_instructions_ask_before_the_hard_work(self):
+        # F8.1: peça fabricada é simétrica e a foto engana (perspectiva): o agente pergunta
+        # antes (simetria, medidas de paquímetro) e julga também pelo corte máximo.
+        text = M.INSTRUCTIONS.lower()
+        for word in ("symmetric", "caliper", "max_cut_mm", "perspective", "both sides"):
+            self.assertIn(word, text)
+
+    def test_parallax_makes_the_outline_bigger(self):
+        # A paralaxe infla o contorno (o topo da peça projeta para fora); o texto dizia o oposto.
+        self.assertNotIn("small", M.HINTS["photo_tilted"])
+        self.assertIn("bigger", M.HINTS["photo_tilted"])
+
     def test_undercontained_warning_carries_a_hint(self):
         self.open()
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[25.0, -25.0])
         w = [w for w in doc["warnings"] if w["code"] == "pocket_undercontained"]
         self.assertEqual(len(w), 1)
         self.assertIn("min_dist_mm", w[0]["hint"])
+
+    def test_cut_warning_carries_a_hint(self):
+        # F8.1: um nó puxado 2 mm para dentro corta a peça; o resumo diz quanto e onde.
+        doc = self.open()
+        _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
+        n = st["node_list"]
+        cx = sum(q["xy"][0] for q in n) / len(n)
+        cy = sum(q["xy"][1] for q in n) / len(n)
+        x, y = n[0]["xy"]
+        k = 2.0 / ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0,
+                            xy=[x - k * (x - cx), y - k * (y - cy)])
+        self.assertFalse(doc["metrics"]["cut_ok"])
+        self.assertGreater(doc["metrics"]["max_cut_mm"], 0.5)
+        (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_cuts_part"]
+        self.assertIn("ptoo_view", w["hint"])
+        self.assertIn("measure", w["hint"])
 
     def test_rotate_and_clear_constraints(self):
         self.open()

@@ -24,7 +24,7 @@
 # =============================================================================
 
 from ptoo import pipeline as PL
-from ptoo.contour import CONTAIN_COVERAGE
+from ptoo.contour import CONTAIN_COVERAGE, MAX_CUT_WARN_MM
 
 # grupo → campos; cada campo: key (Params), label, kind, e opcionais
 GROUPS = [
@@ -115,7 +115,7 @@ PRESETS = [
              "nodes. Good for parts with buttons, connectors and tabs (v1 winners: "
              "multimeter, Raspberry Pi)."},
     {"id": "photo_tight", "label": "Photo · tight pocket",
-     "params": {**_BASE, "min_dist_mm": 4.0},
+     "params": {**_BASE, "min_dist_mm": 4.0, "mask_smooth_keep_bumps": True},
      "help": "Simple rounded parts photographed with a shadow (v1 winner: thermpro)."},
     {"id": "photo_fine", "label": "Photo · fine detail",
      "params": {**_BASE, "min_dist_mm": 2.0, "mask_smooth_keep_bumps": True},
@@ -146,4 +146,5 @@ def preset_params(preset_id):
 def ui_spec():
     """O que o front precisa para montar o painel: grupos, defaults e predefinições."""
     return {"groups": GROUPS, "defaults": PL.Params().to_json(), "presets": PRESETS,
-            "start_preset": START_PRESET, "contain_limit": CONTAIN_COVERAGE}
+            "start_preset": START_PRESET, "contain_limit": CONTAIN_COVERAGE,
+            "max_cut_limit": MAX_CUT_WARN_MM}

@@ -76,10 +76,9 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F8.1 (métrica de corte máximo, `keep_bumps` no `photo_tight`, perguntas do
-agente, correção do manual) — não depende de nada físico. Em paralelo, trabalho físico do
-usuário: medidas de paquímetro do thermpro e de 2–3 amostras (F8.2) e mais pares foto + scan
-do traço (F6.2).
+**Próximo passo:** F8.2 — medidas de paquímetro do thermpro e de 2–3 amostras (trabalho físico
+do usuário) e os campos de medida no projeto; com elas, a F8.3. Em paralelo: o bug de simetria
++ giro manual (achado na F8.1) e mais pares foto + scan do traço (F6.2).
 
 ### F6 — Segmentação por IA
 
@@ -90,7 +89,7 @@ do traço (F6.2).
 
 ### F8 — Medidas e perspectiva
 
-- [ ] F8.1 Aprendizados do thermpro viram padrão: métrica **corte máximo** (mm, ponto mais
+- [x] F8.1 Aprendizados do thermpro viram padrão: métrica **corte máximo** (mm, ponto mais
   fundo da segmentação crua — antes de simetria e suavização — fora do pocket) com aviso; o
   `photo_tight` com `mask_smooth_keep_bumps` (conferido em `test_presets_real`); instruções do
   MCP mandam o agente perguntar antes (simétrica? em que eixo? medidas de paquímetro?) e
@@ -105,3 +104,6 @@ do traço (F6.2).
 - [ ] F8.4 Métrica pocket − medidas; medir F8.3 contra as medidas e decidir o padrão
 - [ ] F8.5 Raios iguais: agrupar arcos de raio parecido num raio único (ou o raio medido)
 - [ ] F8.6 Pesquisa: IA para endireitar a foto (profundidade monocular ou SAM tampo/parede)
+- [ ] Bug achado na F8.1: simetria + giro manual cortam a peça (thermpro, simetria vertical:
+  2° de giro → *Contains* 0,9927 e corte de 1,7 mm; sem simetria, 0,12 mm). A simetria das
+  Béziers no `fit` espelha no eixo do quadro girado; a da máscara, no original

@@ -14,7 +14,7 @@ duplique entre eles:
   decisões fechadas.
 - [docs/manual.md](docs/manual.md) — uso completo: app, editor, CLI, parâmetros, avisos.
 - [docs/historico.md](docs/historico.md) — evolução da v2 e as medições de cada fase.
-- [docs/plano-v2.md](docs/plano-v2.md) — só o que falta (F6, F8), decisões em aberto e o
+- [docs/plano-v2.md](docs/plano-v2.md) — só o que falta (F6, F8, F9), decisões em aberto e o
   rastreador; ao fechar uma fase, o que ela decidiu migra para os docs acima e sai do plano.
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de
@@ -29,6 +29,9 @@ ser o app principal; a CLI de lote e o servidor MCP são adaptadores da mesma AP
 .venv/Scripts/python -m ptoo target --out base.svg   # base de calibração (A4 a 100%)
 .venv/Scripts/python -m ptoo run foto.jpg --preset photo_detailed   # SVG + overlay + projeto ao lado
 ```
+
+Banco de testes da IA (F9.1; baixa o modelo na 1ª vez): `.venv/Scripts/python tests/aibench.py
+[peça …] [--view]` — a IA sem cliques contra as referências de `bench/parts.json`.
 
 A suíte inclui `tests/test_no_v1.py`, que roda tudo de novo numa cópia da árvore **sem** `v1/`.
 

@@ -1,7 +1,7 @@
 # Histórico — da v1 à v2
 
 Como a v2 chegou ao estado atual, fase a fase, com as medições que decidiram cada passo. A
-arquitetura vigente está em [design.md](design.md); o que falta (F6, F8) em
+arquitetura vigente está em [design.md](design.md); o que falta (F6, F8, F9) em
 [plano-v2.md](plano-v2.md). A história da v1 (v0.1 a v0.22) está em `v1/docs/historico.md`,
 congelada com ela.
 
@@ -327,3 +327,34 @@ caminho, duas falhas apareceram, e elas viraram padrão:
   de ruído); `TestMaxCut` em `test_pipeline` (thermpro: degrau comido, simetria contra a foto,
   giro, modo fiel); curva editada em `test_session`; resumo e dica em `test_mcp`; limite no
   `ui_spec`; `photo_tight` nas amostras em `test_presets_real`.
+
+## F9.1 — Banco de testes da IA
+
+Rumo dado pelo usuário em 2026-12-14: a nova versão usa **só a IA**, e quem opera o PtoO é o
+agente (F9 no plano). Para afiar a IA é preciso medi-la contra a peça de verdade: o *Contains*
+e o corte máximo são medidos contra a própria segmentação e não veem o que ela perdeu. Caso que
+motivou: o pi_down clássico cortava ~3 mm dos USB e do Ethernet com *Contains* 0,9998 e nenhum
+aviso.
+
+- **Referências:** o Pi pelo desenho mecânico oficial do Pi 3 B (mesma placa do Pi 2 B: 85 ×
+  56 mm, raio 3, furos 58 × 49 a 3,5 mm das bordas), posto pelos 4 furos achados na foto
+  (medidos 58,0–58,1 × 49,25–49,4; ~0,3 mm de incerteza na posição, daí tolerância 0,7 mm na
+  placa); o thermpro pelo traço a caneta (faixa de medida); as outras peças por pontos lidos na
+  foto retificada com grade em mm, ~1 mm para dentro da borda. Duas leituras minhas estavam
+  erradas e o próprio banco mostrou (o canto da trena caía na sombra; a cabeça do barbeador tem
+  32,7 mm, não 33,2): olhar a imagem do `--view` antes de registrar uma falha.
+- **Resultado** (preset inicial + `ai`, sem cliques):
+
+  | Peça | Resultado | Pior desvio |
+  |---|---|---|
+  | case_usb, multi_tester_down, thermpro | passa | — |
+  | pi_down, pi_up | passa | placa 0,50–0,53 mm (cantos arredondados pelo fit) |
+  | multi_tester_up | falha | só a metade de baixo (52,9 mm de altura a menos) |
+  | zoerax | falha | a cabeça inteira acima da mandíbula fica de fora (24 mm); a clássica, de onde sai a caixa inicial, perde 35 mm; o projeto da amostra (receita da v1) acha |
+  | trena | falha | o gancho da fita (4,7 mm) |
+  | one_blade | falha | o topo da cabeça (~1,5 mm; cordas do `humble` com 37% de apoio) |
+
+  O mesmo banco com o método clássico no pi_down: placa cortada 8,5 mm, conectores 7–8 mm,
+  *Contains* 0,9998.
+- **Testes:** `test_aibench` (pontuação sintética, dados do banco e, com o modelo local, a
+  expectativa de cada peça: ~16 s).

@@ -2,7 +2,7 @@
 
 Documento autoritativo da arquitetura, das regras e das decisões da v2. O uso está em
 [manual.md](manual.md); a evolução (e as medições que decidiram cada fase) em
-[historico.md](historico.md); o que ainda está por fazer (F6, F8 e decisões em aberto) em
+[historico.md](historico.md); o que ainda está por fazer (F6, F8, F9 e decisões em aberto) em
 [plano-v2.md](plano-v2.md).
 
 ## O quê
@@ -390,6 +390,17 @@ máscara, sem a curva que ia para o SVG.
   commit.
 - **Amostras e predefinições:** `test_samples` (cada foto tem projeto com a receita do golden),
   `test_presets_real` (a predefinição inicial segura as 8 amostras).
+- **Banco de testes da IA (F9.1):** `bench/parts.json` + `tests/aibench.py`. Mede a IA **sem
+  cliques** (preset inicial + método `ai`) contra a peça de verdade, não contra a própria
+  segmentação: por peça, pontos que o pocket tem que conter (`point`), regiões (`rrect`: a placa
+  do Pi pelo desenho oficial, posta pelos furos) e faixas de medida (`size`), no referencial da
+  segmentação (mm, Y para cima, antes de nível e giro), cada uma com sua tolerância (padrão
+  0,3 mm, o limite do aviso de corte). Cada peça registra `expect` (`pass`/`fail`, a falha com
+  `note`). `test_aibench` testa a pontuação e os dados sem modelo e, com o modelo local (como
+  `test_segment_ai`), confere a expectativa de cada peça: uma peça que muda de resultado faz o
+  teste falhar até a expectativa ser atualizada, no commit da mudança.
+  `.venv/Scripts/python tests/aibench.py [peça …] [--view]` imprime a tabela e grava a imagem
+  de cada peça (pocket e referências) em `scratch/aibench/out/`.
 - **JS:** `tests/js/*.test.mjs` com `node --test`, chamado por `test_js` (pula sem node).
 - **Sem v1:** `test_no_v1` (ver [Regras](#regras)).
 

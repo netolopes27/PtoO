@@ -1,0 +1,140 @@
+{
+  "about": "AI test bench (F9.1). Coordinates in mm, Y up, in the rectified photo before level and rotation. See tests/aibench.py.",
+  "parts": {
+    "case_usb": {
+      "image": "samples/case_usb.jpg",
+      "source": "corners read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "corner top-left", "kind": "point", "at": [58.5, -40.0]},
+        {"label": "corner top-right", "kind": "point", "at": [174.5, -40.0]},
+        {"label": "corner bottom-left", "kind": "point", "at": [58.5, -111.0]},
+        {"label": "corner bottom-right", "kind": "point", "at": [174.5, -111.0]}
+      ],
+      "size": {"w": [122.0, 124.5], "h": [77.3, 79.5]},
+      "expect": "pass"
+    },
+    "multi_tester_down": {
+      "image": "samples/multi_tester_down.jpg",
+      "source": "case corners and edge midpoints read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "corner top-left", "kind": "point", "at": [85.0, -30.0]},
+        {"label": "corner top-right", "kind": "point", "at": [151.5, -30.0]},
+        {"label": "corner bottom-left", "kind": "point", "at": [85.0, -117.5]},
+        {"label": "corner bottom-right", "kind": "point", "at": [151.5, -117.5]},
+        {"label": "edge left", "kind": "point", "at": [83.5, -73.0]},
+        {"label": "edge right", "kind": "point", "at": [153.0, -73.0]},
+        {"label": "edge top", "kind": "point", "at": [118.0, -28.3]},
+        {"label": "edge bottom", "kind": "point", "at": [118.0, -119.2]}
+      ],
+      "size": {"w": [71.8, 74.5], "h": [93.0, 95.5]},
+      "expect": "pass"
+    },
+    "multi_tester_up": {
+      "image": "samples/multi_tester_up.jpg",
+      "source": "case corners and edge midpoints read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "corner top-left", "kind": "point", "at": [81.5, -35.5]},
+        {"label": "corner top-right", "kind": "point", "at": [147.0, -35.5]},
+        {"label": "corner bottom-left", "kind": "point", "at": [80.0, -122.0]},
+        {"label": "corner bottom-right", "kind": "point", "at": [147.0, -122.0]},
+        {"label": "edge left", "kind": "point", "at": [78.8, -80.0]},
+        {"label": "edge right", "kind": "point", "at": [148.8, -80.0]},
+        {"label": "edge top", "kind": "point", "at": [114.0, -33.0]},
+        {"label": "edge bottom", "kind": "point", "at": [114.0, -124.3]}
+      ],
+      "size": {"w": [72.0, 75.5], "h": [93.0, 95.5]},
+      "expect": "fail",
+      "note": "light part on white paper: the zero-click box comes from the classic segmentation, which finds only the lower half (socket and label) — F9.2"
+    },
+    "one_blade": {
+      "image": "samples/one_blade.jpg",
+      "source": "blade head and body ends read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "head top", "kind": "point", "at": [33.0, -56.8]},
+        {"label": "head bottom", "kind": "point", "at": [33.0, -88.0]},
+        {"label": "body tip", "kind": "point", "at": [188.5, -71.0]},
+        {"label": "body top", "kind": "point", "at": [110.0, -62.5]},
+        {"label": "body bottom", "kind": "point", "at": [110.0, -83.5]}
+      ],
+      "size": {"w": [158.5, 161.5], "h": [32.3, 33.8]},
+      "expect": "fail",
+      "note": "the top of the blade head (light green, ~1.5 mm) is cut; only 37% of the edge has visual support and the humble chords run from the head to the body tip — F9.3"
+    },
+    "pi_down": {
+      "image": "samples/pi_down.jpg",
+      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B: 85 x 56 mm, r 3, holes 58 x 49 at 3.5 mm from the edges), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "board", "kind": "rrect", "center": [116.72, -78.07], "size": [85.0, 56.0], "angle_deg": -0.375, "r": 3.0, "tol": 0.7},
+        {"label": "USB top tip", "kind": "point", "at": [161.5, -58.0]},
+        {"label": "USB bottom tip", "kind": "point", "at": [161.5, -77.0]},
+        {"label": "Ethernet tip", "kind": "point", "at": [161.5, -96.0]},
+        {"label": "microSD card", "kind": "point", "at": [73.2, -77.5]},
+        {"label": "micro USB", "kind": "point", "at": [81.6, -106.2]},
+        {"label": "HDMI", "kind": "point", "at": [107.5, -106.5]},
+        {"label": "audio jack", "kind": "point", "at": [128.5, -108.0]}
+      ],
+      "expect": "pass"
+    },
+    "pi_up": {
+      "image": "samples/pi_up.jpg",
+      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14)",
+      "refs": [
+        {"label": "board", "kind": "rrect", "center": [124.34, -75.9], "size": [85.0, 56.0], "angle_deg": 0.49, "r": 3.0, "tol": 0.7},
+        {"label": "Ethernet tip", "kind": "point", "at": [79.8, -57.0]},
+        {"label": "USB top tip", "kind": "point", "at": [80.6, -76.5]},
+        {"label": "USB bottom tip", "kind": "point", "at": [80.6, -94.0]},
+        {"label": "audio jack", "kind": "point", "at": [113.5, -45.8]},
+        {"label": "HDMI", "kind": "point", "at": [134.0, -46.6]},
+        {"label": "micro USB", "kind": "point", "at": [157.5, -47.0]},
+        {"label": "microSD card", "kind": "point", "at": [168.0, -76.0]}
+      ],
+      "expect": "pass"
+    },
+    "thermpro": {
+      "image": "tests/fixtures/thermpro.jpg",
+      "source": "points read on the rectified photo; size from the pen trace scan (inside of the line 69.5 x 72.9 mm, the line ~0.75 mm per side outside the part) (2026-12-14)",
+      "refs": [
+        {"label": "lower step left", "kind": "point", "at": [80.0, -82.0]},
+        {"label": "lower step right", "kind": "point", "at": [145.0, -82.0]},
+        {"label": "edge top", "kind": "point", "at": [113.0, -38.0]},
+        {"label": "edge bottom", "kind": "point", "at": [113.0, -105.5]},
+        {"label": "upper left", "kind": "point", "at": [81.5, -50.0]},
+        {"label": "upper right", "kind": "point", "at": [143.5, -50.0]},
+        {"label": "corner bottom-left", "kind": "point", "at": [87.0, -101.0]},
+        {"label": "corner bottom-right", "kind": "point", "at": [140.0, -101.0]}
+      ],
+      "size": {"w": [67.7, 69.0], "h": [70.8, 72.4]},
+      "expect": "pass"
+    },
+    "trena": {
+      "image": "samples/trena.jpg",
+      "source": "body corners and the tape hook read on the rectified photo (2026-12-14); the dark block on the left side is left out (part or shadow: not known), and the dark band on the right is shadow",
+      "refs": [
+        {"label": "tape hook", "kind": "point", "at": [94.8, -35.5]},
+        {"label": "corner top-left", "kind": "point", "at": [97.0, -42.5]},
+        {"label": "corner top-right", "kind": "point", "at": [145.5, -45.0]},
+        {"label": "corner bottom-right", "kind": "point", "at": [141.0, -92.0]},
+        {"label": "corner bottom-left", "kind": "point", "at": [102.0, -97.0]},
+        {"label": "edge left", "kind": "point", "at": [91.5, -66.0]}
+      ],
+      "size": {"w": [57.5, 61.5], "h": [64.6, 66.5]},
+      "expect": "fail",
+      "note": "the metal hook at the end of the tape (thin, shiny, ~2 x 7 mm) is left out — F9.3"
+    },
+    "zoerax": {
+      "image": "samples/zoerax.jpg",
+      "source": "ends of the head, jaw, handle and body read on the rectified photo (2026-12-14); the part touches the bottom of the white area",
+      "refs": [
+        {"label": "head top", "kind": "point", "at": [123.0, -5.0]},
+        {"label": "jaw tip", "kind": "point", "at": [101.5, -22.0]},
+        {"label": "handle bend", "kind": "point", "at": [87.0, -60.0]},
+        {"label": "handle tip", "kind": "point", "at": [70.0, -141.0]},
+        {"label": "body bulge", "kind": "point", "at": [140.0, -57.5]},
+        {"label": "body bottom-right", "kind": "point", "at": [141.5, -139.0]},
+        {"label": "teeth", "kind": "point", "at": [111.0, -118.0]}
+      ],
+      "expect": "fail",
+      "note": "with the start preset and no clicks the model leaves out the whole head above the jaw (~24 mm); the sample project (v1 recipe) finds it — F9.2"
+    }
+  }
+}

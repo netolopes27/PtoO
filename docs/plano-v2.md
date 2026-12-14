@@ -1,4 +1,4 @@
-# Plano da v2 — o que falta (F6, F8)
+# Plano da v2 — o que falta (F6, F8, F9)
 
 Status: **F0–F5 e F7 fechadas** — a v2 está utilizável (app, editor, projetos, CLI, servidor
 MCP). Este documento guarda só o trabalho por fazer (e as decisões em aberto, quando houver).
@@ -49,6 +49,19 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   A correção de paralaxe vem **antes** da simetria: o inflado é assimétrico, e espelhar antes
   puxaria a média para o lado mais inflado. **Critério:** cada passo só vira padrão se medir
   melhor que o atual contra as medidas de paquímetro (e o traço, onde houver).
+- **F9 — IA como método único.** Rumo dado pelo usuário em 2026-12-14: na nova versão ele quer
+  usar **só a IA** ("para facilitar meu dia a dia"); os testes que ele faz servem para afiar a
+  IA, e quem opera o PtoO no dia a dia é o agente (pelo MCP), então o atrito do agente com as
+  ferramentas também é defeito. A F9 decide a F6.4 (a IA vira padrão) e troca o critério: em vez
+  de "medir melhor que a clássica", **acertar as medidas reais** num banco de testes. O banco
+  (F9.1, `bench/parts.json`) roda a IA sem cliques nas 9 peças: passam case_usb,
+  multi_tester_down, thermpro, pi_up e pi_down; falham multi_tester_up (só a metade de baixo) e
+  zoerax (a cabeça inteira fora) — os dois porque, sem cliques, a caixa que alimenta o modelo
+  vem da segmentação **clássica** (`segment_ai.segment_ai`) — e trena (o gancho da fita) e
+  one_blade (o topo da cabeça), saliências finas. Medições em [historico.md](historico.md).
+  Atritos do agente no mesmo dia: o servidor MCP roda código velho até ser reiniciado; `ptoo
+  run` num projeto regrava o projeto (mexeu em `samples/` duas vezes); as métricas são medidas
+  contra a própria segmentação (cegas ao que ela perdeu); foto recortada perde a focal do EXIF.
 
 ### Decisões em aberto (F8)
 
@@ -63,10 +76,21 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 - **IA para "endireitar" a foto (F8.6):** modelo de profundidade monocular (peso, e se roda no
   `cv2.dnn` — D7) contra o SAM já baixado separando tampo de parede lateral. Só depois da F8.3.
 
+### Decisões em aberto (F9)
+
+- **`samples/` e o banco:** `samples/` segue as receitas do golden da v1 (D6) enquanto `v1/`
+  existir; o banco aponta para as mesmas fotos. Quando `v1/` sair, decidir se os projetos de
+  `samples/` passam a guardar o melhor resultado por IA.
+- **Ponto de partida sem cliques (F9.2):** caixa da região que difere do papel (não da clássica),
+  a caixa do miolo inteiro, ou repetir com cliques espalhados quando o apoio visual for baixo.
+  Decidir medindo no banco.
+- **O que sobra do método clássico:** comparação e fallback (sem modelo baixado), ou sai da
+  interface. Decidir na F9.5.
+
 ## 2. Roadmap herdado da v1 (o que sobrou)
 
 - **Peça clara/metálica no papel branco:** a v1 apontava uma base escura como saída; a F6 pode
-  resolver sem trocar a base impressa. Decidir depois da medição da F6.
+  resolver sem trocar a base impressa. Agora é a F9.2 (o multímetro com a frente para cima).
 - **Variantes de segmentação do traço** (linha central da faixa, traço aberto): esperam mais
   scans de traço — hoje só o thermpro tem. Uma variante só entra medida contra o
   `segment_trace` atual. Os pares foto + scan que a F6 pede (F6.2) servem às duas.
@@ -76,16 +100,19 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F8.2 — medidas de paquímetro do thermpro e de 2–3 amostras (trabalho físico
-do usuário) e os campos de medida no projeto; com elas, a F8.3. Em paralelo: o bug de simetria
-+ giro manual (achado na F8.1) e mais pares foto + scan do traço (F6.2).
+**Próximo passo:** F9.2 — o ponto de partida sem cliques (alvos no banco: multi_tester_up e
+zoerax); junto, a F8.2 (campos de medida e as medidas de paquímetro do usuário, que entram no
+banco como faixas de medida). Pedido ao usuário: mandar as fotos **sem
+recortar** (a focal do EXIF só vale na foto inteira). Em paralelo: mais pares foto + scan do
+traço (F6.2).
 
 ### F6 — Segmentação por IA
 
 - [x] F6.1 Prova de viabilidade: `cv2.dnn` vs `onnxruntime` → decidir D7
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
 - [x] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
-- [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão
+- [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão → decidido pelo
+  usuário (a IA vira o método único); a medição passa a ser a da F9.1
 
 ### F8 — Medidas e perspectiva
 
@@ -108,3 +135,17 @@ do usuário) e os campos de medida no projeto; com elas, a F8.3. Em paralelo: o 
   2° de giro → *Contains* 0,9927 e corte de 1,7 mm; sem simetria, 0,12 mm). A simetria das
   Béziers no `fit` espelha no eixo do quadro girado; a da máscara, no original. Corrigido: o
   eixo das Béziers e o do editor giram com a peça
+
+### F9 — IA como método único
+
+- [x] F9.1 Banco de testes da IA (`bench/parts.json`, `tests/aibench.py`, `test_aibench`): a IA
+  sem cliques contra pontos, regiões e medidas de referência por peça (Pi pelo desenho oficial,
+  thermpro pelo traço, as outras pela foto); 5 de 9 passam
+- [ ] F9.2 Ponto de partida sem cliques que não dependa da segmentação clássica (alvos:
+  multi_tester_up e zoerax inteiros sem cliques)
+- [ ] F9.3 Saliências finas (gancho da trena, topo da cabeça do one_blade, abas dos USB) e
+  entalhe estreito entre conectores fechado no pocket (o pocket não precisa dele)
+- [ ] F9.4 Atritos do agente: `run` não regrava o projeto de entrada sem pedir; o MCP avisa
+  quando roda código mais velho que o do disco; o resumo do MCP mostra pocket − referência
+- [ ] F9.5 IA como padrão: com o banco verde nas 9 peças, o preset inicial passa a usar `ai`;
+  decidir o que sobra do clássico

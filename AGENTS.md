@@ -14,7 +14,7 @@ duplique entre eles:
   decisões fechadas.
 - [docs/manual.md](docs/manual.md) — uso completo: app, editor, CLI, parâmetros, avisos.
 - [docs/historico.md](docs/historico.md) — evolução da v2 e as medições de cada fase.
-- [docs/plano-v2.md](docs/plano-v2.md) — só o que falta (F6–F7), decisões em aberto e o
+- [docs/plano-v2.md](docs/plano-v2.md) — só o que falta (F6), decisões em aberto e o
   rastreador; ao fechar uma fase, o que ela decidiu migra para os docs acima e sai do plano.
 
 **PtoO** (Photo to Outline): foto (ou scan do traço a caneta) de uma peça sobre a base de

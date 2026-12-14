@@ -1,7 +1,7 @@
 # Histórico — da v1 à v2
 
 Como a v2 chegou ao estado atual, fase a fase, com as medições que decidiram cada passo. A
-arquitetura vigente está em [design.md](design.md); o que falta (F6–F7) em
+arquitetura vigente está em [design.md](design.md); o que falta (F6) em
 [plano-v2.md](plano-v2.md). A história da v1 (v0.1 a v0.22) está em `v1/docs/historico.md`,
 congelada com ela.
 

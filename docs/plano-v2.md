@@ -1,10 +1,10 @@
-# Plano da v2 — o que falta (F6–F7)
+# Plano da v2 — o que falta (F6)
 
-Status: **F0–F5 fechadas** — a v2 está utilizável (app, editor, projetos, CLI). Este documento
-guarda só o trabalho por fazer e as decisões em aberto. O que as fases fechadas decidiram está
-nos docs autoritativos: [design.md](design.md) (arquitetura, regras, decisões D1–D8),
-[manual.md](manual.md) (uso) e [historico.md](historico.md) (evolução e medições). Quando uma
-fase daqui fechar, o que ela decidiu migra para lá e sai daqui.
+Status: **F0–F5 e F7 fechadas** — a v2 está utilizável (app, editor, projetos, CLI, servidor
+MCP). Este documento guarda só o trabalho por fazer e as decisões em aberto. O que as fases
+fechadas decidiram está nos docs autoritativos: [design.md](design.md) (arquitetura, regras,
+decisões D1–D8), [manual.md](manual.md) (uso) e [historico.md](historico.md) (evolução e
+medições). Quando uma fase daqui fechar, o que ela decidiu migra para lá e sai daqui.
 
 **Como retomar com contexto limpo:** ler [AGENTS.md](../AGENTS.md), [design.md](design.md) e este
 plano, e `git log --oneline`. A v1 de referência se consulta em `v1/` (nunca importada).
@@ -25,12 +25,6 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   só vira padrão se medir melhor
   que a segmentação clássica, tendo como referência o **scan do traço a caneta** da mesma peça
   (sem sombra nem paralaxe) — o que pede mais pares foto + scan além do thermpro.
-- **F7 — Servidor MCP** (`python -m ptoo mcp`, stdio, só local). Expõe a `session.py` como
-  ferramentas para agentes (Claude Code, Gemini, …): abrir imagem ou projeto, ler/alterar
-  parâmetros, rodar, ler métricas, **ver o overlay como imagem** (o agente enxerga o contorno
-  sobre a foto), editar nós/pins, salvar SVG + projeto e processar uma pasta em lote. É o
-  sucessor da skill `/ptoo` (D5): o laço "rodar → olhar → ajustar" vira um agente usando essas
-  ferramentas, em vez de um procedimento que monta linhas de comando e lê stdout.
 
 ## 2. Roadmap herdado da v1 (o que sobrou)
 
@@ -50,12 +44,10 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
 ## 4. Progressão
 
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
-atualize "Próximo passo". F0–F5 estão em [historico.md](historico.md).
+atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).
 
-**Próximo passo:** F7 fechada (inclusive os pins soltos que se perdiam no re-run; ver
-[historico.md](historico.md#f73--o-servidor-mcp-usado-por-um-agente-real)). Falta F6.2 — mais
-pares foto + scan do traço (trabalho físico do usuário), para a F6.4 medir a IA contra a
-segmentação clássica nas peças difíceis.
+**Próximo passo:** F6.2 — mais pares foto + scan do traço (trabalho físico do usuário), para
+a F6.4 medir a IA contra a segmentação clássica nas peças difíceis.
 
 ### F6 — Segmentação por IA
 
@@ -63,9 +55,3 @@ segmentação clássica nas peças difíceis.
 - [ ] F6.2 Mais pares foto + scan do traço como referência de medição
 - [x] F6.3 `segment_ai.py` (cliques + refino clássico) no seletor de método
 - [ ] F6.4 Medição contra a segmentação clássica; decidir se vira padrão
-
-### F7 — Servidor MCP
-
-- [x] F7.1 Decidir D8 (stdlib vs SDK `mcp`)
-- [x] F7.2 `mcp_server.py` sobre a `session.py` (inclui overlay como imagem e lote)
-- [x] F7.3 Teste de ponta a ponta com um agente real

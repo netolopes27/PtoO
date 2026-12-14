@@ -10,10 +10,10 @@
 #   - marcas de canto (cinza-claro) indicando o miolo branco do objeto;
 #   - guia de enquadramento "nadir" e a instrução de impressão a 100%.
 #
-# CONTRATO: com o layout padrão, a saída é BYTE A BYTE o base.svg da v1 — bases
-# já impressas seguem valendo (teste em tests/test_target.py). Por isso o texto
-# embutido no SVG (comentário e rodapé) continua como na v1, em português sem
-# acento, e a gravação força LF.
+# CONTRATO: com o layout padrão, a GEOMETRIA é byte a byte a do base.svg da v1
+# — bases já impressas seguem valendo (teste em tests/test_target.py). Só o
+# texto embutido (comentário e rodapé) mudou: em inglês e ASCII (D9). A gravação
+# força LF, para o arquivo ter os mesmos bytes em qualquer SO.
 # =============================================================================
 
 import cv2
@@ -63,9 +63,9 @@ def render_svg(layout):
         f'width="{_fmt(W)}mm" height="{_fmt(H)}mm" '
         f'viewBox="0 0 {_fmt(W)} {_fmt(H)}" version="1.1">')
     parts.append(
-        f'  <!-- Alvo de calibracao PtoO (moldura ArUco + centro branco). '
-        f'Dict {layout["dict"]}, lado {_fmt(layout["marker_mm"])}mm, '
-        f'margem {_fmt(layout["page_margin"])}mm, {len(layout["markers"])} marcadores. -->')
+        f'  <!-- PtoO calibration target (ArUco frame + white center). '
+        f'Dict {layout["dict"]}, side {_fmt(layout["marker_mm"])}mm, '
+        f'margin {_fmt(layout["page_margin"])}mm, {len(layout["markers"])} markers. -->')
     # Fundo branco da folha.
     parts.append(f'  <rect x="0" y="0" width="{_fmt(W)}" height="{_fmt(H)}" fill="#ffffff"/>')
 
@@ -117,8 +117,8 @@ def render_svg(layout):
     parts.append(
         f'  <text x="{_fmt(W / 2)}" y="{_fmt(H - layout["page_margin"] * 0.35)}" '
         f'font-family="sans-serif" font-size="3.2" fill="#999999" '
-        f'text-anchor="middle">PtoO base.svg  -  imprima em A4 a 100% '
-        f'(sem "ajustar a pagina")  -  objeto no centro branco</text>')
+        f'text-anchor="middle">PtoO base.svg  -  print on A4 at 100% '
+        f'(no "fit to page")  -  part on the white center</text>')
 
     parts.append('</svg>')
     return "\n".join(parts) + "\n"

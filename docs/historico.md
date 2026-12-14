@@ -260,3 +260,10 @@ quatro cópias das amostras: Raspberry Pi, multímetro, trena e caixa USB.
   `test_constraints` (cortar, mover o nó vizinho, deixar pontas de segmento), no thermpro
   (`test_pipeline`: três pins, dois `min_dist`) e na sessão (o pin volta como nó, não como
   `extra_pins`).
+
+## D9 — Texto do `base.svg` em inglês
+
+- O comentário e o rodapé de impressão do `base.svg` passaram do pt-BR sem acento da v1 para o
+  inglês (D3), em ASCII. Só essas duas linhas mudaram: o SHA-256 do arquivo sem elas é o da v1
+  (fixado em `test_target`), e o hash do arquivo inteiro passou de `615ccdc3…` para `c1b0cabf…`.
+  Bases impressas com a v1 seguem valendo.

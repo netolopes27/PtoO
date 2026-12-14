@@ -1,10 +1,10 @@
 # Plano da v2 — o que falta (F6)
 
 Status: **F0–F5 e F7 fechadas** — a v2 está utilizável (app, editor, projetos, CLI, servidor
-MCP). Este documento guarda só o trabalho por fazer e as decisões em aberto. O que as fases
-fechadas decidiram está nos docs autoritativos: [design.md](design.md) (arquitetura, regras,
-decisões D1–D8), [manual.md](manual.md) (uso) e [historico.md](historico.md) (evolução e
-medições). Quando uma fase daqui fechar, o que ela decidiu migra para lá e sai daqui.
+MCP). Este documento guarda só o trabalho por fazer (e as decisões em aberto, quando houver).
+O que as fases fechadas decidiram está nos docs autoritativos: [design.md](design.md)
+(arquitetura, regras, decisões D1–D9), [manual.md](manual.md) (uso) e
+[historico.md](historico.md) (evolução e medições). Quando uma fase daqui fechar, o que ela decidiu migra para lá e sai daqui.
 
 **Como retomar com contexto limpo:** ler [AGENTS.md](../AGENTS.md), [design.md](design.md) e este
 plano, e `git log --oneline`. A v1 de referência se consulta em `v1/` (nunca importada).
@@ -34,14 +34,7 @@ Cada fase termina com suíte verde, commit(s) com o porquê e a checagem "v2 rod
   scans de traço — hoje só o thermpro tem. Uma variante só entra medida contra o
   `segment_trace` atual. Os pares foto + scan que a F6 pede (F6.2) servem às duas.
 
-## 3. Decisões em aberto (decidir quando a fase chegar)
-
-- **D9 — Texto dentro do `base.svg`.** O comentário e o rodapé de impressão da base estão em
-  pt-BR (sem acento), herdados da v1; D3 pede inglês, mas o contrato da F0.5 é o arquivo
-  **byte-idêntico**. Traduzir não muda a geometria (as bases impressas seguem detectáveis), só
-  o hash. Decidir: manter byte-idêntico ou traduzir e fixar o novo hash.
-
-## 4. Progressão
+## 3. Progressão
 
 Rastreador vivo: marque `[x]` ao concluir cada item **no mesmo commit** que o conclui, e
 atualize "Próximo passo". F0–F5 e F7 estão em [historico.md](historico.md).

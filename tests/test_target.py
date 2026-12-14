@@ -6,8 +6,10 @@
 #   A. Layout puro — geometria em mm (ptoo.target), sem OpenCV.
 #   B. Detecção sintética — renderiza os marcadores numa "foto" numpy, roda o
 #      detector ArUco e recupera a homografia imagem→mm, inclusive sob perspectiva.
-#   C. base.svg — o renderizador da v2 reproduz BYTE A BYTE a base da v1 (bases já
-#      impressas seguem valendo), e `python -m ptoo target` grava o mesmo arquivo.
+#   C. base.svg — a GEOMETRIA é byte a byte a da base da v1 (bases já impressas
+#      seguem valendo); só o texto embutido (comentário e rodapé) foi traduzido
+#      para o inglês (D9). O renderizador e `python -m ptoo target` gravam o
+#      mesmo arquivo que está no repositório.
 # =============================================================================
 
 import hashlib
@@ -24,8 +26,19 @@ from tests.test_cli import run_cli
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE_SVG = os.path.join(ROOT, "base.svg")
-# SHA-256 do base.svg da v1 (tag v1-final). Mudar isto invalida as bases já impressas.
-BASE_SVG_SHA256 = "615ccdc388709e7a26e804485916df78f7cf2933e5c5658b0689cc2ae95ee14f"
+# SHA-256 do base.svg da v2 (texto em inglês, D9). O da v1 (tag v1-final) era 615ccdc3….
+BASE_SVG_SHA256 = "c1b0cabffe0c5565b98316d90b91313951e566990eeaf60f96118e6ee859e234"
+# SHA-256 só da geometria (sem as linhas do comentário e do <text>), igual ao da v1.
+# Mudar ISTO invalida as bases já impressas.
+BASE_SVG_GEOMETRY_SHA256 = "bf9a92a84d0cca4e826ef046e06c9bd22270074ef5fcde6feda97295d88a437e"
+TEXT_LINE_PREFIXES = ("  <!--", "  <text")
+
+
+def geometry_sha256(svg_bytes):
+    """SHA-256 do SVG sem as linhas de texto: o que o detector e a impressão veem."""
+    lines = svg_bytes.decode("utf-8").split("\n")
+    kept = [ln for ln in lines if not ln.startswith(TEXT_LINE_PREFIXES)]
+    return hashlib.sha256("\n".join(kept).encode("utf-8")).hexdigest()
 
 
 # =============================================================================
@@ -208,9 +221,26 @@ class TestTargetDetection(unittest.TestCase):
 # C. base.svg — contrato da base impressa
 # =============================================================================
 class TestBaseSvg(unittest.TestCase):
-    def test_committed_base_svg_is_the_v1_one(self):
+    def test_committed_base_svg_hash(self):
         with open(BASE_SVG, "rb") as fh:
             self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), BASE_SVG_SHA256)
+
+    def test_geometry_is_the_v1_one(self):
+        # Bases impressas com a v1 seguem valendo: só o texto mudou.
+        with open(BASE_SVG, "rb") as fh:
+            self.assertEqual(geometry_sha256(fh.read()), BASE_SVG_GEOMETRY_SHA256)
+
+    def test_embedded_text_is_english_ascii(self):
+        # D9 (texto que o usuário vê, em inglês — D3): o comentário e o rodapé.
+        svg = TS.render_svg(CT.default_layout())
+        text = [ln for ln in svg.split("\n") if ln.startswith(TEXT_LINE_PREFIXES)]
+        self.assertEqual(len(text), 2)
+        joined = "\n".join(text)
+        self.assertTrue(joined.isascii())
+        self.assertIn("calibration target", joined)
+        self.assertIn("print on A4 at 100%", joined)
+        for pt in ("calibracao", "imprima", "pagina", "objeto", "marcadores"):
+            self.assertNotIn(pt, joined)
 
     def test_render_is_byte_identical_to_base_svg(self):
         with open(BASE_SVG, "rb") as fh:

@@ -29,7 +29,7 @@ abrir imagem → foto retificada → parâmetros com prévia ao vivo → métric
   intencional entra com o porquê no commit.
 - **Idioma (D3).** Código em inglês; docs e comentários em pt-BR; README em inglês. **Todo
   texto que o usuário vê** — app, mensagens e avisos da CLI, erros, rótulos e metadados dos
-  arquivos gravados — em inglês. Exceção herdada: o texto dentro do `base.svg` (D9, em aberto).
+  arquivos gravados — em inglês, inclusive o texto dentro do `base.svg` (D9).
 - **Dependências.** Runtime só `numpy` + `opencv-python` (venv local `./.venv/`); o resto é
   stdlib. Node é só de desenvolvimento (testes do JS). Nenhuma dependência nova sem decisão
   explícita (D7, D8).
@@ -65,7 +65,7 @@ ptoo/
   svg.py             SVG final, overlay da máscara e overlay de conferência
 tests/               unittest (`tests/run_tests.py`); fixtures/, golden/, js/
 samples/             fotos de exemplo e seus projetos .ptoo.json
-base.svg             a base impressa — byte a byte a da v1
+base.svg             a base impressa — geometria byte a byte a da v1
 ```
 
 Camadas: `geom` não importa nada de `ptoo`; `target` é puro (sem OpenCV); `fit/` não conhece o
@@ -77,9 +77,11 @@ pipeline; `pipeline` não conhece a sessão; os adaptadores (`server`, `__main__
 `target.py` descreve onde cada marcador fica (mm, folha A4, moldura de marcadores
 `DICT_4X4_50` + miolo branco). É a fonte única: `target_svg.py` desenha a partir dela e
 `rectify.py` monta as correspondências da homografia a partir dela — o que se imprime é o que o
-detector assume. **Contrato:** com o layout padrão, `ptoo target` gera o `base.svg` byte a byte
-igual ao da v1 (SHA-256 fixado em teste; `.gitattributes` mantém o arquivo em LF), para que
-bases já impressas sigam valendo.
+detector assume. **Contrato:** com o layout padrão, a geometria do `base.svg` que `ptoo target`
+gera é byte a byte a da v1 (SHA-256 do arquivo sem as duas linhas de texto, fixado em teste),
+para que bases já impressas sigam valendo. O texto embutido — o comentário e o rodapé de
+impressão — está em inglês e ASCII (D9); o arquivo inteiro também tem o SHA-256 fixado, e o
+`.gitattributes` o mantém em LF.
 
 ## Pipeline
 
@@ -401,4 +403,8 @@ máscara, sem a curva que ia para o SVG.
   `server.py`. O que importa ao agente — ferramentas com esquema, texto e imagem, erros
   legíveis — é igual nos dois; o custo é acompanhar o protocolo à mão (a F7.3 confere com um
   agente real).
-- Em aberto: D9 (texto do `base.svg`) — em [plano-v2.md](plano-v2.md).
+- **D9 — Texto do `base.svg` em inglês.** O comentário e o rodapé de impressão vinham da v1
+  em pt-BR sem acento, e o contrato da F0.5 era o arquivo byte-idêntico. Traduzir não toca a
+  geometria — marcadores, marcas de canto e anel-guia ficam com os mesmos bytes, e o rodapé
+  continua na margem, fora do miolo — então as bases já impressas seguem valendo. O contrato
+  passou a ser a geometria idêntica à da v1, mais o hash do arquivo novo.

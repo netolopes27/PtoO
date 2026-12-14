@@ -169,13 +169,37 @@ POCKET 24 beziers | obj 67.62x70.88 | pocket 67.68x70.95 (clearance +0.05/+0.07)
 
 Serve o PtoO a um agente de IA (Claude Code, Gemini CLI, …) como ferramentas MCP, em stdio: o
 agente abre a foto, lê as métricas, **olha** o contorno sobre a foto, ajusta parâmetros, edita
-nós e salva — o mesmo laço do app. Registre-o no agente como servidor stdio. No Claude Code,
-com caminhos absolutos (o `PYTHONPATH` aponta para a pasta do PtoO, que não é instalado no
-venv):
+nós e salva — o mesmo laço do app. Registre-o no agente como servidor stdio, com caminhos
+absolutos (o `PYTHONPATH` aponta para a pasta do PtoO, que não é instalado no venv).
+
+**No Claude Code (app desktop ou CLI):** crie um `.mcp.json` na raiz do PtoO. Ele vale só para
+este projeto:
+
+```json
+{
+  "mcpServers": {
+    "ptoo": {
+      "type": "stdio",
+      "command": "C:/caminho/PtoO/.venv/Scripts/python.exe",
+      "args": ["-m", "ptoo", "mcp"],
+      "env": { "PYTHONPATH": "C:/caminho/PtoO" }
+    }
+  }
+}
+```
+
+- O servidor aparece na **próxima sessão** aberta no projeto; ao iniciar, o Claude Code pede
+  que você aprove os servidores do `.mcp.json`.
+- O arquivo tem caminhos desta máquina: deixe-o fora do git sem mudar o repositório,
+  acrescentando a linha `.mcp.json` em `.git/info/exclude`.
+- Com a CLI `claude` instalada, o mesmo registro (sem arquivo no projeto) é:
 
 ```bash
 claude mcp add --transport stdio --env PYTHONPATH=C:/caminho/PtoO ptoo -- C:/caminho/PtoO/.venv/Scripts/python.exe -m ptoo mcp
 ```
+
+**Outros agentes:** o mesmo comando, argumentos e `PYTHONPATH` na configuração de servidores
+MCP de cada um.
 
 | Ferramenta | O que faz |
 |---|---|

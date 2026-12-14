@@ -115,7 +115,27 @@ overrides it:
 `python -m ptoo mcp` serves PtoO to an AI agent (Claude Code, Gemini CLI, …) as MCP tools over
 stdio: the agent opens a photo, reads the metrics, looks at the outline over the photo (framed
 on the part, with a mm grid and numbered nodes), changes parameters, edits nodes and saves.
-Nothing is written until it saves. In Claude Code:
+Nothing is written until it saves.
+
+In Claude Code (desktop app or CLI), create a `.mcp.json` in the PtoO folder (it applies to this
+project only; `PYTHONPATH` points to the PtoO folder, which is not installed in the venv):
+
+```json
+{
+  "mcpServers": {
+    "ptoo": {
+      "type": "stdio",
+      "command": "C:/path/to/PtoO/.venv/Scripts/python.exe",
+      "args": ["-m", "ptoo", "mcp"],
+      "env": { "PYTHONPATH": "C:/path/to/PtoO" }
+    }
+  }
+}
+```
+
+The server shows up in the next session opened in the project, after you approve it. The file
+holds paths of your machine: keep it out of git by adding `.mcp.json` to `.git/info/exclude`.
+With the `claude` CLI installed, the same registration without a file is:
 
 ```bash
 claude mcp add --transport stdio --env PYTHONPATH=C:/path/to/PtoO ptoo -- C:/path/to/PtoO/.venv/Scripts/python.exe -m ptoo mcp

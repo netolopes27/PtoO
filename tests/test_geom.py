@@ -60,17 +60,6 @@ class TestSimplifyAndSmooth(unittest.TestCase):
         # bbox preservada
         self.assertEqual(G.bbox(out), G.bbox(pts))
 
-    def test_chaikin_reduces_max_corner_sharpness(self):
-        # Quadrado tem cantos de 90°; Chaikin deve abrir o ângulo mínimo.
-        sq = rectangle(10, 10)
-        before = min(G.corner_angles(sq, closed=True))
-        after = min(G.corner_angles(G.chaikin(sq, iterations=3, closed=True), closed=True))
-        self.assertGreater(after, before)
-
-    def test_chaikin_keeps_polygon_closed_and_ccw(self):
-        sq = G.ensure_ccw(rectangle(10, 10))
-        out = G.chaikin(sq, iterations=2, closed=True)
-        self.assertGreater(G.signed_area(out), 0)
 
     def test_corner_radii_small_at_sharp_corner(self):
         # Num quadrado os 4 cantos têm raio osculador pequeno; lados ~infinito.
@@ -88,25 +77,11 @@ class TestSimplifyAndSmooth(unittest.TestCase):
 
 
 class TestBezierFit(unittest.TestCase):
-    def test_fits_circle_with_few_curves(self):
-        # Um círculo cabe em poucas cúbicas e o ajuste é fiel.
-        circ = regular_polygon(120, 20)
-        cub = G.fit_closed_beziers(circ, tol=0.1)
-        self.assertLessEqual(len(cub), 12)
-        flat = G.flatten_beziers(cub, seg=16)
-        # erro radial pequeno
-        errs = [abs(math.hypot(x, y) - 20) for (x, y) in flat]
-        self.assertLess(max(errs), 0.3)
 
     def test_bezier_point_endpoints(self):
         bez = ((0, 0), (1, 2), (2, 2), (3, 0))
         self.assertEqual(G.bezier_point(bez, 0.0), (0, 0))
         self.assertEqual(G.bezier_point(bez, 1.0), (3, 0))
-
-    def test_corner_detected_on_square(self):
-        rp = G.resample_uniform(rectangle(40, 40), 0.5, closed=True)
-        corners = G._corner_indices(rp, angle_thresh=40, win=3)
-        self.assertEqual(len(corners), 4)
 
 
 class TestScaleAndHomography(unittest.TestCase):

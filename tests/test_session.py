@@ -25,7 +25,7 @@ from tests.test_cli import run_cli
 from tests.test_pipeline import THERMPRO_JPG, fake_rectify, synthetic_rect_scene
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
-FAST = {"smooth_mm": 2.0, "min_dist_mm": 6.0}
+FAST = {"method": "photo", "smooth_mm": 2.0, "min_dist_mm": 6.0}   # sem o modelo da IA
 
 
 class SessionCase(unittest.TestCase):
@@ -101,7 +101,7 @@ class TestOpenAndRun(SessionCase):
         self.assertFalse(doc["edited"])
         self.assertEqual(doc["params"]["min_dist_mm"], 6.0)
         self.assertEqual(len(doc["cubics"]), doc["metrics"]["beziers"])
-        self.assertEqual(doc["metrics"]["mode"], "pocket")
+        self.assertNotIn("mode", doc["metrics"])               # só existe o pocket
 
     def test_images_are_png(self):
         self.assertTrue(self.s.rectified_png().startswith(PNG_MAGIC))
@@ -367,8 +367,7 @@ class TestEdit(SessionCase):
 
 @unittest.skipUnless(os.path.exists(THERMPRO_JPG), "thermpro.jpg ausente")
 class TestRunCli(unittest.TestCase):
-    RECIPE = ["--shadow", "remove", "--smooth-mm", "2.5", "--pocket-eps", "0",
-              "--mask-smooth-mm", "2", "--min-dist", "4", "--symmetry", "vertical"]
+    RECIPE = ["--method", "photo", "--min-dist-mm", "4", "--symmetry", "vertical"]
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -396,7 +395,7 @@ class TestRunCli(unittest.TestCase):
     def test_json_output_and_no_overlay(self):
         out_svg = os.path.join(self.tmp, "o", "x.svg")
         code, out, err = run_cli(["run", self.img, "--out", out_svg, "--no-overlay",
-                                  "--json", "--min-dist", "6"])
+                                  "--json", "--min-dist-mm", "6"])
         self.assertEqual(code, 0, err)
         doc = json.loads(out)
         self.assertEqual(doc["svg"], out_svg)
@@ -408,7 +407,7 @@ class TestRunCli(unittest.TestCase):
         code, _, err = run_cli(["run", os.path.join(self.tmp, "missing.jpg")])
         self.assertEqual(code, 2)
         self.assertIn("ERROR: cannot read image", err)
-        code, _, err = run_cli(["run", self.img, "--min-dist", "-1"])
+        code, _, err = run_cli(["run", self.img, "--min-dist-mm", "-1"])
         self.assertEqual(code, 2)
         blank = os.path.join(self.tmp, "blank.png")
         write_image(blank, np.full((300, 400, 3), 255, np.uint8))
@@ -418,7 +417,7 @@ class TestRunCli(unittest.TestCase):
 
     def test_empty_outline_exits_4(self):
         with mock.patch.object(PL, "fit_closed_beziers_anchored", return_value=([], {"shape": None})):
-            code, _, err = run_cli(["run", self.img, "--min-dist", "7"])
+            code, _, err = run_cli(["run", self.img, "--min-dist-mm", "7"])
         self.assertEqual(code, 4)
         self.assertIn("nothing written", err)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "thermpro.svg")))

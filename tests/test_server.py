@@ -17,13 +17,13 @@ import threading
 import unittest
 
 from ptoo import pipeline as PL
-from ptoo import presets
+from ptoo import panel
 from ptoo.imageio import encode_png
 from ptoo.pipeline import Params
 from ptoo.server import WEB_DIR, App, Server
 from tests.test_pipeline import fake_rectify, synthetic_rect_scene
 
-FAST = {"smooth_mm": 2.0, "min_dist_mm": 6.0}
+FAST = {"method": "photo", "smooth_mm": 2.0, "min_dist_mm": 6.0}   # sem o modelo da IA
 
 
 class ServerCase(unittest.TestCase):
@@ -218,13 +218,13 @@ class TestApiFlow(ServerCase):
 class TestUiSpec(unittest.TestCase):
     def test_every_field_is_a_params_field_once(self):
         # menos os cliques da IA, que vêm da ferramenta sobre a foto (F6.3)
-        keys = [f["key"] for g in presets.GROUPS for f in g["fields"]]
+        keys = [f["key"] for g in panel.GROUPS for f in g["fields"]]
         params = {f.name for f in dataclasses.fields(Params)}
         self.assertEqual(len(keys), len(set(keys)))
         self.assertEqual(set(keys), params - {"ai_points"})
 
     def test_field_methods_are_lists_of_pipeline_methods(self):
-        for g in presets.GROUPS:
+        for g in panel.GROUPS:
             for f in g["fields"]:
                 if "method" in f:
                     with self.subTest(field=f["key"]):
@@ -233,7 +233,7 @@ class TestUiSpec(unittest.TestCase):
 
     def test_choices_match_the_pipeline(self):
         d = Params()
-        for g in presets.GROUPS:
+        for g in panel.GROUPS:
             for f in g["fields"]:
                 with self.subTest(field=f["key"]):
                     self.assertTrue(f["label"] and f["help"])
@@ -244,34 +244,14 @@ class TestUiSpec(unittest.TestCase):
                     if f["kind"] == "number":
                         self.assertLessEqual(f["min"], f["max"])
 
-    def test_presets_are_valid_params(self):
-        ids = [p["id"] for p in presets.PRESETS]
-        self.assertEqual(ids[0], presets.START_PRESET)     # o app começa nela (F5.3)
-        # F9.5: a IA é o ponto de partida (9 de 9 no banco; a foto, 1 de 9) e a foto fica
-        # como comparação e reserva quando o modelo não está disponível
-        self.assertEqual(presets.preset_params(presets.START_PRESET)["method"], "ai")
-        self.assertEqual(presets.FALLBACK_PRESET, "photo_detailed")
-        self.assertNotIn("method", presets.preset_params(presets.FALLBACK_PRESET))
-        start = presets.preset_params(presets.START_PRESET)
-        self.assertEqual({k: v for k, v in start.items() if k != "method"},
-                         presets.preset_params(presets.FALLBACK_PRESET))
-        self.assertIn("default", ids)                       # = `ptoo run` sem flags
-        self.assertEqual(len(ids), len(set(ids)))
-        for p in presets.PRESETS:
-            with self.subTest(preset=p["id"]):
-                Params.from_json(p["params"])
-                self.assertTrue(p["label"] and p["help"])
 
     def test_spec_is_json_with_defaults(self):
-        spec = json.loads(json.dumps(presets.ui_spec()))
+        spec = json.loads(json.dumps(panel.ui_spec()))
         self.assertEqual(spec["defaults"], Params().to_json())
         self.assertEqual(spec["contain_limit"], 0.99)
         self.assertEqual(spec["max_cut_limit"], 0.3)
-        self.assertEqual(spec["start_preset"], presets.START_PRESET)
-        self.assertEqual(spec["fallback_preset"], presets.FALLBACK_PRESET)
-        self.assertEqual(presets.preset_params("default"), {})
-        with self.assertRaises(KeyError):
-            presets.preset_params("nope")
+        self.assertEqual(panel.FIELDS[0]["key"], "method")        # o 1º campo: o método
+        self.assertEqual(panel.FIELDS[0]["choices"][0][0], "ai")  # a IA primeiro (o default)
 
     def test_web_files_exist(self):
         for name in ("index.html", "app.js", "editor.js", "curve.js", "style.css"):

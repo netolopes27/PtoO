@@ -1,9 +1,10 @@
 # Histórico — da v1 à v2
 
-Como a v2 chegou ao estado atual, fase a fase, com as medições que decidiram cada passo. A
-arquitetura vigente está em [design.md](design.md); o que falta (F6, F8, F9) em
-[plano-v2.md](plano-v2.md). A história da v1 (v0.1 a v0.22) está em `v1/docs/historico.md`,
-congelada com ela.
+**Arquivo.** Como a v2 chegou ao estado atual, fase a fase, com as medições que decidiram cada
+passo. Não precisa ser lido para trabalhar: a arquitetura vigente está em [design.md](design.md)
+e o que falta em [plano-v2.md](plano-v2.md). Os caminhos citados abaixo (`v1/`, `presets.py`,
+`docs/manual.md`, os goldens de paridade) saíram na simplificação de 2026-12-15 (fim do
+arquivo); a v1 inteira segue na tag `v1-final`.
 
 ## Por que uma v2
 
@@ -452,3 +453,27 @@ por dentro (a caixa nasce dela e a borda cresce por ela). A CLI sem `--preset` s
 defaults puros da foto (paridade com a v1, D6). Testes: a IA nas 8 amostras com o modelo de
 verdade (contém ≥ 0,9999, corte ≤ 0,45 mm, folga ≥ −0,15 mm), a foto nas amostras como
 reserva, a reserva no MCP com um modelo que falha, e o MCP abrindo com um modelo falso.
+
+## Simplificação (2026-12-15, D10)
+
+Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e não ao objetivo
+(acertar o contorno com o mínimo de interação, operado por um agente):
+
+- **v1 apagada** da árvore (fica na tag `v1-final`), com tudo que existia por ela: paridade
+  (`test_parity*`, os goldens da v1 e os warps do OpenCV 4 emulados em numpy), o importador do
+  `.adjust.json`, `test_no_v1`. A referência de regressão virou `tests/golden/golden.json`
+  (14 receitas, métricas e hash do `d` exatos), gerado com o pipeline de antes da limpeza: o
+  golden passou idêntico depois dela, ou seja, a saída não mudou.
+- **Um modo, uma receita.** Saíram o modo fiel (`faithful`, `simplify_mm` e o fit "contained"
+  que só ele usava) e as predefinições; os defaults de `Params` viraram a receita da IA
+  (antes `ai`/`photo_detailed`), e a reserva sem modelo virou regra da sessão (`ai_fallback`),
+  igual no app, na CLI e no MCP. `ptoo run` sem flags passou a rodar a IA.
+- **Código morto** que só os testes usavam (Schneider antigo, Chaikin, DP/fecho do modo fiel,
+  medidas do editor da v1, `process_for_print`…) saiu com os testes dele.
+- **MCP de 11 para 7 ferramentas**: `ptoo_describe_params`, `ptoo_rotate`, `ptoo_ai_points` e
+  `ptoo_clear_constraints` viraram o esquema e os argumentos do `ptoo_run`; o resumo ficou
+  plano; a dica de cada aviso só vem na 1ª vez por conexão; a legenda da vista só na 1ª vista.
+  Custo fixo por conexão (ferramentas 2 010 + instruções 644 + descrição dos parâmetros 1 821
+  tokens estimados) caiu de ~4 500 para ~2 200 (ferramentas 1 915 + instruções 306).
+- **Docs:** o manual entrou no README (inglês) e o design ficou com o que vale hoje; este
+  histórico virou arquivo.

@@ -1,34 +1,463 @@
 {
- "about": "Metrics of the frozen v1 (tag v1-final) on the samples that have an .adjust.json sidecar, WITH the sidecar applied: the reference for the v2 importer of v1 sidecars (plan F4.2). `adjust` is the sidecar verbatim.",
+ "about": "Regression reference of the pipeline: each case runs `image` with the full `params` (and `edits`, when given) and must give exactly these metrics and this SVG path. Regenerate with `python -m tests.test_golden --write` only for a deliberate algorithm change, with the measurement in the commit.",
  "generated_with": {
-  "v1_tag": "v1-final",
-  "v1_commit": "d6dcc25",
-  "python": "3.14.6",
-  "numpy": "2.5.1",
-  "opencv": "4.13.0",
-  "svg_d_sha256": "SHA-256 of the path d attribute of the SVG written by v1 (v1-final) with the same recipe, in a clean folder"
+  "opencv": "5.1.0"
  },
- "units": "mm",
  "cases": {
+  "thermpro": {
+   "image": "tests/fixtures/thermpro.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "vertical",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": false,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 4.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 24,
+   "obj_mm": [
+    67.625,
+    70.875
+   ],
+   "pocket_mm": [
+    67.722508,
+    70.918734
+   ],
+   "clearance_mm": [
+    0.097508,
+    0.043734
+   ],
+   "contain": 0.999936,
+   "svg_d_sha256": "18ccd6c0fef6e466ab3f95f0bd2d38b7ec050d9965ca68591479b448458796bc"
+  },
+  "thermpro_traced": {
+   "image": "tests/fixtures/thermpro_traced.jpg",
+   "params": {
+    "method": "trace",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "off",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "vertical",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": false,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 4.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 22,
+   "obj_mm": [
+    69.375,
+    73.0
+   ],
+   "pocket_mm": [
+    70.146115,
+    73.186912
+   ],
+   "clearance_mm": [
+    0.771115,
+    0.186912
+   ],
+   "contain": 0.999849,
+   "svg_d_sha256": "bec5a1d5ef85c2edaf92eef253aaa6b1191bb49b640b3b23d61b161eac20c75f"
+  },
+  "case_usb": {
+   "image": "samples/case_usb.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.68,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 1.5,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 14,
+   "obj_mm": [
+    123.0,
+    78.125
+   ],
+   "pocket_mm": [
+    123.068441,
+    78.234786
+   ],
+   "clearance_mm": [
+    0.068441,
+    0.109786
+   ],
+   "contain": 1.0,
+   "svg_d_sha256": "290aee2881ff9671dde5850bf0dfa21bcb00a144582ab86fa1e5a28dd161d30c"
+  },
+  "case_usb_rect": {
+   "image": "samples/case_usb.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.68,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": false,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 1.5,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "rect",
+    "corner_radius_mm": 7.0
+   },
+   "beziers": 8,
+   "obj_mm": [
+    123.0,
+    78.0
+   ],
+   "pocket_mm": [
+    123.098995,
+    78.516219
+   ],
+   "clearance_mm": [
+    0.098995,
+    0.516219
+   ],
+   "contain": 0.999972,
+   "svg_d_sha256": "31d48304ae90b1a55a6f574d76acbad6de5bd41f59bf1d281441506e8ced605a"
+  },
+  "multi_tester_up": {
+   "image": "samples/multi_tester_up.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 67,
+   "obj_mm": [
+    69.25,
+    39.875
+   ],
+   "pocket_mm": [
+    69.083615,
+    39.813888
+   ],
+   "clearance_mm": [
+    -0.166385,
+    -0.061112
+   ],
+   "contain": 0.999715,
+   "svg_d_sha256": "d938dea83477edfc0278a1bacdf0b431aded40e4d10798ee5116a5334137cc13"
+  },
+  "multi_tester_down": {
+   "image": "samples/multi_tester_down.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 31,
+   "obj_mm": [
+    69.125,
+    93.75
+   ],
+   "pocket_mm": [
+    68.797947,
+    93.806659
+   ],
+   "clearance_mm": [
+    -0.327053,
+    0.056659
+   ],
+   "contain": 0.999538,
+   "svg_d_sha256": "7d7ca0678e5cf27730f4d71660d786c2c778e684a25c4a003f9962d7504cb7ab"
+  },
+  "pi_up": {
+   "image": "samples/pi_up.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 3.0
+   },
+   "beziers": 84,
+   "obj_mm": [
+    88.125,
+    59.0
+   ],
+   "pocket_mm": [
+    88.128789,
+    59.092578
+   ],
+   "clearance_mm": [
+    0.003789,
+    0.092578
+   ],
+   "contain": 0.999104,
+   "svg_d_sha256": "22e5fc3fcf30f4edfd4675d0a07ed657a2a7fb79346f9822308c3a62e6e9d3b8"
+  },
+  "pi_down": {
+   "image": "samples/pi_down.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 3.0
+   },
+   "beziers": 98,
+   "obj_mm": [
+    86.875,
+    58.75
+   ],
+   "pocket_mm": [
+    86.891977,
+    58.941489
+   ],
+   "clearance_mm": [
+    0.016977,
+    0.191489
+   ],
+   "contain": 0.999808,
+   "svg_d_sha256": "a42b24d0a7f1002a1608c24aadf92c7cf7a0c4863f5afe7ea5e9b381446c9953"
+  },
+  "zoerax": {
+   "image": "samples/zoerax.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.75,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 2.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 64,
+   "obj_mm": [
+    77.125,
+    142.25
+   ],
+   "pocket_mm": [
+    77.370685,
+    142.306292
+   ],
+   "clearance_mm": [
+    0.245685,
+    0.056292
+   ],
+   "contain": 0.999985,
+   "svg_d_sha256": "52f7f023612f01ce7434cd0f7cad18dc0d9415a0420a4b31fca28fb66f15d5de"
+  },
   "one_blade": {
    "image": "samples/one_blade.jpg",
-   "v1_args": [
-    "--shadow",
-    "remove",
-    "--smooth-mm",
-    "2.0",
-    "--pocket-eps",
-    "0",
-    "--mask-smooth-mm",
-    "2",
-    "--min-dist",
-    "2",
-    "--mask-smooth-keep-bumps"
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.0,
+    "min_dist_mm": 2.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 27,
+   "obj_mm": [
+    160.0,
+    31.875
    ],
-   "recipe_source": "runs.tsv 2026-07-16 one_blade pass 5 (winner)",
-   "adjust": {
+   "pocket_mm": [
+    160.160913,
+    31.988732
+   ],
+   "clearance_mm": [
+    0.160913,
+    0.113732
+   ],
+   "contain": 0.999981,
+   "svg_d_sha256": "e3d7acf5f2944b4bf7f0e53c7c703df9b75057f3a6f1d9e500b4e90ee1102f65"
+  },
+  "trena": {
+   "image": "samples/trena.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "off",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 0.0,
+    "mask_smooth_keep_bumps": false,
+    "smooth_mm": 8.0,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.5,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "beziers": 26,
+   "obj_mm": [
+    25.375,
+    35.25
+   ],
+   "pocket_mm": [
+    25.064127,
+    34.141372
+   ],
+   "clearance_mm": [
+    -0.310873,
+    -1.108628
+   ],
+   "contain": 0.995003,
+   "svg_d_sha256": "eb2cf656de4d56912d2d509504636dca2d8325c3857a454f6658172c4bf28ab1"
+  },
+  "one_blade_edited": {
+   "image": "samples/one_blade.jpg",
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.0,
+    "min_dist_mm": 2.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "edits": {
     "rot_deg": 1.7,
-    "pan_mm": 0.0,
     "center": [
      109.940374,
      -71.884701
@@ -1193,55 +1622,47 @@
      }
     ]
    },
-   "exit_code": 0,
-   "metrics_line": "POCKET 35 Béziers | obj 159.89x33.30 | pocket 159.89x33.30 (folga +0.00/+0.00) | contém 1.0000 | firme 37%",
-   "mode": "pocket",
    "beziers": 35,
    "obj_mm": [
-    159.89,
-    33.3
+    159.885578,
+    33.299412
    ],
-   "contain": 1.0,
    "pocket_mm": [
-    159.89,
-    33.3
+    159.885578,
+    33.299412
    ],
    "clearance_mm": [
     0.0,
     0.0
    ],
-   "stdout": [
-    "OK  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\one_blade\\one_blade.jpg  ->  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\one_blade\\one_blade.svg",
-    "overlay C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\one_blade\\_overlay_one_blade.png",
-    "POCKET 35 Béziers | obj 159.89x33.30 | pocket 159.89x33.30 (folga +0.00/+0.00) | contém 1.0000 | firme 37%",
-    "ajuste manual aplicado: rot +1.70° · pan +0.00 mm · 35 pins · 35 trechos fixos (C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\one_blade\\one_blade.adjust.json)"
-   ],
-   "stderr": [
-    "AVISO: só 37% da borda tem apoio visual — contorno humilde ativado (cordas entre trechos firmes)"
-   ],
+   "contain": 1.0,
    "svg_d_sha256": "a182da37f65deb828acd1fabf8bfc6a33519677c44fc72958a74326ebf88148a"
   },
-  "pi_up": {
+  "pi_up_edited": {
    "image": "samples/pi_up.jpg",
-   "v1_args": [
-    "--shadow",
-    "remove",
-    "--smooth-mm",
-    "2.5",
-    "--pocket-eps",
-    "0",
-    "--mask-smooth-mm",
-    "2",
-    "--min-dist",
-    "10",
-    "--mask-smooth-keep-bumps",
-    "--corner-radius",
-    "3"
-   ],
-   "recipe_source": "runs.tsv 2026-07-09 pi pass 3 (winner); --in2 dropped",
-   "adjust": {
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.3,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 10.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 3.0
+   },
+   "edits": {
     "rot_deg": -0.5,
-    "pan_mm": 0.0,
     "center": [
      124.017417,
      -74.530608
@@ -2373,53 +2794,47 @@
      }
     ]
    },
-   "exit_code": 0,
-   "metrics_line": "POCKET 34 Béziers | obj 90.53x58.98 | pocket 90.53x58.98 (folga +0.00/+0.00) | contém 1.0000 | firme 100%",
-   "mode": "pocket",
    "beziers": 34,
    "obj_mm": [
-    90.53,
-    58.98
+    90.531805,
+    58.984074
    ],
-   "contain": 1.0,
    "pocket_mm": [
-    90.53,
-    58.98
+    90.531805,
+    58.984074
    ],
    "clearance_mm": [
     0.0,
     0.0
    ],
-   "stdout": [
-    "OK  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\pi_up\\pi_up.jpg  ->  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\pi_up\\pi_up.svg",
-    "overlay C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\pi_up\\_overlay_pi_up.png",
-    "POCKET 34 Béziers | obj 90.53x58.98 | pocket 90.53x58.98 (folga +0.00/+0.00) | contém 1.0000 | firme 100%",
-    "ajuste manual aplicado: rot -0.50° · pan +0.00 mm · 34 pins · 34 trechos fixos (C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\pi_up\\pi_up.adjust.json)"
-   ],
-   "stderr": [],
+   "contain": 1.0,
    "svg_d_sha256": "c5f439e217d3f9564ad851b5868d96f6d12e0af9296e1b60e1b7c01991370fb7"
   },
-  "zoerax": {
+  "zoerax_edited": {
    "image": "samples/zoerax.jpg",
-   "v1_args": [
-    "--shadow",
-    "remove",
-    "--smooth-mm",
-    "2.5",
-    "--pocket-eps",
-    "0",
-    "--mask-smooth-mm",
-    "2",
-    "--min-dist",
-    "2",
-    "--mask-smooth-keep-bumps",
-    "--val-frac",
-    "0.75"
-   ],
-   "recipe_source": "runs.tsv 2026-07-09 zoerax pass 3 (winner)",
-   "adjust": {
+   "params": {
+    "method": "photo",
+    "dict_name": "DICT_4X4_50",
+    "shadow": "remove",
+    "val_frac": 0.75,
+    "humble": "auto",
+    "trace_smooth_mm": 0.5,
+    "ai_points": [],
+    "ai_band_mm": 1.5,
+    "level": null,
+    "symmetry": "none",
+    "mask_smooth_mm": 2.0,
+    "mask_smooth_keep_bumps": true,
+    "smooth_mm": 2.5,
+    "min_dist_mm": 2.0,
+    "pocket_eps_mm": 0.0,
+    "line_tol_mm": 0.3,
+    "arc_tol_mm": 0.3,
+    "shape": "off",
+    "corner_radius_mm": 0.0
+   },
+   "edits": {
     "rot_deg": -1.9,
-    "pan_mm": 0.0,
     "center": [
      105.131234,
      -74.753574
@@ -2965,31 +3380,21 @@
      }
     ]
    },
-   "exit_code": 0,
-   "metrics_line": "POCKET 66 Béziers | obj 77.38x140.06 | pocket 77.78x140.06 (folga +0.40/+0.00) | contém 1.0000 | firme 88%",
-   "mode": "pocket",
-   "beziers": 66,
+   "beziers": 65,
    "obj_mm": [
-    77.38,
-    140.06
+    77.375,
+    140.062768
    ],
-   "contain": 1.0,
    "pocket_mm": [
-    77.78,
-    140.06
+    77.66941,
+    140.062768
    ],
    "clearance_mm": [
-    0.4,
+    0.29441,
     0.0
    ],
-   "stdout": [
-    "OK  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\zoerax\\zoerax.jpg  ->  C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\zoerax\\zoerax.svg",
-    "overlay C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\zoerax\\_overlay_zoerax.png",
-    "POCKET 66 Béziers | obj 77.38x140.06 | pocket 77.78x140.06 (folga +0.40/+0.00) | contém 1.0000 | firme 88%",
-    "ajuste manual aplicado: rot -1.90° · pan +0.00 mm · 18 pins · 16 trechos fixos (C:\\Users\\maicr\\PtoO\\scratch\\golden_sidecar_work\\zoerax\\zoerax.adjust.json)"
-   ],
-   "stderr": [],
-   "svg_d_sha256": "554ff0e6cdc0fb4777a2bb14bd12b4fe3e2e54dede667f1909c3403b0eeee897"
+   "contain": 1.0,
+   "svg_d_sha256": "c591a833a2363faf7beefd376737438777c825e145fde16f0731cd4cadeb0c9b"
   }
  }
 }

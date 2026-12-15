@@ -2,11 +2,9 @@
 # =============================================================================
 # geom.py — camada PURA de geometria do PtoO (polígono · escala · Bézier)
 # -----------------------------------------------------------------------------
-# Cópia fiel do geom.py da v1 (F0.4, regra "copiar, depois mudar"): só a
-# matemática que NÃO depende de OpenCV nem toca disco — polígonos em mm
-# (área/orientação/bbox, Douglas-Peucker, Chaikin, low-pass, reamostragem, raio
-# de canto), conversão de escala/homografia e o ajuste de Béziers cúbicas
-# (Schneider). Depende apenas de `math` + `numpy`.
+# Só a matemática que NÃO depende de OpenCV nem toca disco — polígonos em mm
+# (área/orientação/bbox, Douglas-Peucker, low-pass, reamostragem, raio de canto),
+# escala/homografia e Béziers cúbicas. Depende apenas de `math` + `numpy`.
 #
 # Camada: é a base do pacote — nada aqui importa outro módulo de `ptoo`, para
 # que fit/, editcore e svg possam depender dela sem ciclo.
@@ -18,13 +16,7 @@ import math
 
 import numpy as np
 
-# -----------------------------------------------------------------------------
-# Constantes da geometria pura (as do pipeline chegam com os módulos da F1;
-# a tabela única de constantes vai para o design.md da v2 na F5)
-# -----------------------------------------------------------------------------
 
-FIT_TOL_MM = 0.2            # tolerância do ajuste de Bézier (Schneider): passa pela média
-CORNER_ANGLE_DEG = 40.0    # ângulo p/ marcar um canto (nó cusp entre curvas suaves)
 ANCHOR_HANDLE_CAP = 0.40   # teto do comprimento de cada handle = fração da corda do trecho. Acima
                            # da "regra de 1/3" (0.333), folgado p/ não engessar a curvatura útil,
                            # mas abaixo do ponto onde um handle longo demais faz a cúbica laçar
@@ -84,11 +76,6 @@ def dedup_closing_point(pts, tol=1e-6):
     return p[:-1] if (len(p) >= 2 and is_closed(p, tol)) else p
 
 
-def close_polygon(pts):
-    p = _xy(pts)
-    return p if is_closed(p) else p + [p[0]]
-
-
 def _dist_point_seg(p, a, b):
     ax, ay = a
     bx, by = b
@@ -120,44 +107,6 @@ def douglas_peucker(pts, eps):
     return [p[0], p[-1]]
 
 
-def chaikin(pts, iterations, closed=True):
-    """Corner-cutting de Chaikin (suaviza/arredonda cantos)."""
-    p = _xy(pts)
-    for _ in range(max(0, int(iterations))):
-        out = []
-        n = len(p)
-        rng = range(n) if closed else range(n - 1)
-        for i in rng:
-            a = p[i]
-            b = p[(i + 1) % n]
-            q = (0.75 * a[0] + 0.25 * b[0], 0.75 * a[1] + 0.25 * b[1])
-            r = (0.25 * a[0] + 0.75 * b[0], 0.25 * a[1] + 0.75 * b[1])
-            out.extend((q, r))
-        if not closed:
-            out = [p[0]] + out + [p[-1]]
-        p = out
-    return p
-
-
-def corner_angles(pts, closed=True):
-    """Ângulo interno (graus) em cada vértice."""
-    p = _xy(pts)
-    n = len(p)
-    out = []
-    rng = range(n) if closed else range(1, n - 1)
-    for i in rng:
-        a = p[(i - 1) % n]
-        b = p[i]
-        c = p[(i + 1) % n]
-        v1 = (a[0] - b[0], a[1] - b[1])
-        v2 = (c[0] - b[0], c[1] - b[1])
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        cross = v1[0] * v2[1] - v1[1] * v2[0]
-        ang = math.degrees(math.atan2(abs(cross), dot))
-        out.append(ang)
-    return out
-
-
 def _circumradius(a, b, c):
     """Raio do círculo por 3 pontos; colineares → inf."""
     ax, ay = a
@@ -170,17 +119,6 @@ def _circumradius(a, b, c):
     if area2 < 1e-12:
         return float("inf")
     return (la * lb * lc) / (2.0 * area2)
-
-
-def corner_radii(pts, closed=True):
-    """Raio osculador (círculo por vizinhos imediatos) em cada vértice."""
-    p = _xy(pts)
-    n = len(p)
-    out = []
-    rng = range(n) if closed else range(1, n - 1)
-    for i in rng:
-        out.append(_circumradius(p[(i - 1) % n], p[i], p[(i + 1) % n]))
-    return out
 
 
 def lowpass_closed(pts, win_mm, step=0.15):
@@ -406,91 +344,6 @@ def _fit_one_cubic(pts, t, that1, that2):
             (p0[0] + that1[0] * alpha1, p0[1] + that1[1] * alpha1),
             (p3[0] + that2[0] * alpha2, p3[1] + that2[1] * alpha2),
             p3)
-
-
-def _max_error(pts, t, bez):
-    dmax, idx = 0.0, len(pts) // 2
-    for i in range(len(pts)):
-        bp = bezier_point(bez, t[i])
-        d = math.hypot(bp[0] - pts[i][0], bp[1] - pts[i][1])
-        if d > dmax:
-            dmax, idx = d, i
-    return dmax, idx
-
-
-def _fit_cubic_recursive(pts, that1, that2, tol, out, depth=0):
-    if len(pts) < 2:
-        return
-    if len(pts) == 2:
-        seg = math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) / 3.0
-        out.append((pts[0],
-                    (pts[0][0] + that1[0] * seg, pts[0][1] + that1[1] * seg),
-                    (pts[1][0] + that2[0] * seg, pts[1][1] + that2[1] * seg),
-                    pts[1]))
-        return
-    t = _chord_params(pts)
-    bez = _fit_one_cubic(pts, t, that1, that2)
-    err, idx = _max_error(pts, t, bez)
-    if err < tol or depth > 16 or idx <= 0 or idx >= len(pts) - 1:
-        out.append(bez)
-        return
-    tc = _unit((pts[idx + 1][0] - pts[idx - 1][0], pts[idx + 1][1] - pts[idx - 1][1]))
-    _fit_cubic_recursive(pts[:idx + 1], that1, (-tc[0], -tc[1]), tol, out, depth + 1)
-    _fit_cubic_recursive(pts[idx:], tc, that2, tol, out, depth + 1)
-
-
-def _corner_indices(rp, angle_thresh, win):
-    """Índices de cantos (cusp) por ângulo de virada acumulado numa janela ±win."""
-    n = len(rp)
-    flags = [False] * n
-    for i in range(n):
-        a, b, c = rp[(i - win) % n], rp[i], rp[(i + win) % n]
-        v1 = (b[0] - a[0], b[1] - a[1])
-        v2 = (c[0] - b[0], c[1] - b[1])
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        cr = v1[0] * v2[1] - v1[1] * v2[0]
-        if math.degrees(math.atan2(abs(cr), dot)) >= angle_thresh:
-            flags[i] = True
-    if all(flags):                            # degenerado (todo o contorno "vira")
-        return [0]
-    # NMS circular: ancora num ponto FORA de canto p/ não partir um grupo na emenda.
-    start = flags.index(False)
-    order = list(range(start, n)) + list(range(0, start))
-    corners, i = [], 0
-    while i < n:
-        if flags[order[i]]:
-            grp = [order[i]]
-            i += 1
-            while i < n and flags[order[i]]:
-                grp.append(order[i])
-                i += 1
-            corners.append(grp[len(grp) // 2])
-        else:
-            i += 1
-    return sorted(corners)
-
-
-def fit_closed_beziers(poly, tol=FIT_TOL_MM, corner_angle=CORNER_ANGLE_DEG, step=0.4):
-    """Ajusta o contorno fechado por Béziers cúbicas: corta em cantos (cusp) e fita
-    cada trecho por mínimos quadrados recursivos. Devolve lista de (p0,c1,c2,p3)."""
-    rp = resample_uniform(poly, step, closed=True)
-    n = len(rp)
-    if n < 4:
-        return []
-    corners = _corner_indices(rp, corner_angle, max(1, int(round(1.2 / step))))
-    if len(corners) < 2:                      # contorno liso: fecha em 2 pontos opostos
-        corners = [0, n // 2]
-    cubics = []
-    m = len(corners)
-    for k in range(m):
-        i0, i1 = corners[k], corners[(k + 1) % m]
-        seg = rp[i0:i1 + 1] if i1 > i0 else rp[i0:] + rp[:i1 + 1]
-        if len(seg) < 2:
-            continue
-        t1 = _unit((seg[1][0] - seg[0][0], seg[1][1] - seg[0][1]))
-        t2 = _unit((seg[-2][0] - seg[-1][0], seg[-2][1] - seg[-1][1]))
-        _fit_cubic_recursive(seg, t1, t2, tol, cubics)
-    return cubics
 
 
 def flatten_beziers(cubics, seg=16):

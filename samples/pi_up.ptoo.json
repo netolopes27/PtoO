@@ -20,9 +20,7 @@
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
-  "corner_radius_mm": 3.0,
-  "faithful": false,
-  "simplify_mm": 2.0
+  "corner_radius_mm": 3.0
  },
  "edits": {
   "rot_deg": -0.5,
@@ -1158,7 +1156,6 @@
   ]
  },
  "metrics": {
-  "mode": "pocket",
   "beziers": 34,
   "obj_mm": [
    90.53180500000005,

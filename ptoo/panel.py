@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+# =============================================================================
+# panel.py — os parâmetros como DADOS (fonte única do app, da CLI e do MCP)
+# -----------------------------------------------------------------------------
+# Grupos e campos (rótulo, faixa, ajuda — texto que o usuário vê, em inglês: D3).
+# `method` num campo = os métodos em que ele vale. Todo campo é um campo de
+# `Params` (teste); `ai_points` (os cliques da IA) é parâmetro mas não é campo:
+# vem da ferramenta de cliques sobre a foto. Os defaults são os de `Params`.
+# O app monta o painel de `ui_spec()`, a CLI gera as flags de `FIELDS` e o MCP
+# descreve os parâmetros no esquema do `ptoo_run` a partir de `FIELDS`.
+# =============================================================================
+
+from ptoo import pipeline as PL
+from ptoo.contour import CONTAIN_COVERAGE, MAX_CUT_WARN_MM
+
+# grupo → campos; cada campo: key (Params), label, kind, e opcionais
+GROUPS = [
+    {"id": "input", "label": "Input", "fields": [
+        {"key": "method", "label": "Image", "kind": "choice",
+         "choices": [["ai", "Photo · AI"], ["photo", "Photo · no AI"],
+                     ["trace", "Pen trace scan"]],
+         "help": "ai = a model finds the whole part with no clicks (default); photo = the "
+                 "classic segmentation, used automatically when the model is not available; "
+                 "trace = the inside of a pen line drawn around the part (no shadow, no "
+                 "parallax). With AI, click spots on the part with the AI tool only if a "
+                 "piece is missing."},
+    ]},
+    {"id": "segmentation", "label": "Segmentation", "fields": [
+        {"key": "ai_band_mm", "label": "Edge growth", "kind": "number", "method": ["ai"],
+         "unit": "mm", "min": 0, "max": 4, "step": 0.25,
+         "help": "How far the photo segmentation may push the AI edge outward (it never "
+                 "cuts into it). The model edge sits slightly inside rounded edges; "
+                 "0 = the model edge only."},
+        {"key": "shadow", "label": "Shadow", "kind": "choice", "method": ["photo", "ai"],
+         "choices": [["off", "Keep"], ["remove", "Remove"], ["texture", "Remove (texture)"]],
+         "help": "How to treat the cast shadow next to the part."},
+        {"key": "val_frac", "label": "Brightness threshold", "kind": "number",
+         "method": ["photo", "ai"], "min": 0.05, "max": 0.95, "step": 0.01,
+         "help": "Fraction of the paper brightness below which a pixel is part. Raise it "
+                 "for light parts, lower it for dark shadows."},
+        {"key": "humble", "label": "Unsupported edges", "kind": "choice",
+         "method": ["photo", "ai"],
+         "choices": [["auto", "Auto"], ["on", "Always chord"], ["off", "Never"]],
+         "help": "Replace edge stretches without visual support by straight chords. "
+                 "With AI, auto = off (the model edge does not need grey contrast)."},
+        {"key": "trace_smooth_mm", "label": "Pen line cleanup", "kind": "number",
+         "method": ["trace"], "unit": "mm", "min": 0, "max": 3, "step": 0.1,
+         "help": "Removes hatching and retrace jitter from the pen line."},
+    ]},
+    {"id": "shape", "label": "Shape / Symmetry", "fields": [
+        {"key": "level", "label": "Auto-level", "kind": "choice",
+         "choices": [[None, "Auto (trace only)"], ["auto", "On"], ["off", "Off"]],
+         "help": "Straighten a part that was placed slightly rotated."},
+        {"key": "symmetry", "label": "Symmetry", "kind": "choice",
+         "choices": [["none", "None"], ["vertical", "Vertical axis"],
+                     ["horizontal", "Horizontal axis"], ["both", "Both axes"]],
+         "help": "Mirror the silhouette across the axis through its center."},
+        {"key": "mask_smooth_mm", "label": "Silhouette smoothing", "kind": "number",
+         "unit": "mm", "min": 0, "max": 6, "step": 0.5,
+         "help": "Smooths the segmented silhouette before fitting (0 = off)."},
+        {"key": "mask_smooth_keep_bumps", "label": "Keep convex bumps", "kind": "bool",
+         "help": "Smoothing never removes outward bumps (buttons, tabs)."},
+        {"key": "shape", "label": "Declared shape", "kind": "choice",
+         "choices": [["off", "Free"], ["rect", "Rounded rectangle"]],
+         "help": "Build the pocket as an exact rounded rectangle when the part is one."},
+        {"key": "corner_radius_mm", "label": "Corner radius", "kind": "number", "unit": "mm",
+         "min": 0, "max": 30, "step": 0.5,
+         "help": "Measured corner radius of the part (0 = detect)."},
+    ]},
+    {"id": "pocket", "label": "Pocket", "fields": [
+        {"key": "min_dist_mm", "label": "Anchor spacing", "kind": "number", "unit": "mm",
+         "min": 0.5, "max": 20, "step": 0.5,
+         "help": "Smaller = tighter pocket with more nodes (minimum distance between "
+                 "anchors)."},
+        {"key": "smooth_mm", "label": "Outline smoothing", "kind": "number", "unit": "mm",
+         "min": 0.5, "max": 12, "step": 0.5,
+         "help": "Low-pass window of the outline before anchoring."},
+        {"key": "pocket_eps_mm", "label": "Allowed penetration", "kind": "number",
+         "unit": "mm", "min": 0, "max": 1, "step": 0.05,
+         "help": "How far the pocket may cut into the part (0 = never)."},
+    ]},
+    {"id": "advanced", "label": "Advanced", "advanced": True, "fields": [
+        {"key": "line_tol_mm", "label": "Straight-run tolerance", "kind": "number",
+         "unit": "mm", "min": 0, "max": 2, "step": 0.05,
+         "help": "Detects straight stretches (0 = off)."},
+        {"key": "arc_tol_mm", "label": "Arc tolerance", "kind": "number", "unit": "mm",
+         "min": 0, "max": 2, "step": 0.05, "help": "Detects circular arcs (0 = off)."},
+        {"key": "dict_name", "label": "ArUco dictionary", "kind": "text",
+         "help": "Must match the dictionary of the printed base."},
+    ]},
+]
+
+FIELDS = [f for g in GROUPS for f in g["fields"]]
+
+
+def ui_spec():
+    """O que o front precisa para montar o painel: grupos, defaults e limites."""
+    return {"groups": GROUPS, "defaults": PL.Params().to_json(),
+            "contain_limit": CONTAIN_COVERAGE, "max_cut_limit": MAX_CUT_WARN_MM}

@@ -160,7 +160,7 @@ class TestRunCliProject(SessionCase):
     a CLI roda no mesmo processo)."""
 
     def test_run_image_writes_a_project_and_never_overwrites_one(self):
-        code, out, err = run_cli(["run", self.img, "--min-dist", "6", "--smooth-mm", "2"])
+        code, out, err = run_cli(["run", self.img, "--min-dist-mm", "6", "--smooth-mm", "2"])
         self.assertEqual(code, 0, err)
         pj = os.path.join(self.tmp, "peça.ptoo.json")
         self.assertIn(f"project {pj}", out)
@@ -168,7 +168,7 @@ class TestRunCliProject(SessionCase):
         self.assertEqual(doc["params"]["min_dist_mm"], 6.0)
         self.assertEqual(doc["svg"], "peça.svg")
         before = _text(pj)
-        code, out, err = run_cli(["run", self.img, "--min-dist", "3"])
+        code, out, err = run_cli(["run", self.img, "--min-dist-mm", "3"])
         self.assertEqual(code, 0, err)
         self.assertIn("was not changed", err)
         self.assertEqual(_text(pj), before)
@@ -194,7 +194,7 @@ class TestRunCliProject(SessionCase):
         self.assertEqual(_text(saved["project"]), project_before)
         # com uma flag: só aquele parâmetro muda e o pin continua
         code, out, err = run_cli(["run", saved["project"], "--json", "--no-overlay",
-                                  "--min-dist", "5"])
+                                  "--min-dist-mm", "5"])
         self.assertEqual(code, 0, err)
         doc = json.loads(out)
         self.assertEqual(doc["params"]["min_dist_mm"], 5.0)
@@ -206,7 +206,7 @@ class TestRunCliProject(SessionCase):
         self.assertEqual(_text(saved["project"]), project_before)
         self.assertIn("--save-project", err)
         code, out, err = run_cli(["run", saved["project"], "--json", "--no-overlay",
-                                  "--min-dist", "5", "--save-project"])
+                                  "--min-dist-mm", "5", "--save-project"])
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["project"], saved["project"])
         self.assertEqual(_json(saved["project"])["params"]["min_dist_mm"], 5.0)
@@ -222,46 +222,6 @@ class TestRunCliProject(SessionCase):
         self.assertIn("ERROR: cannot read project", err)
 
 
-class TestV1SidecarInSession(SessionCase):
-    def write_sidecar(self, doc):
-        path = PR.v1_adjust_path(self.img)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(doc, fh)
-        return path
-
-    def test_first_run_applies_the_v1_sidecar(self):
-        p = self.st["nodes"][3]
-        pin = [p[0] + 0.5, p[1]]
-        self.write_sidecar({"rot_deg": 0.0, "pan_mm": 0.4, "center": None, "pins": [pin]})
-        s = Session()
-        s.open(self.img)
-        st = s.run(FAST)
-        self.assertEqual(st["edits"]["pins"], [pin])
-        codes = [n["code"] for n in st["notices"]]
-        self.assertIn("v1_adjust_imported", codes)
-        self.assertIn("v1_pan_ignored", codes)
-        st = s.run(FAST)                       # o reajuste segue com o pin, sem repetir o aviso
-        self.assertEqual(st["edits"]["pins"], [pin])
-        self.assertNotIn("v1_adjust_imported", [n["code"] for n in st["notices"]])
-        self.assertEqual(s.run(FAST, {})["edits"]["pins"], [])     # edits explícito vence
-
-    def test_project_wins_over_the_sidecar(self):
-        self.s.save_project()
-        self.write_sidecar({"pins": [[0.0, 0.0]]})
-        st = Session().open_path(self.img)["state"]
-        self.assertEqual(st["edits"]["pins"], [])
-
-    def test_unreadable_sidecar_is_reported_and_skipped(self):
-        path = PR.v1_adjust_path(self.img)
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write("{broken")
-        s = Session()
-        s.open(self.img)
-        st = s.run(FAST)
-        self.assertEqual(st["edits"]["pins"], [])
-        self.assertIn("v1_adjust_unreadable", [n["code"] for n in st["notices"]])
-
-
 class TestRunCurveIsNotStored(SessionCase):
     def test_project_of_an_unedited_constrained_run_has_no_curve(self):
         p = self.st["nodes"][3]
@@ -272,7 +232,6 @@ class TestRunCurveIsNotStored(SessionCase):
         self.assertNotIn("curve", doc)
         self.assertEqual(len(doc["edits"]["pins"]), 1)
         self.assertEqual(Session().open_project(out)["cubics"], self.s.state()["cubics"])
-
 
 
 class TestSaveWritesCheckOverlay(SessionCase):
@@ -301,18 +260,27 @@ class TestSaveWritesCheckOverlay(SessionCase):
 
 
 
-class TestRunCliPreset(SessionCase):
-    def test_preset_is_the_same_as_its_flags_and_flags_win(self):
-        from ptoo import presets
-        code, _, err = run_cli(["run", self.img, "--preset", "photo_fine", "--min-dist", "3",
-                                "--no-overlay"])
+
+class TestRunCliFlags(SessionCase):
+    def test_flags_come_from_the_panel_and_land_in_the_project(self):
+        code, _, err = run_cli(["run", self.img, "--method", "photo", "--min-dist-mm", "3",
+                                "--no-mask-smooth-keep-bumps", "--no-overlay"])
         self.assertEqual(code, 0, err)
         got = _json(os.path.join(self.tmp, "peça.ptoo.json"))["params"]
-        want = Params().replace(**{**presets.preset_params("photo_fine"),
-                                   "min_dist_mm": 3.0}).to_json()
-        self.assertEqual(got, want)
+        want = Params(method="photo", min_dist_mm=3.0, mask_smooth_keep_bumps=False)
+        self.assertEqual(got, want.to_json())
 
-    def test_unknown_preset_is_a_usage_error(self):
-        code, _, err = run_cli(["run", self.img, "--preset", "nope"])
+    def test_unknown_flag_is_a_usage_error(self):
+        code, _, err = run_cli(["run", self.img, "--preset", "photo_fine"])
         self.assertEqual(code, 2)
-        self.assertIn("photo_detailed", err)
+        self.assertIn("unrecognized arguments: --preset", err)
+
+
+class TestRemovedParams(SessionCase):
+    def test_old_projects_with_removed_params_still_open(self):
+        out = self.s.save_project()["project"]
+        doc = _json(out)
+        doc["params"].update({"faithful": False, "simplify_mm": 2.0})
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(doc, fh)
+        self.assertEqual(Session().open_project(out)["params"], self.s.state()["params"])

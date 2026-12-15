@@ -403,7 +403,7 @@ class TestAppendages(unittest.TestCase):
 def _thermpro_truth():
     """A peça do thermpro como a clássica a vê, 4 px (0,5 mm) mais justa — o que a IA faz."""
     pl = Pipeline(load_image(THERMPRO_JPG))
-    pl.run(Params(shadow="remove"))
+    pl.run(Params(method="photo"))
     classic = pl._memo["segment"][1]["mask"]
     return cv2.erode(classic, A._ellipse(0.5, 8.0)), classic
 
@@ -445,7 +445,7 @@ class TestAiPipeline(AiPipelineCase):
         self.assertIsNone(pl.run(Params(method="ai", shadow="remove")).humble_report)
         self.assertIsNotNone(pl.run(Params(method="ai", shadow="remove",
                                            humble="on")).humble_report)
-        self.assertIsNotNone(pl.run(Params(shadow="remove")).humble_report)
+        self.assertIsNotNone(pl.run(Params(method="photo")).humble_report)
 
     def test_ai_mask_is_the_model_grown_by_the_classic_and_embeds_once(self):
         pl = Pipeline(self.image)
@@ -462,7 +462,7 @@ class TestAiPipeline(AiPipelineCase):
 
     def test_photo_and_trace_never_touch_the_model(self):
         with mock.patch.object(A, "get_model", side_effect=AssertionError("model used")):
-            Pipeline(self.image).run(Params(shadow="remove"))
+            Pipeline(self.image).run(Params(method="photo"))
 
     def test_clicks_map_between_screen_and_segmentation_under_rotation(self):
         pl = Pipeline(self.image)
@@ -504,17 +504,21 @@ class TestAiSession(AiPipelineCase):
         st = self.ses.set_ai_points([])
         self.assertEqual((st["params"]["ai_points"], st["ai"]["prompt"]), ([], "box"))
 
-    def test_bad_clicks_and_missing_model_are_session_errors(self):
+    def test_bad_clicks_are_session_errors(self):
         for bad in ([[1, 2, 7]], [["a", 2, 1]]):
             with self.subTest(points=bad), self.assertRaises(SessionError):
                 self.ses.set_ai_points(bad)
+
+    def test_missing_model_falls_back_to_the_photo_with_a_warning(self):
+        # a reserva mora na sessão: app, CLI e MCP ganham o mesmo comportamento
         with mock.patch.object(A, "get_model",
                                side_effect=A.ModelUnavailableError("offline")):
             ses = Session()
             ses.open(THERMPRO_JPG)
-            with self.assertRaises(SessionError) as cm:
-                ses.run({"method": "ai"})
-        self.assertEqual(cm.exception.code, "ai_model_unavailable")
+            st = ses.run({"ai_points": [[90.0, -60.0, 1]]})          # default = IA
+        self.assertEqual((st["params"]["method"], st["params"]["ai_points"]), ("photo", []))
+        self.assertIn("ai_fallback", [n["code"] for n in st["notices"]])
+        self.assertTrue(st["cubics"])
 
 
 # -----------------------------------------------------------------------------

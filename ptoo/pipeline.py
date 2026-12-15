@@ -12,21 +12,13 @@
 #     → orient(edits.rot)         ← giro manual: gira foto + máscara juntas
 #     → outline(edits.pins/segs)  ← pins e segmentos fixos deformam/costuram a silhueta
 #     → fit(params.fit)           ← min-dist, line/arc tol, shape…
-#     → metrics                   ← contém, folga, nós, corte máximo (F8.1)
+#     → metrics                   ← contém, folga, nós, corte máximo
 #
 # Cada estágio é memoizado no objeto Pipeline (uma entrada por estágio, sem estado
 # global) pela fatia de parâmetros que ele usa + a chave do estágio anterior: mudar
 # `min_dist_mm` refaz só fit + metrics — é o que viabiliza a prévia ao vivo. Os
 # avisos (diag) de cada estágio são guardados junto com o resultado e REEMITIDOS
 # quando o estágio vem do cache, para o Result sempre trazer todos.
-#
-# Diferenças deliberadas em relação à v1 (cada uma com o porquê):
-#   - sem `pan_mm`: comprovadamente não mudava o SVG; o ajuste fino da v2 é uma
-#     restrição real (pins/segmentos) ou não existe (design.md §Edições e reajuste);
-#   - sem `clearance`/`min_radius`: no modo pocket só alimentavam uma poligonal
-#     que o SVG ancorado não usa (A/B na v1: SVG byte-idêntico com --clearance 2
-#     --min-radius 4); a folga de encaixe é aplicada a jusante, como na v1;
-#   - sem `--polyline` e sem o caminho por contenção não-ancorado (historico.md, o que ficou da v1).
 # =============================================================================
 
 import dataclasses
@@ -39,13 +31,13 @@ import numpy as np
 from ptoo import diag
 from ptoo.constraints import (adjust_rot_affine, apply_pins, apply_segments, emit_lone_pins,
                               splice_fixed_cubics)
-from ptoo.contour import (CONTAIN_COVERAGE, CONTAIN_TOL_MM, MAX_CUT_WARN_MM, SMOOTH_MM,
-                          coverage, extract_outline, max_cut)
-from ptoo.fit.anchored import POCKET_EPS_MM, _scale_cubics_to_bbox, fit_closed_beziers_anchored
-from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM, ANCHOR_SIMPLIFY_MM
+from ptoo.contour import (CONTAIN_COVERAGE, CONTAIN_TOL_MM, MAX_CUT_WARN_MM, coverage,
+                          extract_outline, max_cut)
+from ptoo.fit.anchored import fit_closed_beziers_anchored
+from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM
 from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
 from ptoo.geom import flatten_beziers, size
-from ptoo.maskops import (MASK_SMOOTH_MM, humble_rewrite, level_rect_and_mask,
+from ptoo.maskops import (humble_rewrite, level_rect_and_mask,
                           regularize_silhouette, symmetrize_mask)
 from ptoo import segment_ai as AI
 from ptoo.rectify import DICT_NAME, GridDetectionError, rectify
@@ -53,7 +45,7 @@ from ptoo.segment_photo import SEG_VAL_FRAC, normalize_illumination, segment_too
 from ptoo.segment_trace import TRACE_SMOOTH_MM, segment_trace
 from ptoo.svg import _svg_from_cubics, render_overlay
 
-METHODS = ("photo", "trace", "ai")
+METHODS = ("ai", "photo", "trace")
 SHADOWS = ("off", "remove", "texture")
 LEVELS = ("off", "auto")
 SYMMETRIES = ("none", "vertical", "horizontal", "both")
@@ -63,7 +55,9 @@ SHAPES = ("off", "rect")
 
 @dataclass(frozen=True)
 class Params:
-    """Parâmetros do pipeline (defaults = os da CLI da v1). Serializável em JSON.
+    """Parâmetros do pipeline. Serializável em JSON. Os defaults são a receita geral (a IA
+    sem cliques; medida no banco, bench/parts.json): `method="photo"` é a reserva sem o
+    modelo e `"trace"` o scan do traço a caneta.
 
     `level=None` = automático por método: 'auto' no traço, 'off' na foto (como a v1).
     `shadow`, `val_frac` e `humble` valem nos métodos 'photo' e 'ai' (na IA, a
@@ -71,10 +65,10 @@ class Params:
     `ai_points` = cliques da IA [(x_mm, y_mm, rótulo 1 = peça / 0 = não é peça)] no
     referencial da SEGMENTAÇÃO (canvas retificado, antes de nível e giro; Y p/ cima);
     vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda."""
-    method: str = "photo"
+    method: str = "ai"
     dict_name: str = DICT_NAME
-    # segmentação — foto
-    shadow: str = "off"
+    # segmentação — foto (e a borda da IA)
+    shadow: str = "remove"
     val_frac: float = SEG_VAL_FRAC
     humble: str = "auto"
     # segmentação — traço
@@ -85,18 +79,16 @@ class Params:
     # máscara
     level: str | None = None
     symmetry: str = "none"
-    mask_smooth_mm: float = MASK_SMOOTH_MM
-    mask_smooth_keep_bumps: bool = False
+    mask_smooth_mm: float = 2.0
+    mask_smooth_keep_bumps: bool = True
     # fit
-    smooth_mm: float = SMOOTH_MM
+    smooth_mm: float = 2.5
     min_dist_mm: float = ANCHOR_MIN_DIST_MM
-    pocket_eps_mm: float = POCKET_EPS_MM
+    pocket_eps_mm: float = 0.0
     line_tol_mm: float = LINE_TOL_MM
     arc_tol_mm: float = ARC_TOL_MM
     shape: str = "off"
     corner_radius_mm: float = CORNER_RADIUS_MM
-    faithful: bool = False
-    simplify_mm: float = ANCHOR_SIMPLIFY_MM
 
     def __post_init__(self):
         for name, allowed in (("method", METHODS), ("shadow", SHADOWS),
@@ -117,7 +109,7 @@ class Params:
         object.__setattr__(self, "ai_points", pts)
         for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "mask_smooth_mm", "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
-                     "corner_radius_mm", "simplify_mm"):
+                     "corner_radius_mm"):
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                 raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
@@ -326,16 +318,14 @@ def _stage_mask(rect, flat, mask, mmpp, p):
     # F9.3: na IA, `auto` = desligado — as cordas trocavam a borda do modelo onde o cinza
     # não tem contraste (bege no branco) e cortavam a peça; `on` explícito ainda vale
     if p.humble != "off" and not (p.method == "ai" and p.humble == "auto"):
-        if p.faithful or p.method == "trace":
+        if p.method == "trace":
             if p.humble == "on":
                 diag.warn("humble_ignored",
-                          "Humble outline ignored in faithful mode (the two contradict each "
-                          "other)." if p.faithful else
                           "Humble outline ignored for a pen trace (the pen line is the edge "
                           "evidence; there is no unsupported gap).")
         else:
-            # Como na v1: o cinza vem da foto normalizada no referencial ORIGINAL, mesmo
-            # quando o auto-nível girou a máscara (paridade; reavaliar depois da F1.10).
+            # O cinza vem da foto normalizada no referencial ORIGINAL, mesmo quando o
+            # auto-nível girou a máscara.
             mask_h, humble_report = humble_rewrite(
                 mask, cv2.cvtColor(flat, cv2.COLOR_BGR2GRAY), ppmm=ppmm, mode=p.humble)
             if humble_report["active"]:
@@ -422,18 +412,14 @@ def _stage_outline(st, mmpp, edits):
 
 
 def _stage_fit(sil, p, edits):
-    """Cúbicas PRONTAS p/ emissão (a v1 chamava isto de _fit_for_output): ajuste
-    ancorado; snap de bbox só no modo fiel; segmentos fixos costurados e, POR ÚLTIMO, os
-    pins soltos encaixados como nós exatos (F7.3)."""
+    """Cúbicas PRONTAS p/ emissão: ajuste ancorado; segmentos fixos costurados e, POR
+    ÚLTIMO, os pins soltos encaixados como nós exatos."""
     cub, report = fit_closed_beziers_anchored(
-        sil, smooth_mm=p.smooth_mm, simplify_mm=p.simplify_mm, faithful=p.faithful,
-        min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm, symmetry=p.symmetry,
+        sil, smooth_mm=p.smooth_mm, min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm,
+        symmetry=p.symmetry,
         symmetry_turn_deg=edits.rot_deg,     # a máscara foi espelhada ANTES do giro manual
-        line_tol_mm=p.line_tol_mm, arc_tol_mm=p.arc_tol_mm,
-        shape=p.shape if not p.faithful else "off",
+        line_tol_mm=p.line_tol_mm, arc_tol_mm=p.arc_tol_mm, shape=p.shape,
         corner_radius_mm=p.corner_radius_mm, return_report=True)
-    if cub and p.faithful:
-        cub = _scale_cubics_to_bbox(cub, *size(sil))
     if cub and edits.segments:
         cub = splice_fixed_cubics(cub, edits.segments_for_constraints())
     if cub and edits.pins:                       # pin solto = nó exato (F7.3)
@@ -442,24 +428,22 @@ def _stage_fit(sil, p, edits):
 
 
 def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report, sil_seen=None):
-    """As métricas da linha POCKET/FIEL da v1, como dados: medidas NA curva emitida. No modo
-    pocket, mais o corte máximo (F8.1) contra `sil_seen` (a peça antes da simetria)."""
+    """Métricas medidas NA curva emitida: contém (contra `sil_ref`), tamanhos, folga e o
+    corte máximo contra `sil_seen` (a peça antes da simetria)."""
     ow, oh = size(sil)
-    m = {"mode": "faithful" if p.faithful else "pocket", "beziers": len(cubics),
-         "obj_mm": [ow, oh]}
+    m = {"beziers": len(cubics), "obj_mm": [ow, oh]}
     if cubics:
         flat = flatten_beziers(cubics)
         m["contain"] = coverage(flat, sil_ref, tol_mm=CONTAIN_TOL_MM)
-        if not p.faithful:
-            pw, ph = size(flat)
-            m["pocket_mm"] = [pw, ph]
-            m["clearance_mm"] = [pw - ow, ph - oh]
-            depth, at = max_cut(flat, sil_seen if sil_seen is not None else sil_ref)
-            m["max_cut_mm"] = depth
-            m["max_cut_at_mm"] = list(at) if at else None
+        pw, ph = size(flat)
+        m["pocket_mm"] = [pw, ph]
+        m["clearance_mm"] = [pw - ow, ph - oh]
+        depth, at = max_cut(flat, sil_seen if sil_seen is not None else sil_ref)
+        m["max_cut_mm"] = depth
+        m["max_cut_at_mm"] = list(at) if at else None
     else:
         m["contain"] = 0.0
-    if not p.faithful and p.shape != "off":
+    if p.shape != "off":
         shp = (fit_report or {}).get("shape")
         m["shape"] = ({"shape": shp["shape"], "r": shp["r"], "infl": shp["infl"]}
                       if shp else None)          # None = o modelo caiu no fallback
@@ -535,10 +519,8 @@ class Pipeline:
             embed = lambda: self._stage("embed", k_rect, lambda: _stage_embed(r["rect"]))
             s = self._stage("segment", k_seg,
                             lambda: _stage_segment(r["rect"], mmpp, p, embed))
-            humble_slice = ((p.humble, p.faithful) if p.method in ("photo", "ai")
-                            else (p.humble,))
             k_mask = (k_seg, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
-                      p.mask_smooth_keep_bumps, humble_slice)
+                      p.mask_smooth_keep_bumps, p.humble)
             ms = self._stage("mask", k_mask,
                              lambda: _stage_mask(r["rect"], s["flat"], s["mask"], mmpp, p))
             k_orient = (k_mask, e.key("rot"))
@@ -548,12 +530,12 @@ class Pipeline:
             fit_slice = (round(p.smooth_mm, 9), round(p.min_dist_mm, 9),
                          round(p.pocket_eps_mm, 9), round(p.line_tol_mm, 9),
                          round(p.arc_tol_mm, 9), p.shape, round(p.corner_radius_mm, 9),
-                         p.faithful, round(p.simplify_mm, 9), p.symmetry)
+                         p.symmetry)
             k_fit = (k_outline, fit_slice)
             ft = self._stage("fit", k_fit, lambda: _stage_fit(ol["sil"], p, e))
             metrics = compute_metrics(ft["cubics"], ol["sil"], ol["sil_ref"], p,
                                       ft["report"], st["humble_report"], ol["sil_seen"])
-            if metrics["mode"] == "pocket" and metrics["contain"] < CONTAIN_COVERAGE:
+            if metrics["contain"] < CONTAIN_COVERAGE:
                 diag.warn("pocket_undercontained",
                           f"The pocket does not fully contain the part (contains "
                           f"{metrics['contain']:.4f} < {CONTAIN_COVERAGE:.2f}); use a smaller "

@@ -8,7 +8,7 @@
 #
 # Os dados ficam em bench/parts.json, uma entrada por peça:
 #   image   foto (caminho a partir da raiz do repo)
-#   params  ajustes por peça por cima do preset inicial + método "ai" ({} = só a foto)
+#   params  ajustes por peça por cima dos defaults (a IA) ({} = só a foto)
 #   refs    o que o pocket TEM que conter, no referencial da segmentação (mm, Y para
 #           cima, a foto retificada antes de nível e giro):
 #             {"kind": "point", "at": [x, y]}             um ponto da peça
@@ -38,7 +38,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-from ptoo import presets                                    # noqa: E402
 from ptoo.contour import MAX_CUT_WARN_MM, max_cut           # noqa: E402
 from ptoo.geom import flatten_beziers                       # noqa: E402
 from ptoo.imageio import load_image, write_image            # noqa: E402
@@ -160,8 +159,7 @@ def score(case, pocket):
 # Rodar
 # -----------------------------------------------------------------------------
 def params_for(case):
-    base = presets.preset_params(presets.START_PRESET)
-    return Params().replace(**{**base, "method": "ai", **case.params})
+    return Params(**{**case.params, "method": "ai"})
 
 
 def pocket_in_segment_frame(result):

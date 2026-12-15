@@ -2,29 +2,25 @@
 # =============================================================================
 # fit/anchored.py — o ajuste ANCORADO do pocket (ponto de entrada do fit)
 # -----------------------------------------------------------------------------
-# Copiado do photo_to_outline.py da v1 (F1.5): fit_closed_beziers_anchored é o
-# coração do fit — suaviza a silhueta, escolhe âncoras, ajusta retas/arcos e
+# fit_closed_beziers_anchored é o coração do fit — suaviza a silhueta, escolhe âncoras, ajusta retas/arcos e
 # cúbicas contidas entre elas (pocket que CONTÉM a peça, justeza por min-dist),
 # ou constrói a forma declarada; depois garante um contorno simples (sem
 # auto-interseção) e, opcionalmente, simétrico.
 # =============================================================================
 
 from ptoo.contour import SMOOTH_MM
-from ptoo.fit.anchors import (ANCHOR_MIN_DIST_MM, ANCHOR_SIMPLIFY_MM, PROTRUSION_DEV_MM,
-                              _anchor_segments, _anchor_tangents, _poly_step,
-                              _preserve_spikes, _protrusion_anchors, _quadrant_anchors,
-                              hull_anchor_indices)
-from ptoo.fit.contained import (_ceil_field, _fit_segment_contained, _floor_field,
-                                _one_cubic_contained)
+from ptoo.fit.anchors import (ANCHOR_MIN_DIST_MM, PROTRUSION_DEV_MM, _anchor_segments,
+                              _anchor_tangents, _poly_step, _preserve_spikes,
+                              _protrusion_anchors, _quadrant_anchors)
+from ptoo.fit.contained import _floor_field, _one_cubic_contained
 from ptoo.fit.primitives import (ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM,
                                  _detect_arc_runs, _detect_line_runs, _fit_primitives)
 from ptoo.fit.shapes import _fit_shape_rect
 from ptoo.fit.symmetry import symmetrize_part
-from ptoo.geom import (_cubic_is_simple, _segments_cross, _shrink_handles, bbox,
-                       bezier_point, ensure_ccw, flatten_beziers, lowpass_closed,
+from ptoo.geom import (_cubic_is_simple, _segments_cross, _shrink_handles, bezier_point,
+                       ensure_ccw, lowpass_closed,
                        resample_uniform)
 
-ANCHOR_EPS_MM = 0.08       # penetração máx. (mm) tolerada no piso ao ajustar cada trecho (modo fiel)
 POCKET_EPS_MM = 0.5        # penetração tolerada (mm) no modo POCKET de encaixe: a curva pode
                             # TOCAR/cortar de leve a peça em vez de estufar p/ fora a span inteira
                             # por ruído sub-mm → pocket bem mais justo, ainda contendo ~0.998
@@ -114,33 +110,23 @@ def _repair_self_intersections(cubics, window=8, max_iter=12):
     return cubs
 
 
-def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
-                                simplify_mm=ANCHOR_SIMPLIFY_MM, eps=ANCHOR_EPS_MM,
-                                step=0.4, ppm=12.0, faithful=False,
+def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM, step=0.4, ppm=12.0,
                                 min_dist_mm=ANCHOR_MIN_DIST_MM,
                                 pocket_eps=POCKET_EPS_MM, symmetry='none',
                                 symmetry_turn_deg=0.0, line_tol_mm=LINE_TOL_MM, arc_tol_mm=ARC_TOL_MM,
                                 shape="off", corner_radius_mm=CORNER_RADIUS_MM,
                                 return_report=False):
-    """Ajuste com TODOS os nós SUAVES (G1), contendo a peça. Devolve lista de
-    (p0,c1,c2,p3) no referencial da silhueta; o snap de bbox (depois) fixa a dimensão real.
-    `return_report=True` anexa o RELATO do ajuste — hoje `{"shape": …|None}`, o modelo
+    """Pocket de encaixe com TODOS os nós SUAVES (G1), contendo a peça. Devolve lista de
+    (p0,c1,c2,p3) no referencial da silhueta. `return_report=True` anexa o RELATO do ajuste — hoje `{"shape": …|None}`, o modelo
     declarado que de fato rodou (ver _fit_shape_rect), `None` quando não houve modelo ou
     ele caiu no fallback. O relato sobe pelo retorno até as métricas do CLI.
 
-    v0.13 (priors do --describe): `corner_radius_mm` > 0 cola os arcos detectados no
-    raio MEDIDO pelo usuário (ver _arc_check); `shape='rect'` constrói o pocket como
-    retângulo arredondado EXATO (ver _fit_shape_rect) — só no modo pocket (ignorado
-    com `faithful`); se o modelo não bate com a peça, cai no caminho genérico.
-
-    Dois regimes:
-    • POCKET de encaixe (default, `faithful=False`): âncoras por QUADRANTE (ver
-      `_fit_anchored`/`_quadrant_anchors`) — as extremidades de cada setor angular,
-      espaçadas a ≥ `min_dist_mm`, cúbicas contidas que ESTUFAM p/ fora se preciso.
-      Contorno de ENCAIXE (a peça cabe), mais justo conforme `min_dist_mm` diminui. SEM
-      teto de nós: a densidade emerge só do espaçamento.
-    • FIEL (`faithful=True`): ancora nas extremidades do fecho convexo (RDP `simplify_mm`)
-      e subdivide cada trecho por contenção até caber (mais nós, contorno fiel à peça)."""
+    `corner_radius_mm` > 0 cola os arcos detectados no raio MEDIDO pelo usuário (ver
+    _arc_check); `shape='rect'` constrói o pocket como retângulo arredondado EXATO (ver
+    _fit_shape_rect); se o modelo não bate com a peça, cai no caminho genérico: âncoras
+    por QUADRANTE (`_fit_anchored`/`_quadrant_anchors`) espaçadas a ≥ `min_dist_mm` e
+    cúbicas contidas que ESTUFAM p/ fora se preciso — mais justo conforme `min_dist_mm`
+    diminui; SEM teto de nós (a densidade emerge só do espaçamento)."""
     # O low-pass denoisa a silhueta, mas RECUA a ponta de espigões finos reais —
     # `_preserve_spikes` restaura os trechos crus proeminentes ANTES do piso/âncoras.
     rp0 = resample_uniform(silhouette, 0.15, closed=True)
@@ -152,26 +138,15 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
     if n < 4:
         return ([], report) if return_report else []
     modeled = None
-    if shape == "rect" and not faithful:         # forma DECLARADA: modelo exato (v0.13)
+    if shape == "rect":                          # forma DECLARADA: modelo exato
         modeled, report["shape"] = _fit_shape_rect(clean, corner_radius_mm, pocket_eps)
     if modeled is not None:
         cubics = modeled
-    elif not faithful:                           # POCKET de encaixe (âncoras por quadrante)
+    else:                                        # POCKET de encaixe (âncoras por quadrante)
         field = _floor_field(clean, 0.0, ppm)    # piso de contenção = peça denoisada
         cubics = _fit_anchored(rp, field, pocket_eps, min_dist_mm=min_dist_mm,
                                line_tol_mm=line_tol_mm, arc_tol_mm=arc_tol_mm,
                                corner_radius_mm=corner_radius_mm)
-    else:
-        # FIEL/ilimitado: âncoras do fecho convexo + subdivisão por contenção (legado).
-        field = _floor_field(clean, 0.0, ppm)
-        cfield = _ceil_field(clean, ppm)             # teto: fiel também p/ FORA
-        anchors = hull_anchor_indices(rp, simplify_mm=simplify_mm)
-        if len(anchors) < 2:
-            anchors = [0, n // 2]
-        tang = _anchor_tangents(rp, anchors)         # tangente suave (marcha) por âncora
-        cubics = []
-        for seg, t1, t2 in _anchor_segments(rp, anchors, tang):
-            _fit_segment_contained(seg, t1, t2, field, eps, cubics, ceil_field=cfield)
 
     # Modelo paramétrico já é exato e simétrico na PRÓPRIA pose; espelhar em torno do
     # eixo da bbox (que ignora a rotação da peça) o entortaria — simetria só no genérico.
@@ -185,14 +160,3 @@ def fit_closed_beziers_anchored(silhouette, smooth_mm=SMOOTH_MM,
     cubics = _repair_self_intersections(cubics)
     return (cubics, report) if return_report else cubics
 
-
-def _scale_cubics_to_bbox(cubics, target_w, target_h):
-    """Normaliza as cúbicas (por eixo, em torno do canto da bbox) p/ a bbox achatada
-    ficar EXATAMENTE `target_w × target_h` — garante a dimensão real medida pela grade."""
-    flat = flatten_beziers(cubics)
-    min_x, min_y, max_x, max_y = bbox(flat)
-    cw, ch = max_x - min_x, max_y - min_y
-    sx = target_w / cw if cw > 1e-9 else 1.0
-    sy = target_h / ch if ch > 1e-9 else 1.0
-    return [tuple((min_x + (qx - min_x) * sx, min_y + (qy - min_y) * sy) for (qx, qy) in bez)
-            for bez in cubics]

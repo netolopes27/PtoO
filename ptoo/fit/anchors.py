@@ -2,21 +2,15 @@
 # =============================================================================
 # fit/anchors.py — escolha das ÂNCORAS do contorno
 # -----------------------------------------------------------------------------
-# Copiado do photo_to_outline.py da v1 (F1.5): onde a curva do pocket é
-# obrigada a passar — extremos por quadrante (min-dist), fecho convexo (RDP),
-# saliências locais e espigões preservados do low-pass — e as tangentes e
+# Onde a curva do pocket é obrigada a passar — extremos por quadrante
+# (min-dist), saliências locais e espigões preservados do low-pass — e as tangentes e
 # trechos entre âncoras. Puro (numpy), sem raster.
 # =============================================================================
 
 import math
 
-import cv2
-import numpy as np
+from ptoo.geom import _unit
 
-from ptoo.geom import _dist_point_seg, _unit
-
-ANCHOR_SIMPLIFY_MM = 2.0   # RDP do fecho convexo: MAIOR = menos âncoras/nós (mais "hull"),
-                            # MENOR = mais âncoras = contorno mais justo (porém mais nós)
 ANCHOR_MIN_DIST_MM = 10.0  # distância mínima (mm) entre âncoras DO MESMO QUADRANTE — a ÚNICA
                             # alavanca de densidade do pocket: cada quadrante recebe TODAS as
                             # extremidades a ≥ este valor umas das outras (sem teto de nós).
@@ -35,44 +29,6 @@ SPIKE_MAX_WIDTH_MM = 3.0    # boca máxima (mm) da base de um ESPIGÃO restaurá
                             # protuberância fina real (gancho da trena, ~1-2 mm) dos CANTOS
                             # e curvaturas macro (boca ≫ 3 mm), cujo recuo é o arredondamento
                             # LEGÍTIMO do smooth-mm p/ impressão.
-
-
-def douglas_peucker_idx(pts, eps):
-    """RDP sobre a CADEIA ABERTA pts[0..n-1] → lista ordenada dos ÍNDICES mantidos
-    (cantos dominantes; descarta pontos quase-colineares). Os dois extremos ficam
-    sempre e a aresta de fechamento n-1→0 NÃO é simplificada — suficiente p/ o uso
-    (destilar o fecho convexo nas extremidades dominantes), não um RDP circular."""
-    n = len(pts)
-    if n <= 3:
-        return list(range(n))
-    keep = {0, n - 1}
-
-    def rec(a, b):
-        dmax, idx = 0.0, -1
-        for i in range(a + 1, b):
-            d = _dist_point_seg(pts[i], pts[a], pts[b])
-            if d > dmax:
-                dmax, idx = d, i
-        if dmax > eps and idx != -1:
-            keep.add(idx)
-            rec(a, idx)
-            rec(idx, b)
-
-    rec(0, n - 1)
-    return sorted(keep)
-
-
-def hull_anchor_indices(rp, simplify_mm=ANCHOR_SIMPLIFY_MM):
-    """Índices em `rp` das EXTREMIDADES dominantes: vértices do fecho convexo,
-    destilados por RDP (`simplify_mm`) p/ remover os quase-colineares das bordas
-    retas. São os pontos mais distantes do objeto — ancorar neles garante caber."""
-    pts = np.asarray(rp, np.float32).reshape(-1, 1, 2)
-    hidx = sorted(int(i) for i in cv2.convexHull(pts, returnPoints=False).flatten())
-    if len(hidx) <= 3:
-        return hidx
-    hull_pts = [rp[i] for i in hidx]
-    keep = douglas_peucker_idx(hull_pts, simplify_mm)
-    return sorted(hidx[j] for j in keep)
 
 
 def _anchor_tangents(rp, anchors):

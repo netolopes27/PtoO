@@ -60,25 +60,22 @@ def fake_rectify(rect):
 # A. CONTRATO
 # =============================================================================
 class TestParams(unittest.TestCase):
-    def test_defaults_are_the_v1_cli_defaults(self):
+    def test_defaults_are_the_ai_recipe(self):
+        # A receita geral (IA sem cliques) é o default: abrir uma foto já dá o pocket certo.
         p = Params()
         self.assertEqual((p.method, p.shadow, p.symmetry, p.humble, p.shape),
-                         ("photo", "off", "none", "auto", "off"))
-        self.assertEqual((p.smooth_mm, p.min_dist_mm, p.pocket_eps_mm, p.mask_smooth_mm),
-                         (8.0, 10.0, 0.5, 0.0))
+                         ("ai", "remove", "none", "auto", "off"))
+        self.assertEqual((p.smooth_mm, p.min_dist_mm, p.pocket_eps_mm, p.mask_smooth_mm,
+                          p.mask_smooth_keep_bumps), (2.5, 10.0, 0.0, 2.0, True))
         self.assertEqual((p.val_frac, p.trace_smooth_mm, p.line_tol_mm, p.arc_tol_mm),
                          (0.30, 0.5, 0.3, 0.3))
 
     def test_defaults_come_from_the_module_constants(self):
-        # Sucessor dos testes de "plumbing" da v1 (kwargs com default em toda a cadeia):
-        # na v2 o default mora num lugar só, o Params, e vem das constantes dos módulos.
         from ptoo.fit import primitives as FP
         p = Params()
         self.assertEqual((p.line_tol_mm, p.arc_tol_mm, p.corner_radius_mm),
                          (FP.LINE_TOL_MM, FP.ARC_TOL_MM, FP.CORNER_RADIUS_MM))
-        self.assertEqual((p.min_dist_mm, p.pocket_eps_mm, p.smooth_mm),
-                         (PL.ANCHOR_MIN_DIST_MM, F.POCKET_EPS_MM, C.SMOOTH_MM))
-        self.assertEqual((p.mask_smooth_mm, p.val_frac), (M.MASK_SMOOTH_MM, PL.SEG_VAL_FRAC))
+        self.assertEqual((p.min_dist_mm, p.val_frac), (PL.ANCHOR_MIN_DIST_MM, PL.SEG_VAL_FRAC))
 
     def test_level_defaults_by_method(self):
         self.assertEqual(Params().effective_level, "off")
@@ -99,9 +96,9 @@ class TestParams(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unknown parameter"):
             Params.from_json({"clearance": 1.0})       # removido na v2 (era inerte)
 
-    def test_removed_v1_knobs_are_gone(self):
+    def test_removed_knobs_are_gone(self):
         names = set(Params().to_json())
-        for gone in ("clearance", "min_radius", "pan_mm", "polyline"):
+        for gone in ("clearance", "min_radius", "pan_mm", "polyline", "faithful", "simplify_mm"):
             self.assertNotIn(gone, names)
 
 
@@ -237,19 +234,13 @@ class TestResult(unittest.TestCase):
             r = Pipeline(rect).run(Params())
         self.assertEqual(r.overlay().shape, rect.shape)
 
-    def test_faithful_snaps_bbox_pocket_does_not(self):
-        # Portado de test_fit_for_output_snaps_bbox_only_when_faithful (v1).
+    def test_pocket_is_not_smaller_than_the_part(self):
         shape = rounded_rect(50, 34, 8)
         tw, th = G.size(shape)
-        p = Params(smooth_mm=1.0, min_dist_mm=6.0)
-        fiel = PL._stage_fit(shape, p.replace(faithful=True), Edits())["cubics"]
-        fw, fh = G.size(G.flatten_beziers(fiel))
-        self.assertAlmostEqual(fw, tw, places=6)
-        self.assertAlmostEqual(fh, th, places=6)
-        pocket = PL._stage_fit(shape, p, Edits())["cubics"]
+        pocket = PL._stage_fit(shape, Params(smooth_mm=1.0, min_dist_mm=6.0), Edits())["cubics"]
         pw, ph = G.size(G.flatten_beziers(pocket))
-        self.assertGreaterEqual(pw, tw - F.POCKET_EPS_MM - 0.15)
-        self.assertGreaterEqual(ph, th - F.POCKET_EPS_MM - 0.15)
+        self.assertGreaterEqual(pw, tw - 0.15)
+        self.assertGreaterEqual(ph, th - 0.15)
 
     def test_fit_protects_fixed_arc(self):
         # Portado de test_fit_for_output_protects_fixed_arc (v1): com um segmento fixo o
@@ -309,14 +300,10 @@ class TestEdgeContact(unittest.TestCase):
 class TestEndToEndThermpro(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.res = pipe(THERMPRO_JPG).run(Params())
+        # a segmentação da foto (a reserva sem o modelo) de ponta a ponta
+        cls.res = pipe(THERMPRO_JPG).run(Params(method="photo"))
         cls.sil = cls.res.silhouette
-        cls.out = C.process_for_print(cls.sil, min_radius=1.5, smooth_mm=8.0, clearance=0.0)
-        # Invariante de contenção verificada no modo FIEL (âncoras em todas as
-        # extremidades do fecho convexo), como na v1.
-        cub = F.fit_closed_beziers_anchored(cls.sil, smooth_mm=8.0, faithful=True)
-        tw, th = G.size(cls.sil)
-        cls.cubics = F._scale_cubics_to_bbox(cub, tw, th)
+        cls.cubics = cls.res.cubics
         cls.flat = G.flatten_beziers(cls.cubics, seg=24)
 
     def test_all_markers_detected(self):
@@ -336,19 +323,10 @@ class TestEndToEndThermpro(unittest.TestCase):
     def test_print_rule_min_radius(self):
         self.assertGreaterEqual(G.min_corner_radius(self.flat), 1.0)
 
-    def test_single_closed_contour(self):
-        self.assertGreater(len(self.out), 8)
-        self.assertGreater(G.signed_area(self.out), 0)
 
     def test_few_nodes(self):
-        self.assertLess(len(self.cubics), len(self.out) // 2)
         self.assertLessEqual(len(self.cubics), 45)
 
-    def test_svg_bbox_equals_measured_object(self):
-        ow, oh = G.size(self.flat)
-        tw, th = G.size(self.sil)
-        self.assertAlmostEqual(ow, tw, delta=0.05)
-        self.assertAlmostEqual(oh, th, delta=0.05)
 
     def test_default_pocket_contains(self):
         flat = G.flatten_beziers(self.res.cubics, seg=40)
@@ -360,7 +338,7 @@ class TestEndToEndThermpro(unittest.TestCase):
         self.assertEqual(self.res.metrics["beziers"], len(self.res.cubics))
 
     def test_level_auto_is_noop_on_leveled_photo(self):
-        sil2 = pipe(THERMPRO_JPG).run(Params(level="auto")).silhouette
+        sil2 = pipe(THERMPRO_JPG).run(Params(method="photo", level="auto")).silhouette
         self.assertEqual(sil2, self.sil)
 
     def test_dense_pocket_contour_is_simple(self):
@@ -373,15 +351,15 @@ class TestEndToEndThermpro(unittest.TestCase):
     def test_reference_silhouette_is_the_raw_one(self):
         # Portado de TestSilhouetteRef: com mask_smooth_mm a referência do `contains` é a
         # silhueta CRUA (perímetro ≥, área ~igual).
-        r = pipe(THERMPRO_JPG).run(Params(mask_smooth_mm=2.0))
+        r = pipe(THERMPRO_JPG).run(Params(method="photo", mask_smooth_mm=2.0))
         sil, ref = r.silhouette, r.silhouette_ref
         self.assertGreaterEqual(G._perimeter(ref), G._perimeter(sil) - 1e-6)
         self.assertLess(abs(abs(G.signed_area(ref)) - abs(G.signed_area(sil)))
                         / abs(G.signed_area(sil)), 0.05)
 
     def test_humble_auto_dormant_on_good_photo(self):
-        r_auto = pipe(THERMPRO_JPG).run(Params(humble="auto"))
-        r_off = pipe(THERMPRO_JPG).run(Params(humble="off"))
+        r_auto = pipe(THERMPRO_JPG).run(Params(method="photo", humble="auto"))
+        r_off = pipe(THERMPRO_JPG).run(Params(method="photo", humble="off"))
         self.assertFalse(r_auto.humble_report["active"])
         self.assertGreaterEqual(r_auto.humble_report["firm_frac"], M.HUMBLE_MIN_FIRM_FRAC)
         self.assertEqual(r_auto.silhouette, r_off.silhouette)
@@ -389,15 +367,6 @@ class TestEndToEndThermpro(unittest.TestCase):
         self.assertIn("firm_frac", r_auto.metrics)
         self.assertNotIn("firm_frac", r_off.metrics)
 
-    def test_humble_on_with_faithful_warns_and_is_ignored(self):
-        r = pipe(THERMPRO_JPG).run(Params(humble="on", faithful=True))
-        self.assertIsNone(r.humble_report)
-        self.assertIn("humble_ignored", [n.code for n in r.notices])
-        r2 = pipe(THERMPRO_JPG).run(Params(humble="auto", faithful=True))
-        self.assertIsNone(r2.humble_report)
-        self.assertNotIn("humble_ignored", [n.code for n in r2.notices])
-        self.assertEqual(r2.metrics["mode"], "faithful")
-        self.assertNotIn("pocket_mm", r2.metrics)
 
     def test_pins_replay(self):
         base = self.sil
@@ -472,7 +441,8 @@ class TestEndToEndThermpro(unittest.TestCase):
 class TestEndToEndTraced(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tr = pipe(THERMPRO_TRACED_JPG).run(Params(method="trace", level="off"))
+        cls.tr = pipe(THERMPRO_TRACED_JPG).run(Params(method="trace", level="off",
+                                                      mask_smooth_mm=0.0))
         cls.sil, cls.ref = cls.tr.silhouette, cls.tr.silhouette_ref
         cls.sil_photo = pipe(THERMPRO_JPG).run(Params()).silhouette
 
@@ -528,16 +498,15 @@ class TestEndToEndTraced(unittest.TestCase):
         self.assertIn("humble_ignored", [n.code for n in r.notices])
 
     def test_photo_only_params_do_not_change_the_geometry(self):
-        r = pipe(THERMPRO_TRACED_JPG).run(Params(method="trace", level="off",
-                                                 shadow="remove", val_frac=0.8))
+        r = pipe(THERMPRO_TRACED_JPG).run(Params(method="trace", level="off", mask_smooth_mm=0.0,
+                                                 shadow="off", val_frac=0.8))
         self.assertEqual(r.silhouette, self.sil)
 
 
 # =============================================================================
 # F8.1 — CORTE MÁXIMO (o quanto o pocket corta a peça, em mm)
 # =============================================================================
-TIGHT = dict(shadow="remove", smooth_mm=2.5, pocket_eps_mm=0.0, mask_smooth_mm=2.0,
-             min_dist_mm=4.0)                    # o photo_tight antes da F8.1 (sem keep_bumps)
+TIGHT = dict(method="photo", min_dist_mm=4.0)    # foto justa (sem keep_bumps come o degrau)
 
 
 class TestMaxCut(unittest.TestCase):
@@ -558,7 +527,7 @@ class TestMaxCut(unittest.TestCase):
         self.assertEqual(self.cut_codes(r), [])
 
     def test_eaten_step_warns_where_it_is(self):
-        r = pipe(THERMPRO_JPG).run(Params(**TIGHT))
+        r = pipe(THERMPRO_JPG).run(Params(**TIGHT, mask_smooth_keep_bumps=False))
         self.assertGreater(r.metrics["contain"], 0.999)        # o contém não vê
         self.assertGreater(r.metrics["max_cut_mm"], 0.45)
         x, y = r.metrics["max_cut_at_mm"]
@@ -620,10 +589,6 @@ class TestMaxCut(unittest.TestCase):
                 mirror = [(x0 + x1 - x, y) for x, y in back]
                 self.assertLess(C.max_cut(back, mirror)[0], 0.05)
                 self.assertLess(C.max_cut(mirror, back)[0], 0.05)
-
-    def test_faithful_mode_has_no_cut(self):
-        r = pipe(THERMPRO_JPG).run(Params(faithful=True))
-        self.assertNotIn("max_cut_mm", r.metrics)
 
 
 if __name__ == "__main__":

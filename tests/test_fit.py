@@ -112,45 +112,30 @@ class TestAnchoredFit(unittest.TestCase):
     """Ajuste ANCORADO NAS EXTREMIDADES (ideia: fixar os pontos mais distantes do
     objeto garante que ele cabe; traçar o resto suave evita viradas bruscas)."""
 
-    def test_douglas_peucker_idx_keeps_corners(self):
-        # Quadrado com pontos colineares: RDP-idx mantém só os 4 cantos.
-        pts = [(0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (3, 3),
-               (2, 3), (1, 3), (0, 3), (0, 2), (0, 1)]
-        keep = FA.douglas_peucker_idx(pts, eps=0.01)
-        corners = {(0, 0), (3, 0), (3, 3), (0, 3)}
-        self.assertTrue(corners.issubset({pts[i] for i in keep}))
-        self.assertLessEqual(len(keep), 6)
-
-    def test_hull_anchors_are_dominant_extremities(self):
-        # Retângulo amostrado: as âncoras (extremidades dominantes) ≈ 4 cantos.
-        rp = G.resample_uniform(rectangle(60, 30), 0.5, closed=True)
-        idx = FA.hull_anchor_indices(rp, simplify_mm=2.0)
-        self.assertGreaterEqual(len(idx), 4)
-        self.assertLessEqual(len(idx), 8)
 
     def test_anchored_contains_with_few_smooth_nodes(self):
         # Forma convexa (círculo): o ajuste ancorado a contém com poucas cúbicas
         # suaves e nunca corta para dentro (a peça cabe).
         circ = regular_polygon(120, 20)
-        cub = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0, simplify_mm=2.0)
+        cub = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0)
         self.assertGreater(len(cub), 0)
         self.assertLess(len(cub), 20)                      # poucos nós
         flat = G.flatten_beziers(cub, seg=24)
         self.assertGreaterEqual(C.coverage(flat, circ), 0.985)   # cabe
         self.assertLess(C.boundary_roughness(flat, 2.0), 0.1)    # suave
 
-    def test_anchored_fewer_nodes_when_simplified_more(self):
-        # Mais simplificação do fecho → menos âncoras → menos (ou igual) nós.
+    def test_anchored_fewer_nodes_with_larger_min_dist(self):
+        # Âncoras mais espaçadas → menos (ou igual) nós.
         circ = regular_polygon(160, 25)
-        few = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0, simplify_mm=4.0)
-        many = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0, simplify_mm=1.0)
+        few = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0, min_dist_mm=15.0)
+        many = F.fit_closed_beziers_anchored(circ, smooth_mm=2.0, min_dist_mm=3.0)
         self.assertLessEqual(len(few), len(many))
 
     def test_anchored_all_nodes_smooth(self):
         # TODO nó (junção entre cúbicas consecutivas, incl. o fechamento) é SUAVE:
         # a tangente que chega e a que sai são colineares (sem bico/cusp).
         cub = F.fit_closed_beziers_anchored(regular_polygon(160, 25),
-                                            smooth_mm=2.0, simplify_mm=2.0)
+                                            smooth_mm=2.0)
         self.assertGreater(len(cub), 2)
         m = len(cub)
         for k in range(m):
@@ -534,13 +519,6 @@ class TestGeometryPriors(unittest.TestCase):
         flat = G.flatten_beziers(cub, seg=40)
         self.assertGreaterEqual(C.coverage(flat, piece, tol_mm=C.CONTAIN_TOL_MM), 0.99)
 
-    def test_shape_ignored_with_faithful(self):
-        # Modelo é coisa do POCKET: no modo fiel o shape é ignorado (mesmas cúbicas).
-        piece = rounded_rect(self.W, self.H, 5.0, n=40)
-        a = F.fit_closed_beziers_anchored(piece, smooth_mm=1.0, faithful=True)
-        b = F.fit_closed_beziers_anchored(piece, smooth_mm=1.0, faithful=True,
-                                          shape="rect", corner_radius_mm=5.0)
-        self.assertEqual(a, b)
 
     def test_shape_report_is_none_on_fallback(self):
         # Peça que não bate com a forma declarada: cai no genérico e o relato diz isso

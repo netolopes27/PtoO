@@ -24,6 +24,9 @@
 #
 # Projeto (design.md §Projeto): `save` grava o SVG E o `<nome>.ptoo.json` ao lado da imagem;
 # `open_project` refaz a sessão inteira (parâmetros, restrições e a curva editada).
+#
+# Reserva: a IA é o método padrão; sem o modelo (sem rede na 1ª vez), `run` roda a
+# segmentação da foto e avisa (`ai_fallback`) — num lugar só, para app, CLI e MCP.
 # =============================================================================
 
 import os
@@ -108,7 +111,6 @@ class Session:
         self.project_path = None
         self._pipeline = None
         self._result = None
-        self._v1_pending = None     # sidecar da v1 a aplicar no 1º run (ver _read_v1_sidecar)
         self._clear_edit_state()
 
     def _clear_edit_state(self):
@@ -116,7 +118,7 @@ class Session:
         self._free = 0              # edições livres (não sobrevivem a um reajuste)
         self._run_curve = None      # a curva como saiu do último run (ainda não editada)
         self._extra_pins = []       # pins do run que não caíram em nenhum nó
-        self._run_notices = []      # avisos da sessão sobre o último run (ex.: sidecar da v1)
+        self._run_notices = []      # avisos da sessão sobre o último run (ex.: ai_fallback)
         self._undo = []             # [(curve|None, free)]
         self._redo = []
 
@@ -127,30 +129,8 @@ class Session:
             img = load_image(path)
         except FileNotFoundError:
             raise SessionError("image_not_found", f"cannot read image: {path}") from None
-        info = self._set_image(img, os.path.abspath(path),
+        return self._set_image(img, os.path.abspath(path),
                                name or os.path.splitext(os.path.basename(path))[0])
-        self._v1_pending = self._read_v1_sidecar(self.image_path)
-        return info
-
-    @staticmethod
-    def _read_v1_sidecar(image_path):
-        """Sidecar `.adjust.json` da v1 ao lado da imagem (só se não há projeto): o 1º run
-        aplica as restrições dele, como a v1 fazia. Devolve (Edits|None, avisos) ou None."""
-        side = PR.v1_adjust_path(image_path)
-        if not os.path.isfile(side) or os.path.isfile(PR.project_path(image_path)):
-            return None
-        name = os.path.basename(side)
-        try:
-            edits, notes = PR.import_v1_adjust(side)
-        except PR.ProjectError as e:
-            return None, [diag.Notice("v1_adjust_unreadable",
-                                      f"Ignored the v1 adjustments in {name}: {e.message}",
-                                      {"path": side})]
-        out = [diag.Notice("v1_adjust_imported",
-                           f"Applied the v1 adjustments from {name} (rotation, pins, fixed "
-                           "segments). Save to keep them in a project.", {"path": side})]
-        out += [diag.Notice("v1_pan_ignored", t, {"path": side}) for t in notes]
-        return edits, out
 
     def open_bytes(self, data, name="outline"):
         """Abre uma imagem recebida em bytes (upload do app): não há caminho em disco,
@@ -169,7 +149,6 @@ class Session:
         self._pipeline = Pipeline(img)
         self._result = None
         self._clear_edit_state()
-        self._v1_pending = None
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
 
@@ -183,6 +162,16 @@ class Session:
         if os.path.isfile(path) and os.path.isfile(pj):
             return {"kind": "project", "state": self.open_project(pj)}
         return {"kind": "image", "info": self.open(path)}
+
+    def load(self, path, params=None):
+        """Abre e roda: um projeto (ou imagem com projeto ao lado) volta como estava, com
+        `params` (parcial) por cima; uma imagem nova roda nos defaults + `params`. Devolve
+        ("project"|"image", state)."""
+        got = self.open_path(path)
+        if got["kind"] == "project":
+            st = self.run(self._result.params.replace(**params)) if params else got["state"]
+            return "project", st
+        return "image", self.run(params or {})
 
     def open_project(self, path):
         """Abre um `.ptoo.json`: a imagem dele, roda com os parâmetros e restrições dele e
@@ -231,25 +220,25 @@ class Session:
         self._need_pipeline()
         try:
             p = params if isinstance(params, Params) else Params.from_json(params)
-            notices = []
-            if edits is None and self._result is None and self._v1_pending:
-                v1_edits, notices = self._v1_pending
-                e = v1_edits or Edits()
-            elif edits is None:
+            if edits is None:
                 e = self._constraints() if self._result is not None else Edits()
             else:
                 e = edits if isinstance(edits, Edits) else Edits.from_json(edits)
         except (TypeError, ValueError) as exc:
             raise SessionError("bad_params", str(exc)) from None
+        notices = []
         try:
-            res = self._pipeline.run(p, e)
+            try:
+                res = self._pipeline.run(p, e)
+            except ModelUnavailableError as exc:       # reserva: a foto, com aviso
+                res = self._pipeline.run(p.replace(method="photo", ai_points=()), e)
+                notices.append(diag.Notice(
+                    "ai_fallback", f"AI model unavailable ({exc}); ran the photo "
+                    "segmentation instead.", {}))
         except GridDetectionError as exc:
             raise SessionError("grid_not_found", str(exc)) from None
-        except ModelUnavailableError as exc:
-            raise SessionError("ai_model_unavailable", str(exc)) from None
         self._result = res
         self._clear_edit_state()
-        self._v1_pending = None
         self._run_notices = notices
         if (e.pins or e.segments) and res.cubics:
             self._curve = self._curve_from_result(res)
@@ -318,7 +307,7 @@ class Session:
         r = self._result
         m = self.metrics()
         notices = [n.to_json() for n in list(r.notices) + list(self._run_notices)]
-        if self._curve and m["mode"] == "pocket" and m["contain"] < CONTAIN_COVERAGE:
+        if self._curve and m["contain"] < CONTAIN_COVERAGE:
             notices.append(diag.Notice(
                 "pocket_undercontained",
                 f"The edited outline does not fully contain the part (contains "

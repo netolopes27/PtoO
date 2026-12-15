@@ -93,17 +93,6 @@ class TestEditOps(unittest.TestCase):
         out2 = E.delete_node(out, 0)               # já no mínimo → no-op
         self.assertEqual(len(out2), 3)
 
-    def test_nearest_node(self):
-        nodes = square_nodes()
-        self.assertEqual(E.nearest_node(nodes, (9.6, 0.2)), 1)
-        self.assertIsNone(E.nearest_node(nodes, (100.0, 100.0), max_dist=1.0))
-        self.assertIsNone(E.nearest_node([], (0.0, 0.0)))
-
-    def test_nearest_segment(self):
-        nodes = square_nodes()                     # trecho 0:(0,0)→1:(10,0)
-        self.assertEqual(E.nearest_segment(nodes, (5.0, 0.3)), 0)
-        self.assertIsNone(E.nearest_segment([(0.0, 0.0)], (1.0, 1.0)))
-
 
 class TestMoveSelection(unittest.TestCase):
     """Move em GRUPO (clique com seleção ativa): o Δ que leva o PRIMEIRO selecionado
@@ -213,41 +202,6 @@ class TestPinnedTracking(unittest.TestCase):
     def test_remap_wraps_indices(self):
         nodes = square_nodes()
         self.assertEqual(E.remap_pinned(nodes, {5}, list(nodes)), {1})   # 5 % 4
-
-    def test_snap_empty_pins_is_noop(self):
-        nodes = square_nodes()
-        out, pinned = E.snap_pins_to_nodes(nodes, [], 1.0)
-        self.assertEqual(out, nodes)
-        self.assertEqual(pinned, set())
-
-    def test_snap_near_node_moves_it_exactly(self):
-        nodes = square_nodes()                               # (0,0) é o nó 0
-        out, pinned = E.snap_pins_to_nodes(nodes, [(0.3, -0.2)], 1.0)
-        self.assertEqual(len(out), 4)                        # ENCAIXOU: sem nó novo
-        self.assertEqual(out[0], (0.3, -0.2))                # nó 0 foi EXATO p/ o pin
-        self.assertEqual(pinned, {0})
-
-    def test_snap_far_pin_inserts_node_on_segment(self):
-        nodes = square_nodes()                               # trecho 0 = (0,0)→(10,0)
-        out, pinned = E.snap_pins_to_nodes(nodes, [(5.0, 2.0)], 1.0)
-        self.assertEqual(len(out), 5)                        # INSERIU um nó novo
-        self.assertEqual(out[1], (5.0, 2.0))                 # entre os nós 0 e 1
-        self.assertEqual(pinned, {1})
-
-    def test_snap_two_pins_mix_snap_and_insert(self):
-        nodes = square_nodes()
-        out, pinned = E.snap_pins_to_nodes(nodes, [(0.2, -0.1), (10.0, -5.0)], 1.0)
-        self.assertEqual(out[0], (0.2, -0.1))                # encaixou no nó 0
-        self.assertEqual(out[2], (10.0, -5.0))               # inseriu no trecho 1
-        self.assertEqual(pinned, {0, 2})
-        # a curva re-traçada PASSA por cada pin (nós são on-curve)
-        for (px, py) in [(0.2, -0.1), (10.0, -5.0)]:
-            self.assertIn((px, py), out)
-
-    def test_snap_degenerate_appends(self):
-        out, pinned = E.snap_pins_to_nodes([(0.0, 0.0)], [(5.0, 5.0)], 1.0)
-        self.assertEqual(out, [(0.0, 0.0), (5.0, 5.0)])      # < 2 nós: sem trecho → append
-        self.assertEqual(pinned, {1})
 
 
 class TestFixedSegmentsEditor(unittest.TestCase):
@@ -447,12 +401,6 @@ class TestSymmetryPairing(unittest.TestCase):
         self.assertEqual(E.mirror_point((8.0, -1.0), "vertical", 5.0), (2.0, -1.0))
         self.assertEqual(E.mirror_point((8.0, -1.0), "horizontal", -2.0), (8.0, -3.0))
 
-    def test_mirror_button_labels(self):
-        # Os rótulos dos botões Mirror seguem o eixo: ◀/▶ no vertical, ▼/▲ no horizontal.
-        # Regressão: com --symmetry horizontal vindo do CLI (rádio V/H travado, on_axis_change
-        # nunca roda) os botões nasciam ◀/▶ errados.
-        self.assertEqual(E.mirror_button_labels("vertical"), ("Mirror ◀", "Mirror ▶"))
-        self.assertEqual(E.mirror_button_labels("horizontal"), ("Mirror ▼", "Mirror ▲"))
 
     def test_check_pairing_accepts_canonical(self):
         self.assertTrue(E.sym_check_pairing(sym_hex(), "vertical", 5.0))
@@ -635,60 +583,12 @@ class TestMirrorContour(unittest.TestCase):
         for k in lines:
             self.assertIn((n - 1 - k) % n, lines)
 
-    def test_axis_move_snap_no_step(self):
-        # Caso particular do F1b: pareamento válido em c, eixo movido p/ c′ — os nós de
-        # emenda ENCOSTAM no eixo novo (y inalterado) e o Mirror não deixa degrau.
-        nodes0 = sym_ring(10.0)
-        moved = E.snap_seam_nodes(nodes0, "vertical", 10.0, 10.5)
-        self.assertEqual(moved[0], (10.5, 0.0))          # x=c′, y inalterado
-        self.assertEqual(moved[6], (10.5, -9.0))
-        nodes, _ = E.mirror_contour(moved, set(), "vertical", 10.5, keep="high")
-        self.assertIsNotNone(nodes)
-        self.assertTrue(E.sym_check_pairing(nodes, "vertical", 10.5))
-        # sem degrau: as emendas continuam nos MESMOS y (0 e −9)
-        seam_ys = sorted(p[1] for p in nodes if abs(p[0] - 10.5) < 1e-9)
-        self.assertAlmostEqual(seam_ys[0], -9.0, places=9)
-        self.assertAlmostEqual(seam_ys[1], 0.0, places=9)
 
     def test_horizontal_axis(self):
         free = [(p[1], p[0]) for p in self.FREE]         # troca x↔y → eixo horizontal
         nodes, _ = E.mirror_contour(free, set(), "horizontal", 5.0, keep="high")
         self.assertIsNotNone(nodes)
         self.assertTrue(E.sym_check_pairing(nodes, "horizontal", 5.0))
-
-
-class TestTranslateNodes(unittest.TestCase):
-    """Modo Pan (extensão do 011/F4): translação 2D pura dos nós — desloca o contorno
-    inteiro (corrige viés LATERAL da detecção) e o eixo de simetria acompanha."""
-
-    def test_translates_and_keeps_original(self):
-        nodes = sym_hex()
-        out = E.translate_nodes(nodes, (0.4, -0.2))
-        self.assertEqual(len(out), len(nodes))
-        for p, q in zip(nodes, out):
-            self.assertAlmostEqual(q[0], p[0] + 0.4, places=12)
-            self.assertAlmostEqual(q[1], p[1] - 0.2, places=12)
-        self.assertEqual(nodes, sym_hex())              # original intacto (cópia)
-
-    def test_preserves_shape(self):
-        nodes = sym_ring()
-        out = E.translate_nodes(nodes, (1.3, 0.0))
-        self.assertAlmostEqual(G.signed_area(nodes), G.signed_area(out), places=9)
-
-    def test_pairing_survives_with_shifted_axis(self):
-        # deslocar TODOS os nós + o eixo pelo MESMO dx mantém o invariante — é o que
-        # permite o modo Pan não desligar a simetria (diferente do Rotate).
-        nodes = E.translate_nodes(sym_ring(10.0), (0.7, 0.0))
-        self.assertTrue(E.sym_check_pairing(nodes, "vertical", 10.7))
-        self.assertFalse(E.sym_check_pairing(nodes, "vertical", 10.0))
-        # eixo HORIZONTAL: deslocamento em x não mexe no eixo (y) — pareamento segue
-        nodes_h = [(p[1], p[0]) for p in sym_ring(-3.0)]
-        moved = E.translate_nodes(nodes_h, (0.7, 0.0))
-        self.assertTrue(E.sym_check_pairing(moved, "horizontal", -3.0))
-
-    def test_zero_is_identity(self):
-        nodes = sym_hex()
-        self.assertEqual(E.translate_nodes(nodes, (0.0, 0.0)), nodes)
 
 
 class TestRotateNodes(unittest.TestCase):
@@ -719,62 +619,6 @@ class TestRotateNodes(unittest.TestCase):
     def test_zero_is_identity(self):
         nodes = sym_hex()
         self.assertEqual(E.rotate_nodes(nodes, 0.0, (0.0, 0.0)), nodes)
-
-
-class TestMeasureTool(unittest.TestCase):
-    """Ferramenta Measure: núcleo puro do snap ao eixo dominante, medida/centro e
-    hit-test p/ excluir com o botão direito. A view (modo Measure) é glue fino."""
-
-    def test_snap_horizontal_dominant(self):
-        # |dx| > |dy|: trava no eixo X (y do 2º ponto = y do 1º)
-        self.assertEqual(E.measure_snap((0.0, 0.0), (10.0, 3.0)), (10.0, 0.0))
-        self.assertEqual(E.measure_snap((5.0, -2.0), (-7.0, -1.0)), (-7.0, -2.0))
-
-    def test_snap_vertical_dominant(self):
-        # |dy| > |dx|: trava no eixo Y (x do 2º ponto = x do 1º)
-        self.assertEqual(E.measure_snap((0.0, 0.0), (3.0, -10.0)), (0.0, -10.0))
-        self.assertEqual(E.measure_snap((2.0, 1.0), (1.0, 9.0)), (2.0, 9.0))
-
-    def test_snap_tie_prefers_horizontal(self):
-        # empate |dx| == |dy|: horizontal (critério fixo, documentado)
-        self.assertEqual(E.measure_snap((1.0, 1.0), (4.0, 4.0)), (4.0, 1.0))
-
-    def test_snap_free_keeps_point(self):
-        # Ctrl (free=True): ângulo livre — o 2º ponto sai intacto
-        self.assertEqual(E.measure_snap((0.0, 0.0), (3.0, 7.0), free=True), (3.0, 7.0))
-
-    def test_length_and_midpoint(self):
-        m = ((0.0, 0.0), (10.0, 0.0))
-        self.assertAlmostEqual(E.measure_length(m), 10.0, places=12)
-        self.assertEqual(E.measure_midpoint(m), (5.0, 0.0))
-        d = ((1.0, 1.0), (4.0, 5.0))                       # 3-4-5
-        self.assertAlmostEqual(E.measure_length(d), 5.0, places=12)
-        self.assertEqual(E.measure_midpoint(d), (2.5, 3.0))
-
-    def test_nearest_measure(self):
-        ms = [((0.0, 0.0), (10.0, 0.0)), ((0.0, 5.0), (10.0, 5.0))]
-        self.assertEqual(E.nearest_measure(ms, (5.0, 4.5)), 1)
-        self.assertEqual(E.nearest_measure(ms, (5.0, 0.4)), 0)
-        # distância medida ao SEGMENTO (não à reta infinita): além da ponta conta
-        self.assertIsNone(E.nearest_measure(ms, (30.0, 0.0), max_dist=1.0))
-        self.assertIsNone(E.nearest_measure(ms, (5.0, 50.0), max_dist=1.0))
-        self.assertIsNone(E.nearest_measure([], (0.0, 0.0)))
-
-
-class TestTransforms(unittest.TestCase):
-    def test_roundtrip(self):
-        mmpp_x, mmpp_y = 0.125, 0.130
-        for pt in [(0.0, 0.0), (37.5, -22.1), (5.0, -100.0)]:
-            px = E.mm_to_px(pt, mmpp_x, mmpp_y)
-            back = E.px_to_mm(px, mmpp_x, mmpp_y)
-            self.assertAlmostEqual(back[0], pt[0], places=9)
-            self.assertAlmostEqual(back[1], pt[1], places=9)
-
-    def test_orientation(self):
-        # mm Y p/ cima (y ≤ 0) → pixel Y p/ baixo (py ≥ 0)
-        px = E.mm_to_px((10.0, -10.0), 0.1, 0.1)
-        self.assertGreater(px[0], 0)
-        self.assertGreater(px[1], 0)
 
 
 if __name__ == "__main__":

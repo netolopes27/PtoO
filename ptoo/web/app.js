@@ -3,7 +3,7 @@
 // parâmetros com prévia ao vivo, métricas, editar nós (editor.js, F3) e salvar o SVG.
 // -----------------------------------------------------------------------------
 // Toda a lógica de pipeline mora no Python (session.py); aqui só desenhamos o que
-// a API devolve. O painel é montado de /api/ui (presets.py) — nenhum parâmetro é
+// a API devolve. O painel é montado de /api/ui (panel.py) — nenhum parâmetro é
 // escrito à mão neste arquivo. Texto visível: inglês (D3).
 // =============================================================================
 
@@ -15,7 +15,6 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const app = {
   ui: null,            // /api/ui
   widgets: new Map(),  // key → {field, get(), set(v), box}
-  presetBase: {},      // defaults + valores da predefinição escolhida
   state: null,         // último estado da sessão (/api/run)
   photoKey: null,      // muda quando a foto retificada muda (imagem nova, nível)
   imageToken: 0,       // conta imagens abertas (invalida a foto em cache)
@@ -158,14 +157,10 @@ function fieldWidget(field) {
 }
 
 function buildPanel(ui) {
-  const presetSel = $("preset");
-  for (const p of ui.presets) {
-    const o = document.createElement("option");
-    o.value = p.id;
-    o.textContent = p.label;
-    presetSel.appendChild(o);
-  }
-  presetSel.addEventListener("change", () => applyPreset(presetSel.value, true));
+  $("reset-params").addEventListener("click", () => {
+    writeParams(app.ui.defaults);
+    paramsChanged(0);
+  });
   const form = $("params");
   for (const g of ui.groups) {
     let container;
@@ -215,30 +210,8 @@ function refreshPanel() {
   for (const [key, w] of app.widgets) {
     w.box.hidden = !!(w.field.method && !w.field.method.includes(p.method));
     w.box.classList.toggle("changed",
-      JSON.stringify(p[key]) !== JSON.stringify(app.presetBase[key]));
+      JSON.stringify(p[key]) !== JSON.stringify(app.ui.defaults[key]));
   }
-}
-
-function applyPreset(id, run) {
-  const preset = app.ui.presets.find((p) => p.id === id) || app.ui.presets[0];
-  app.presetBase = { ...app.ui.defaults, ...preset.params };
-  writeParams(app.presetBase);
-  $("preset").value = preset.id;
-  $("preset-help").textContent = preset.help;
-  refreshPanel();
-  if (run) paramsChanged(0);
-}
-
-function closestPreset(params) {
-  // a predefinição com menos campos diferentes dos parâmetros da sessão
-  let best = app.ui.presets[0].id, bestDiff = Infinity;
-  for (const p of app.ui.presets) {
-    const base = { ...app.ui.defaults, ...p.params };
-    const diff = Object.keys(base).filter(
-      (k) => JSON.stringify(base[k]) !== JSON.stringify(params[k])).length;
-    if (diff < bestDiff) { best = p.id; bestDiff = diff; }
-  }
-  return best;
 }
 
 // ------------------------------------------------------------------ rodar (prévia ao vivo)
@@ -261,22 +234,17 @@ async function runNow(opts = {}) {
   runner.inflight = true;
   $("busy").hidden = false;
   try {
-    const st = await api("/api/run", { params: readParams() });
+    const sent = readParams();
+    const st = await api("/api/run", { params: sent });
     app.runCount += 1;
+    if (st.params.method !== sent.method) {      // reserva da sessão (ai_fallback): foto
+      writeParams({ ...app.ui.defaults, ...st.params });
+      refreshPanel();
+    }
     render(st);
   } catch (e) {
     showRunNotices([]);
-    if (e.code === "ai_model_unavailable" && $("preset").value === app.ui.start_preset) {
-      // F9.5: sem o modelo (sem rede na 1ª vez), o ponto de partida cai na foto
-      applyPreset(app.ui.fallback_preset, false);
-      notify(`AI model unavailable (${e.message}). Showing the photo segmentation ` +
-             `instead; pick "${app.ui.presets.find((p) => p.id === app.ui.start_preset).label}" ` +
-             `again when the model can be ` +
-             `downloaded.`, "warn", 15000);
-      runner.again = true;
-    } else {
-      notify(e.message, "error", 9000);
-    }
+    notify(e.message, "error", 9000);
   } finally {
     runner.inflight = false;
     $("busy").hidden = true;
@@ -344,7 +312,7 @@ function renderMetrics(st) {
   const parts = [];
   const add = (label, value, cls) =>
     parts.push(`<span>${label} <b${cls ? ` class="${cls}"` : ""}>${value}</b></span>`);
-  add(m.mode === "pocket" ? "Pocket" : "Faithful", `${m.beziers} Béziers`);
+  add("Pocket", `${m.beziers} Béziers`);
   add("Part", `${fmt(m.obj_mm[0])} × ${fmt(m.obj_mm[1])} mm`);
   if (m.pocket_mm) {
     add("Pocket", `${fmt(m.pocket_mm[0])} × ${fmt(m.pocket_mm[1])} mm`);
@@ -352,7 +320,7 @@ function renderMetrics(st) {
     add("Clearance", `${c} mm`);
   }
   const lim = app.ui.contain_limit;
-  add(m.mode === "pocket" ? "Contains" : "Fit", m.contain.toFixed(4),
+  add("Contains", m.contain.toFixed(4),
       m.contain >= lim ? "ok" : "bad");
   if ("max_cut_mm" in m) {                     // F8.1: o quanto o pocket corta a peça
     add("Max cut", `${m.max_cut_mm.toFixed(2)} mm`,
@@ -615,13 +583,13 @@ async function main() {
   const st = await api("/api/state");
   if (st.open && st.params) {                // a sessão já tem resultado: retoma
     opened(st);
-    applyPreset(closestPreset(st.params), false);   // base da marcação de "alterado"
     writeParams({ ...app.ui.defaults, ...st.params });
     refreshPanel();
     render(st);
     if (st.project) app.savedSig = curveSig(st);   // projeto reaberto = já salvo
   } else {
-    applyPreset(app.ui.start_preset, false);       // a predefinição inicial (F5.3)
+    writeParams(app.ui.defaults);                 // imagem nova: os defaults (a IA)
+    refreshPanel();
     if (st.open) { opened(st); await runNow(); }   // `ptoo gui foto.jpg`
   }
 }

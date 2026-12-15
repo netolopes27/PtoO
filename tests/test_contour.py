@@ -39,16 +39,6 @@ THERMPRO_JPG = os.path.join(ROOT, "tests", "fixtures", "thermpro.jpg")
 THERMPRO_TRACED_JPG = os.path.join(ROOT, "tests", "fixtures", "thermpro_traced.jpg")
 
 
-
-class TestSimplifyAndSmooth(unittest.TestCase):
-    def test_enforce_min_radius(self):
-        sq = G.resample_uniform(rectangle(40, 40), step=1.0, closed=True)
-        r_min = 3.0
-        out = C.enforce_min_radius(sq, r_min=r_min, closed=True)
-        # tolerância: a discretização do arco deixa o raio osculador ~r_min
-        self.assertGreaterEqual(G.min_corner_radius(out), r_min * 0.8)
-
-
 class TestFitAndSmoothness(unittest.TestCase):
     def test_coverage_full_when_contained(self):
         outer = rectangle(20, 20)

@@ -2,11 +2,11 @@
 # =============================================================================
 # __main__.py — porta de entrada `python -m ptoo`
 # -----------------------------------------------------------------------------
-# Subcomandos (design.md §Pacote e §Sessão), todos adaptadores finos sobre a session.py:
-#   gui     app web local (F2)
-#   run     CLI de lote (F1)
-#   target  gera a base de calibração base.svg (F0.5)
-#   mcp     servidor MCP para agentes (F7)
+# Subcomandos, todos adaptadores finos sobre a session.py:
+#   gui     app web local
+#   run     CLI de lote (as flags de parâmetro são geradas de panel.FIELDS)
+#   target  gera a base de calibração base.svg
+#   mcp     servidor MCP para agentes
 # =============================================================================
 
 import argparse
@@ -20,18 +20,6 @@ EXIT_USAGE = 2
 EXIT_GRID = 3          # base de calibração não encontrada na imagem
 EXIT_EMPTY = 4         # detecção degenerada: nenhuma curva para gravar
 
-# flag da CLI → campo de Params (só os que o usuário passou entram; o resto é default)
-RUN_PARAMS = (
-    ("method", "method"), ("dict", "dict_name"), ("shadow", "shadow"),
-    ("val_frac", "val_frac"), ("humble", "humble"), ("trace_smooth_mm", "trace_smooth_mm"),
-    ("level", "level"), ("symmetry", "symmetry"), ("mask_smooth_mm", "mask_smooth_mm"),
-    ("mask_smooth_keep_bumps", "mask_smooth_keep_bumps"), ("smooth_mm", "smooth_mm"),
-    ("min_dist", "min_dist_mm"), ("pocket_eps", "pocket_eps_mm"), ("line_tol", "line_tol_mm"),
-    ("arc_tol", "arc_tol_mm"), ("shape", "shape"), ("corner_radius", "corner_radius_mm"),
-    ("faithful", "faithful"), ("simplify", "simplify_mm"), ("ai_band", "ai_band_mm"),
-)
-
-
 def _force_utf8():
     """Console do Windows costuma ser cp1252 — força UTF-8 (setas, acentos em caminhos)."""
     for stream in (sys.stdout, sys.stderr):
@@ -42,7 +30,7 @@ def _force_utf8():
 
 
 def cmd_mcp(_args):
-    """`ptoo mcp`: servidor MCP em stdio (F7; mcp_server.py)."""
+    """`ptoo mcp`: servidor MCP em stdio (mcp_server.py)."""
     from ptoo import mcp_server     # OpenCV só quando precisa
     return mcp_server.main()
 
@@ -77,23 +65,19 @@ def cmd_target(args):
 
 
 def format_metrics(m):
-    """Linha de métricas compacta e estável (a mesma informação da linha POCKET da v1)."""
+    """Linha de métricas compacta e estável."""
     ow, oh = m["obj_mm"]
-    obj = f"obj {ow:.2f}x{oh:.2f}"
-    if m["mode"] == "pocket":
-        line = f"POCKET {m['beziers']} beziers | {obj}"
-        if "pocket_mm" in m:
-            (pw, ph), (cw, ch) = m["pocket_mm"], m["clearance_mm"]
-            line += f" | pocket {pw:.2f}x{ph:.2f} (clearance {cw:+.2f}/{ch:+.2f})"
-        line += f" | contains {m['contain']:.4f}"
-        if "max_cut_mm" in m:
-            line += f" | max cut {m['max_cut_mm']:.2f} mm"
-        if "shape" in m:
-            shp = m["shape"]
-            line += (f" | shape {shp['shape']} r={shp['r']:.2f} infl +{shp['infl']:.2f}"
-                     if shp else " | shape FALLBACK")
-    else:
-        line = f"FAITHFUL {m['beziers']} beziers | {obj} | fit {m['contain']:.4f}"
+    line = f"POCKET {m['beziers']} beziers | obj {ow:.2f}x{oh:.2f}"
+    if "pocket_mm" in m:
+        (pw, ph), (cw, ch) = m["pocket_mm"], m["clearance_mm"]
+        line += f" | pocket {pw:.2f}x{ph:.2f} (clearance {cw:+.2f}/{ch:+.2f})"
+    line += f" | contains {m['contain']:.4f}"
+    if "max_cut_mm" in m:
+        line += f" | max cut {m['max_cut_mm']:.2f} mm"
+    if "shape" in m:
+        shp = m["shape"]
+        line += (f" | shape {shp['shape']} r={shp['r']:.2f} infl +{shp['infl']:.2f}"
+                 if shp else " | shape FALLBACK")
     if "firm_frac" in m:
         line += f" | firm {m['firm_frac']:.0%}"
         if m.get("flags"):
@@ -110,14 +94,12 @@ def cmd_run(args):
     projeto de entrada só é regravado com `--save-project` (F9.4: rodar um projeto para
     olhar não pode mexer nele). Com uma imagem que já tem projeto, o projeto NÃO é
     sobrescrito (avisa)."""
+    from ptoo import panel
     from ptoo import project as PR
     from ptoo.session import Session, SessionError   # OpenCV só quando precisa
 
-    from ptoo.presets import preset_params
-    changes = {field: getattr(args, flag) for flag, field in RUN_PARAMS
-               if getattr(args, flag) is not None}
-    if args.preset:                          # a predefinição é a base; as flags vencem
-        changes = {**preset_params(args.preset), **changes}
+    changes = {f["key"]: getattr(args, f["key"]) for f in panel.FIELDS
+               if getattr(args, f["key"]) is not None}
     is_project = PR.is_project_path(args.image)
     if args.save_project and not is_project:
         print("ERROR: --save-project needs a .ptoo.json project as input (a new project is "
@@ -198,8 +180,11 @@ def cmd_gui(args):
 
 
 def _add_run_args(sp):
-    from ptoo import pipeline as PL   # escolhas e defaults vêm da fonte única (Params)
-    d = PL.Params()
+    """As flags de parâmetro saem de panel.FIELDS (rótulo, ajuda, escolhas): a mesma fonte
+    do painel do app e do esquema do MCP. Só as passadas mudam algo (o resto: defaults)."""
+    from ptoo import panel
+    from ptoo.pipeline import Params
+    d = Params().to_json()
     sp.add_argument("image", help="photo (or pen-trace scan) of the part on the calibration "
                                   "base, or a .ptoo.json project")
     sp.add_argument("--out", help="output SVG (default: next to the image, same name)")
@@ -212,56 +197,20 @@ def _add_run_args(sp):
                     help="with a .ptoo.json project as input: write the new parameters back "
                          "into it (by default it is left unchanged)")
     sp.add_argument("--json", action="store_true", help="print the result as JSON")
-    from ptoo.presets import PRESETS
-    sp.add_argument("--preset", choices=[p["id"] for p in PRESETS], metavar="NAME",
-                    help="start from one of the app presets; the options below override it "
-                         f"({', '.join(p['id'] for p in PRESETS)}). Without it: the plain "
-                         "defaults. photo_detailed is where the app starts")
-    g = sp.add_argument_group("input")
-    g.add_argument("--method", choices=PL.METHODS,
-                   help="photo = segment the part in a photo; trace = the inside of a pen "
-                        "line traced around the part; ai = a model finds the part in the "
-                        "photo (downloads the ~45 MB model on first use; click the part in "
-                        "the app, or a project keeps the clicks) (default: photo)")
-    g.add_argument("--dict", help=f"ArUco dictionary of the base (default: {d.dict_name})")
-    g = sp.add_argument_group("segmentation")
-    g.add_argument("--shadow", choices=PL.SHADOWS,
-                   help="photo/ai: shadow handling (default: off)")
-    g.add_argument("--val-frac", type=float,
-                   help=f"photo/ai: brightness threshold fraction (default: {d.val_frac})")
-    g.add_argument("--humble", choices=PL.HUMBLES,
-                   help="photo/ai: chords across edge stretches without visual support "
-                        "(default: auto)")
-    g.add_argument("--trace-smooth-mm", type=float,
-                   help=f"trace: pen-line cleanup, mm (default: {d.trace_smooth_mm})")
-    g.add_argument("--ai-band", type=float,
-                   help=f"ai: how far the photo segmentation may push the model edge "
-                        f"outward, mm (default: {d.ai_band_mm})")
-    g = sp.add_argument_group("shape")
-    g.add_argument("--level", choices=PL.LEVELS,
-                   help="auto-level the part (default: auto for trace, off for photo)")
-    g.add_argument("--symmetry", choices=PL.SYMMETRIES, help="mirror symmetry (default: none)")
-    g.add_argument("--mask-smooth-mm", type=float,
-                   help=f"silhouette smoothing, mm (default: {d.mask_smooth_mm})")
-    g.add_argument("--mask-smooth-keep-bumps", action="store_true", default=None,
-                   help="keep convex bumps when smoothing the silhouette")
-    g = sp.add_argument_group("pocket")
-    g.add_argument("--min-dist", type=float,
-                   help=f"minimum anchor spacing, mm — smaller = tighter (default: "
-                        f"{d.min_dist_mm})")
-    g.add_argument("--smooth-mm", type=float, help=f"outline low-pass, mm (default: {d.smooth_mm})")
-    g.add_argument("--pocket-eps", type=float,
-                   help=f"allowed penetration into the part, mm (default: {d.pocket_eps_mm})")
-    g.add_argument("--line-tol", type=float,
-                   help=f"straight-run detection tolerance, mm (default: {d.line_tol_mm})")
-    g.add_argument("--arc-tol", type=float,
-                   help=f"arc detection tolerance, mm (default: {d.arc_tol_mm})")
-    g.add_argument("--shape", choices=PL.SHAPES, help="declared shape model (default: off)")
-    g.add_argument("--corner-radius", type=float, help="measured corner radius, mm")
-    g.add_argument("--faithful", action="store_true", default=None,
-                   help="faithful outline (bbox = part) instead of a pocket")
-    g.add_argument("--simplify", type=float,
-                   help=f"faithful: hull simplification, mm (default: {d.simplify_mm})")
+    for g in panel.GROUPS:
+        grp = sp.add_argument_group(g["label"].lower())
+        for f in g["fields"]:
+            flag = "--" + f["key"].replace("_", "-")
+            text = f"{f['help']} (default: {d[f['key']]})"
+            if f["kind"] == "bool":
+                grp.add_argument(flag, dest=f["key"], action=argparse.BooleanOptionalAction,
+                                 default=None, help=text)
+            elif f["kind"] == "choice":
+                grp.add_argument(flag, dest=f["key"], help=text,
+                                 choices=[c[0] for c in f["choices"] if c[0] is not None])
+            else:
+                grp.add_argument(flag, dest=f["key"], help=text,
+                                 type=float if f["kind"] == "number" else str)
 
 
 def build_parser():

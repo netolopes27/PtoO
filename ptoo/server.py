@@ -7,7 +7,7 @@
 # lógica de pipeline ou de edição mora aqui (design.md §Sessão).
 #
 #   GET  /                    index.html          GET  /web/<arquivo>   estáticos
-#   GET  /api/ui              grupos, campos, predefinições (fonte: presets.py)
+#   GET  /api/ui              grupos, campos e defaults (fonte: panel.py)
 #   GET  /api/state           estado da sessão (ou {"open": false})
 #   POST /api/open            {"path": "..."}  → {"kind": "image", info…} ou
 #                             {"kind": "project", "state"} (imagem com projeto ao lado
@@ -38,7 +38,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from ptoo import presets
+from ptoo import panel
 from ptoo.session import Session, SessionError
 
 WEB_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
@@ -126,7 +126,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/web/"):
                 return self._static(path[len("/web/"):])
             if path == "/api/ui":
-                return self._json(presets.ui_spec())
+                return self._json(panel.ui_spec())
             s = self.app.session
             with self.app.lock:
                 if path == "/api/state":

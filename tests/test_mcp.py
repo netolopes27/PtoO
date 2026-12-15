@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# test_mcp.py — o servidor MCP (F7, mcp_server.py)
+# test_mcp.py — o servidor MCP (mcp_server.py)
 # -----------------------------------------------------------------------------
 # A. protocolo: JSON-RPC em stdio, negociação de versão, erros, notificações;
 # B. ferramentas sobre a sessão, com a cena sintética (rectify falso, sem foto);
@@ -25,7 +25,6 @@ import cv2
 import numpy as np
 
 from ptoo import mcp_server as M
-from ptoo import presets as PS
 from ptoo.imageio import encode_png
 from ptoo.pipeline import Params
 from ptoo.session import Session
@@ -151,21 +150,8 @@ class TestProtocol(unittest.TestCase):
                     with open(os.path.join(d, f), encoding="utf-8") as fh:
                         src += fh.read()
         codes = set(re.findall(r'(?:warn|Notice)\(\s*"([a-z_]+)"', src))
-        self.assertTrue(codes)
-        # e os avisos do próprio servidor (F9.5: ai_fallback), emitidos por `_warn`
-        with open(os.path.join(ROOT, "ptoo", "mcp_server.py"), encoding="utf-8") as fh:
-            codes |= set(re.findall(r'\b_warn\(\s*"([a-z_]+)"', fh.read()))
+        self.assertIn("ai_fallback", codes)                 # o aviso da reserva (sessão)
         self.assertEqual(set(M.HINTS) - codes, set())
-
-    def test_describe_params_is_the_panel(self):
-        err, (doc,), _ = call(self.s, "ptoo_describe_params")
-        self.assertFalse(err)
-        keys = [f["key"] for f in doc["fields"]]
-        self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(set(keys), set(Params().to_json()) - {"ai_points"})
-        self.assertEqual([p["id"] for p in doc["presets"]], [p["id"] for p in PS.PRESETS])
-        method = next(f for f in doc["fields"] if f["key"] == "method")
-        self.assertEqual(method["choices"], ["photo", "trace", "ai"])
 
 
 # =============================================================================
@@ -180,13 +166,13 @@ class ToolCase(unittest.TestCase):
             fh.write(encode_png(self.rect))
         self.patch = fake_rectify(self.rect)
         self.patch.start()
-        # F9.5: abrir roda a IA (a predefinição inicial) — com um modelo falso que acha a
-        # peça como a segmentação da foto
+        # abrir roda a IA (o default) — com um modelo falso que acha a peça como a
+        # segmentação da foto
         from ptoo import segment_ai as A
         from ptoo.pipeline import Pipeline
         from tests.test_segment_ai import FakeModel
         pl = Pipeline(self.rect)
-        pl.run(Params())
+        pl.run(Params(method="photo"))
         self.model = FakeModel(pl._memo["segment"][1]["mask"])
         self.model_patch = mock.patch.object(A, "get_model", return_value=self.model)
         self.model_patch.start()
@@ -204,8 +190,8 @@ class ToolCase(unittest.TestCase):
 
 
 class TestStaleCode(unittest.TestCase):
-    """F9.4: o servidor MCP roda o código que importou ao subir; editar `ptoo/` depois não
-    muda nada até reconectar — e o agente achava que testava o código novo."""
+    """O servidor MCP roda o código que importou ao subir; editar `ptoo/` depois não muda
+    nada até reconectar — e o agente achava que testava o código novo."""
 
     def test_fingerprint_sees_an_edit_to_a_module(self):
         tmp = tempfile.mkdtemp()
@@ -226,19 +212,17 @@ class TestStaleCode(unittest.TestCase):
     def test_every_tool_reply_warns_while_the_code_on_disk_is_newer(self):
         s = M.McpServer()
         rpc(s, "initialize", {"protocolVersion": M.PROTOCOL_VERSIONS[0]})
-        resp = rpc(s, "tools/call", {"name": "ptoo_describe_params", "arguments": {}})
+        resp = rpc(s, "tools/call", {"name": "ptoo_status", "arguments": {}})
         self.assertEqual(len(resp["result"]["content"]), 1)
         with mock.patch.object(M, "code_fingerprint", return_value=("changed",)):
-            resp = rpc(s, "tools/call", {"name": "ptoo_describe_params", "arguments": {}})
+            resp = rpc(s, "tools/call", {"name": "ptoo_status", "arguments": {}})
+            self.assertTrue(resp["result"]["isError"])        # erro também avisa
             content = resp["result"]["content"]
             self.assertEqual(len(content), 2)
-            json.loads(content[0]["text"])                    # a resposta segue intacta
+            self.assertTrue(content[0]["text"].startswith("not_run"))   # a resposta intacta
             self.assertTrue(content[1]["text"].startswith("stale_code:"))
             self.assertIn("reconnect", content[1]["text"])
             self.assertTrue(content[1]["text"].isascii())
-            resp = rpc(s, "tools/call", {"name": "ptoo_status", "arguments": {}})
-            self.assertTrue(resp["result"]["isError"])        # erro também avisa
-            self.assertTrue(resp["result"]["content"][-1]["text"].startswith("stale_code:"))
 
 
 class TestTools(ToolCase):
@@ -247,63 +231,60 @@ class TestTools(ToolCase):
         with mock.patch.object(A, "get_model",
                                side_effect=A.ModelUnavailableError("offline")):
             doc = self.open()
-        self.assertNotIn("method", doc["params"])                   # a foto
-        self.assertEqual(doc["params"], {k: v for k, v in
-                                         PS.preset_params(PS.FALLBACK_PRESET).items()
-                                         if Params().to_json()[k] != v})
-        codes = [w["code"] for w in doc["warnings"]]
-        self.assertIn("ai_fallback", codes)
-        w = doc["warnings"][codes.index("ai_fallback")]
+        self.assertEqual(doc["params"], {"method": "photo"})
+        (w,) = [w for w in doc["warnings"] if w["code"] == "ai_fallback"]
         self.assertIn("offline", w["message"])
         self.assertTrue(w["hint"])
-        # pedir a IA de propósito (preset) continua sendo erro: nada de trocar calado
-        with mock.patch.object(A, "get_model",
-                               side_effect=A.ModelUnavailableError("offline")):
-            err, (msg,), _ = call(self.s, "ptoo_open", path=self.img, preset=PS.START_PRESET)
-        self.assertTrue(err)
-        self.assertTrue(msg.startswith("ai_model_unavailable"))
 
-    def test_open_runs_the_start_preset_and_summarizes(self):
+    def test_open_runs_the_defaults_and_summarizes_briefly(self):
         doc = self.open()
-        self.assertEqual((doc["opened"], doc["name"]), ("image", "peça"))
-        self.assertEqual(doc["params"], {k: v for k, v in
-                                         PS.preset_params(PS.START_PRESET).items()
-                                         if Params().to_json()[k] != v})
-        m = doc["metrics"]
-        self.assertEqual((m["mode"], m["part_mm"]), ("pocket", [20.0, 30.0]))
-        self.assertTrue(m["contains_ok"])
-        self.assertLess(m["max_cut_mm"], 0.3)              # F8.1
-        self.assertTrue(m["cut_ok"])
-        self.assertEqual(doc["warnings"], [])
+        self.assertEqual(doc["opened"], "image")
+        self.assertEqual(doc["image"], self.img)
+        self.assertNotIn("params", doc)                     # nada fora dos defaults
+        self.assertTrue(doc["ok"])
+        self.assertEqual(doc["part_mm"], [20.0, 30.0])
+        self.assertLess(doc["max_cut_mm"], 0.3)
+        self.assertNotIn("warnings", doc)
         x0, y0, x1, y1 = doc["bbox_mm"]
         self.assertAlmostEqual(x1 - x0, 20.0, delta=0.5)
         self.assertAlmostEqual(y1 - y0, 30.0, delta=0.5)
-        self.assertNotIn("silhouette", doc)              # resumo, não o estado inteiro
+        for gone in ("silhouette", "metrics", "can_undo", "edited", "rot_deg"):
+            self.assertNotIn(gone, doc)                     # resumo, não o estado inteiro
 
-    def test_open_with_preset_and_params(self):
-        doc = self.open(preset="default", params={"min_dist_mm": 4.0})
+    def test_open_with_params(self):
+        doc = self.open(params={"min_dist_mm": 4.0})
         self.assertEqual(doc["params"], {"min_dist_mm": 4.0})
-        err, (msg,), _ = call(self.s, "ptoo_open", path=self.img, preset="nope")
-        self.assertTrue(err)
-        self.assertIn("photo_detailed", msg)
 
     def test_run_changes_only_what_is_given(self):
         self.open()
         _, (doc,), _ = call(self.s, "ptoo_run", params={"min_dist_mm": 5.0})
-        self.assertEqual(doc["params"]["min_dist_mm"], 5.0)
-        self.assertEqual(doc["params"]["shadow"], "remove")          # o resto ficou
-        _, (doc,), _ = call(self.s, "ptoo_run", preset="default")
-        self.assertEqual(doc["params"], {})
+        self.assertEqual(doc["params"], {"min_dist_mm": 5.0})
+        _, (doc,), _ = call(self.s, "ptoo_run", params={"shadow": "off"})
+        self.assertEqual(doc["params"], {"min_dist_mm": 5.0, "shadow": "off"})   # o resto ficou
+        _, (same,), _ = call(self.s, "ptoo_run")                     # sem nada: o resumo
+        self.assertEqual(same, doc)
         err, (msg,), _ = call(self.s, "ptoo_run", params={"min_dist_mm": -1})
         self.assertTrue(err)
         self.assertTrue(msg.startswith("bad_params"))
         err, (msg,), _ = call(self.s, "ptoo_run", params={"no_such": 1})
         self.assertTrue(err)
 
+    def test_run_schema_describes_every_param(self):
+        props = next(t for t in M.TOOLS if t["name"] == "ptoo_run")["inputSchema"][
+            "properties"]["params"]["properties"]
+        self.assertEqual(set(props), set(Params().to_json()) - {"ai_points"})
+        self.assertEqual(props["method"]["enum"], ["ai", "photo", "trace"])
+        self.assertEqual(props["method"]["default"], "ai")
+        self.assertIn("tighter", props["min_dist_mm"]["description"])
+        for k, d in props.items():
+            with self.subTest(param=k):
+                self.assertTrue(d["description"])
+                self.assertIn("default", d)
+
     def test_errors_are_readable_results(self):
         err, (msg,), _ = call(self.s, "ptoo_run")
         self.assertTrue(err)
-        self.assertTrue(msg.startswith("not_run"))
+        self.assertTrue(msg.startswith("no_image") or msg.startswith("not_run"), msg)
         err, (msg,), _ = call(self.s, "ptoo_open", path=os.path.join(self.tmp, "no.jpg"))
         self.assertTrue((err, msg.startswith("image_not_found")))
 
@@ -311,38 +292,34 @@ class TestTools(ToolCase):
         self.open()
         _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
         self.assertEqual(len(st["node_list"]), st["nodes"])
-        self.assertEqual(st["node_list"][0]["i"], 0)
+        self.assertEqual(st["node_list"][0][0], 0)
+        self.assertEqual(st["image"], self.img)
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[10.0, -5.0])
         self.assertTrue(doc["edited"])
-        self.assertFalse(doc["metrics"]["contains_ok"] and doc["warnings"])
         _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
-        self.assertEqual(st["node_list"][0], {"i": 0, "xy": [10.0, -5.0], "pinned": True})
+        self.assertEqual(st["node_list"][0], [0, 10.0, -5.0, "pin"])
         _, (doc,), _ = call(self.s, "ptoo_edit", op="undo")
-        self.assertFalse(doc["edited"])
+        self.assertNotIn("edited", doc)
         err, (msg,), _ = call(self.s, "ptoo_edit", op="move", i=999, xy=[0, 0])
         self.assertTrue(err)
         err, (msg,), _ = call(self.s, "ptoo_edit", op="explode")
         self.assertTrue((err, msg.startswith("bad_request")))
 
-    def test_summary_counts_pins_lines_and_redo_right_after_the_edit(self):
-        # F7.3: o pin de um `move` só aparecia no resumo depois de um re-run
+    def test_summary_counts_pins_and_lines_right_after_the_edit(self):
         self.open()
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[14.5, -9.5])
         self.assertEqual((doc["pins"], doc.get("lines")), (1, None))
         _, (doc,), _ = call(self.s, "ptoo_edit", op="straighten", i=1, j=2)
         self.assertEqual(doc["lines"], 1)
         _, (doc,), _ = call(self.s, "ptoo_edit", op="undo")
-        self.assertTrue(doc["can_redo"])
         self.assertEqual((doc["pins"], doc.get("lines")), (1, None))
         _, (doc,), _ = call(self.s, "ptoo_run", params={"min_dist_mm": 5.0})
         self.assertEqual(doc["pins"], 1)                 # o pin segue valendo no re-run
-        self.assertNotIn("can_redo", doc)
 
     def test_edits_that_renumber_the_nodes_say_so(self):
-        # F7.3: depois de insert/delete/straighten os números da vista mudam
         self.open()
         _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
-        a, b = st["node_list"][2]["xy"], st["node_list"][3]["xy"]
+        a, b = st["node_list"][2][1:3], st["node_list"][3][1:3]
         mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
         _, (doc,), _ = call(self.s, "ptoo_edit", op="insert", segment=2, xy=mid)
         self.assertEqual(doc["new_node"], 3)
@@ -357,87 +334,65 @@ class TestTools(ToolCase):
         self.assertEqual(M._r({"shape": "rect", "r": 1.5, "infl": 4.55e-06, "v": [1.23456]}, 2),
                          {"shape": "rect", "r": 1.5, "infl": 0.0, "v": [1.23]})
 
-    def test_humble_hint_points_to_the_ai(self):
-        # F7.3: no multímetro claro o humble_active era o único sinal de que a clássica
-        # perdeu um pedaço da peça; a saída foi a IA
-        self.assertIn("ptoo_ai_points", M.HINTS["humble_active"])
-        self.assertIn("segmented", M.INSTRUCTIONS)
-
-    def test_instructions_ask_before_the_hard_work(self):
-        # F8.1: peça fabricada é simétrica e a foto engana (perspectiva): o agente pergunta
-        # antes (simetria, medidas de paquímetro) e julga também pelo corte máximo.
+    def test_texts_say_what_matters(self):
+        self.assertIn("method ai", M.HINTS["humble_active"])
+        self.assertIn("bigger", M.HINTS["photo_tilted"])            # a paralaxe infla
         text = M.INSTRUCTIONS.lower()
-        for word in ("symmetric", "caliper", "max_cut_mm", "perspective", "both sides"):
+        for word in ("symmetric", "caliper", "max_cut_mm", "parallax", "both sides",
+                     "segmentation", "ai_fallback"):
             self.assertIn(word, text)
 
-    def test_parallax_makes_the_outline_bigger(self):
-        # A paralaxe infla o contorno (o topo da peça projeta para fora); o texto dizia o oposto.
-        self.assertNotIn("small", M.HINTS["photo_tilted"])
-        self.assertIn("bigger", M.HINTS["photo_tilted"])
-
-    def test_undercontained_warning_carries_a_hint(self):
+    def test_a_hint_comes_once_per_connection(self):
         self.open()
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[25.0, -25.0])
-        w = [w for w in doc["warnings"] if w["code"] == "pocket_undercontained"]
-        self.assertEqual(len(w), 1)
-        self.assertIn("min_dist_mm", w[0]["hint"])
+        (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_undercontained"]
+        self.assertIn("min_dist_mm", w["hint"])
+        self.assertFalse(doc["ok"])
+        _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[25.5, -25.0])
+        (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_undercontained"]
+        self.assertNotIn("hint", w)                       # o agente já leu a dica
 
     def test_cut_warning_carries_a_hint(self):
-        # F8.1: um nó puxado 2 mm para dentro corta a peça; o resumo diz quanto e onde.
-        doc = self.open()
+        self.open()
         _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
-        n = st["node_list"]
-        cx = sum(q["xy"][0] for q in n) / len(n)
-        cy = sum(q["xy"][1] for q in n) / len(n)
-        x, y = n[0]["xy"]
+        n = [q[1:3] for q in st["node_list"]]
+        cx, cy = sum(q[0] for q in n) / len(n), sum(q[1] for q in n) / len(n)
+        x, y = n[0]
         k = 2.0 / ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0,
                             xy=[x - k * (x - cx), y - k * (y - cy)])
-        self.assertFalse(doc["metrics"]["cut_ok"])
-        self.assertGreater(doc["metrics"]["max_cut_mm"], 0.5)
+        self.assertFalse(doc["ok"])
+        self.assertGreater(doc["max_cut_mm"], 0.5)
         (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_cuts_part"]
         self.assertIn("ptoo_view", w["hint"])
-        self.assertIn("measure", w["hint"])
+        self.assertIn("measurement", w["hint"])
 
-    def test_rotate_and_clear_constraints(self):
+    def test_run_rotates_and_clears_pins(self):
         self.open()
         call(self.s, "ptoo_edit", op="toggle_pin", i=2)
-        _, (doc,), _ = call(self.s, "ptoo_rotate", deg=1.5)
+        _, (doc,), _ = call(self.s, "ptoo_run", rot_deg=1.5)
         self.assertEqual((doc["rot_deg"], doc["pins"]), (1.5, 1))
-        _, (doc,), _ = call(self.s, "ptoo_clear_constraints")
+        _, (doc,), _ = call(self.s, "ptoo_run", clear_pins=True)
         self.assertEqual((doc["rot_deg"], doc.get("pins")), (1.5, None))
 
-    def test_ai_points(self):
-        from ptoo import segment_ai as A
-        from ptoo.pipeline import Pipeline
-        from tests.test_segment_ai import FakeModel
-        pl = Pipeline(self.rect)
-        pl.run(Params())
-        truth = pl._memo["segment"][1]["mask"]
+    def test_run_ai_points(self):
         self.open()
-        with mock.patch.object(A, "get_model", return_value=FakeModel(truth)):
-            _, (doc,), _ = call(self.s, "ptoo_ai_points", points=[[25.0, -25.0, 1]])
-            self.assertEqual((doc["params"]["method"], doc["ai"]["prompt"]), ("ai", "clicks"))
-            self.assertEqual(doc["ai"]["points"], [[25.0, -25.0, 1]])
-            # F7.3: os cliques só no bloco `ai` (no referencial da tela); em params eles
-            # vinham repetidos, sem o giro e ainda presentes depois de voltar à foto
-            self.assertNotIn("ai_points", doc["params"])
-            _, (doc,), _ = call(self.s, "ptoo_run", params={"method": "photo"})
-            self.assertNotIn("ai_points", doc["params"])
-            self.assertNotIn("ai", doc)
-            _, (doc,), _ = call(self.s, "ptoo_ai_points", points=[])
-            self.assertEqual(doc["ai"]["prompt"], "box")
-            self.assertNotIn("rescued", doc["ai"])           # o modelo falso não para dentro
-            # F9.2: a caixa resgatada pela diferença ao papel aparece no resumo
-            st = self.s.session.state()
-            st["ai"] = {**st["ai"], "rescued": ["top", "bottom"]}
-            self.assertEqual(M.summary(st)["ai"]["rescued"], ["top", "bottom"])
-            self.assertNotIn("appendages", M.summary(st)["ai"])
-            # F9.3: apêndices que o modelo confirmou também aparecem
-            st["ai"] = {**st["ai"], "appendages": 1}
-            self.assertEqual(M.summary(st)["ai"]["appendages"], 1)
-            err, (msg,), _ = call(self.s, "ptoo_ai_points", points=[[1, 2, 7]])
-            self.assertTrue((err, msg.startswith("bad_params")))
+        _, (doc,), _ = call(self.s, "ptoo_run", ai_points=[[25.0, -25.0, 1]])
+        self.assertNotIn("params", doc)                  # a IA é o default; cliques no `ai`
+        self.assertEqual(doc["ai"]["points"], [[25.0, -25.0, 1]])
+        _, (doc,), _ = call(self.s, "ptoo_run", params={"method": "photo"})
+        self.assertEqual(doc["params"], {"method": "photo"})
+        self.assertNotIn("ai", doc)
+        _, (doc,), _ = call(self.s, "ptoo_run", ai_points=[])    # volta à IA, caixa automática
+        self.assertNotIn("points", doc["ai"])
+        self.assertNotIn("rescued", doc["ai"])           # o modelo falso não para dentro
+        # a caixa resgatada pela diferença ao papel e os apêndices aparecem no resumo
+        st = self.s.session.state()
+        st["ai"] = {**st["ai"], "rescued": ["top", "bottom"], "appendages": 1}
+        self.assertEqual(M.summary(st)["ai"]["rescued"], ["top", "bottom"])
+        self.assertEqual(M.summary(st)["ai"]["appendages"], 1)
+        err, (msg,), _ = call(self.s, "ptoo_run", ai_points=[[1, 2, 7]])
+        self.assertTrue((err, msg.startswith("bad_params")))
 
     def test_save_is_explicit(self):
         self.open()
@@ -448,9 +403,11 @@ class TestTools(ToolCase):
         self.assertEqual(sorted(os.listdir(self.tmp)),
                          ["_overlay_peça.png", "peça.png", "peça.ptoo.json", "peça.svg"])
         self.assertTrue(doc["saved"]["project"].endswith("peça.ptoo.json"))
+        self.assertTrue(doc["ok"])
         out = os.path.join(self.tmp, "sub", "x.svg")
-        _, (doc,), _ = call(self.s, "ptoo_save", svg_path=out, project=False, overlay=False)
-        self.assertEqual((doc["saved"]["path"], doc["saved"]["project"]), (out, None))
+        _, (doc,), _ = call(self.s, "ptoo_save", svg_path=out)
+        self.assertEqual(doc["saved"]["path"], out)
+        self.assertTrue(os.path.isfile(os.path.join(self.tmp, "sub", "_overlay_x.png")))
         # reabrir a imagem abre o projeto salvo
         _, (doc,), _ = call(self.s, "ptoo_open", path=self.img)
         self.assertEqual((doc["opened"], doc["params"]["min_dist_mm"]), ("project", 5.0))
@@ -472,21 +429,21 @@ class TestBatch(ToolCase):
         self.open(params={"min_dist_mm": 4.0})
         err, (doc,), _ = call(self.s, "ptoo_batch", folder=self.dir)
         self.assertFalse(err)
-        # F7.3: com folder, a pasta vai uma vez e cada linha leva só o nome do arquivo
+        # com folder, a pasta vai uma vez e cada linha leva só o nome do arquivo
         self.assertEqual(doc["folder"], os.path.normpath(self.dir))
         self.assertEqual([r["file"] for r in doc["rows"]], ["a.png", "b.png", "c.jpg"])
         a, b, c = doc["rows"]
-        self.assertEqual((a["ok"], a["opened"], a["part_mm"]), (True, "image", [20.0, 30.0]))
-        self.assertEqual((c["ok"], c["error"]), (False, "image_not_found"))
+        self.assertEqual((a["ok"], a["part_mm"]), (True, [20.0, 30.0]))
+        self.assertNotIn("project", a)
+        self.assertFalse(c["ok"])
+        self.assertTrue(c["error"].startswith("image_not_found"))
         self.assertEqual(doc["needs_attention"], ["c.jpg"])
-        self.assertFalse(doc["saved"])
         self.assertNotIn("a.svg", os.listdir(self.dir))
         _, (st,), _ = call(self.s, "ptoo_status")                    # sessão intacta
-        self.assertEqual((st["name"], st["params"]["min_dist_mm"]), ("peça", 4.0))
+        self.assertEqual((st["image"], st["params"]["min_dist_mm"]), (self.img, 4.0))
 
     def test_paths_with_wildcards_save_and_projects(self):
-        err, (doc,), _ = call(self.s, "ptoo_batch",
-                              paths=[os.path.join(self.dir, "*.png")], preset="default",
+        err, (doc,), _ = call(self.s, "ptoo_batch", paths=[os.path.join(self.dir, "*.png")],
                               params={"min_dist_mm": 5.0}, save=True)
         self.assertFalse(err)
         self.assertEqual(doc["count"], 3)                  # a lista explícita leva o _overlay_
@@ -494,15 +451,13 @@ class TestBatch(ToolCase):
         a = doc["rows"][1]
         self.assertEqual(a["file"], os.path.normpath(os.path.join(self.dir, "a.png")))
         self.assertEqual(a["saved"], os.path.normpath(os.path.join(self.dir, "a.svg")))
-        self.assertIn("a.svg", os.listdir(self.dir))
         self.assertIn("a.ptoo.json", os.listdir(self.dir))
         _, (doc,), _ = call(self.s, "ptoo_batch", paths=[os.path.join(self.dir, "a.png")])
-        self.assertEqual(doc["rows"][0]["opened"], "project")
+        self.assertTrue(doc["rows"][0]["project"])
 
     def test_bad_arguments(self):
         for args in ({}, {"folder": self.dir, "paths": ["x"]}, {"folder": "/no/such/dir"},
-                     {"paths": "a.png"}, {"folder": self.dir, "preset": "nope"},
-                     {"paths": [os.path.join(self.dir, "*.gif")]}):
+                     {"paths": "a.png"}, {"paths": [os.path.join(self.dir, "*.gif")]}):
             with self.subTest(args=args):
                 err, (msg,), _ = call(self.s, "ptoo_batch", **args)
                 self.assertTrue(err)
@@ -512,6 +467,10 @@ class TestBatch(ToolCase):
 # =============================================================================
 # C. A VISTA
 # =============================================================================
+MAPPING = (r"x_mm = (\S+) \+ \(col \+ 0\.5\) / (\S+); "
+           r"y_mm = (\S+) - \(row \+ 0\.5\) / (\S+)")
+
+
 class TestView(ToolCase):
     def view(self, **kw):
         err, (info,), (img,) = call(self.s, "ptoo_view", **kw)
@@ -519,10 +478,10 @@ class TestView(ToolCase):
         self.assertEqual(list(img.shape[1::-1]), info["image_px"])
         return info, img
 
-    def test_frames_the_part_by_default(self):
+    def test_frames_the_part_by_default_and_gives_the_legend_once(self):
         self.open()
         info, img = self.view()
-        x0, y0, x1, y1 = info["region_mm"]                 # a ordem do bbox_mm (F7.3)
+        x0, y0, x1, y1 = info["region_mm"]                 # a ordem do bbox_mm
         self.assertAlmostEqual(x0, 15.0 - M.VIEW_MARGIN_MM, delta=0.5)
         self.assertAlmostEqual(y0, -40.0 - M.VIEW_MARGIN_MM, delta=0.5)
         self.assertAlmostEqual(y1, -10.0 + M.VIEW_MARGIN_MM, delta=0.5)
@@ -531,6 +490,7 @@ class TestView(ToolCase):
         self.assertIn("cyan", info["legend"])
         info, img = self.view(whole=True)
         self.assertEqual((info["image_px"], info["px_per_mm"]), ([400, 400], 8.0))
+        self.assertNotIn("legend", info)
 
     def test_region_zoom_and_limits(self):
         self.open()
@@ -553,21 +513,13 @@ class TestView(ToolCase):
             self.assertIsNone(info["nodes"])
 
     def test_ai_clicks_are_drawn_where_they_were_given(self):
-        # F7.3: o agente não via onde os seus cliques tinham caído
-        from ptoo import segment_ai as A
-        from ptoo.pipeline import Pipeline
-        from tests.test_segment_ai import FakeModel
-        pl = Pipeline(self.rect)
-        pl.run(Params())
         self.open()
-        with mock.patch.object(A, "get_model",
-                               return_value=FakeModel(pl._memo["segment"][1]["mask"])):
-            call(self.s, "ptoo_ai_points", points=[[25.0, -25.0, 1], [5.0, -45.0, 0]])
-        info, img = self.view(region=[0.0, -50.0, 40.0, -5.0], nodes=False, grid=False)
+        call(self.s, "ptoo_run", ai_points=[[25.0, -25.0, 1], [5.0, -45.0, 0]])
+        img, info = M.render_view(self.s.session, "check", [0.0, -50.0, 40.0, -5.0],
+                                  show_nodes=False, grid=False)
         self.assertEqual(info["ai_points"], 2)
         self.assertIn("AI click", info["legend"])
-        m = re.match(r"x_mm = (\S+) \+ \(col \+ 0\.5\) / (\S+); "
-                     r"y_mm = (\S+) - \(row \+ 0\.5\) / (\S+)", info["mapping"])
+        m = re.match(MAPPING, info["mapping"])
         ax, ppm, ay = float(m[1]), float(m[2]), float(m[3])
         for (x, y), bgr in (((25.0, -25.0), M.AI_POS_BGR), ((5.0, -45.0), M.AI_NEG_BGR)):
             c, r = round((x - ax) * ppm - 0.5), round((ay - y) * ppm - 0.5)
@@ -580,19 +532,17 @@ class TestView(ToolCase):
         """O texto diz onde cada mm cai na imagem; o ciano tem de estar lá (zoom 8×)."""
         self.open()
         _, (st,), _ = call(self.s, "ptoo_status", nodes=True)
-        info, img = self.view(region=[13.0, -8.0, 22.0, -17.0], nodes=False, grid=False,
-                              max_px=2048)
-        m = re.match(r"x_mm = (\S+) \+ \(col \+ 0\.5\) / (\S+); "
-                     r"y_mm = (\S+) - \(row \+ 0\.5\) / (\S+)", info["mapping"])
+        img, info = M.render_view(self.s.session, "check", [13.0, -8.0, 22.0, -17.0],
+                                  max_px=2048, show_nodes=False, grid=False)
+        m = re.match(MAPPING, info["mapping"])
         ax, ppm, ay = float(m[1]), float(m[2]), float(m[3])
         cyan = np.all(np.abs(img.astype(int) - (255, 229, 0)) < 60, axis=2)
         hits = 0
-        for p in st["node_list"]:
-            x, y = p["xy"]
+        for _i, x, y, *_ in st["node_list"]:
             col, row = (x - ax) * ppm - 0.5, (ay - y) * ppm - 0.5
             if 3 <= col < img.shape[1] - 3 and 3 <= row < img.shape[0] - 3:
                 c, r = round(col), round(row)
-                self.assertTrue(cyan[r - 2:r + 3, c - 2:c + 3].any(), (p, col, row))
+                self.assertTrue(cyan[r - 2:r + 3, c - 2:c + 3].any(), (x, y, col, row))
                 hits += 1
         self.assertGreater(hits, 0)
 
@@ -630,7 +580,7 @@ class TestStdio(unittest.TestCase):
         self.assertFalse(res["isError"], res)
         doc = json.loads(res["content"][0]["text"])
         self.assertEqual(doc["opened"], "project")
-        self.assertTrue(doc["metrics"]["contains_ok"])
+        self.assertTrue(doc["ok"])
         self.assertEqual([c["type"] for c in out[3]["result"]["content"]], ["image", "text"])
         self.assertIn(b"MCP server on stdio", p.stderr)
 

@@ -2,21 +2,19 @@
 # =============================================================================
 # editcore.py — núcleo PURO do editor de nós (sem GUI, testável)
 # -----------------------------------------------------------------------------
-# Cópia fiel do núcleo puro do outline_editor da v1 (F1.8): o "re-traçar" G1
-# (`cubics_through_nodes`), as operações de edição dos nós (mover, incluir,
-# excluir, alinhar, endireitar, simetria, espelhar, girar), pins e trechos fixos,
-# a régua (Measure) e os transforms mm↔pixel-da-foto. A view tkinter da v1 NÃO
-# vem: na v2 a GUI é web (F3) e chama este núcleo pela sessão.
+# O "re-traçar" G1 (`cubics_through_nodes`) e as operações de edição dos nós
+# (mover, incluir, excluir, alinhar, endireitar, simetria, espelhar, girar), pins
+# e trechos fixos. A sessão chama este núcleo; a régua e o arrasto vivem no JS.
 # =============================================================================
 
 import math
 
 from ptoo.fit.anchored import _repair_self_intersections
-from ptoo.geom import _cap_handles, _dist_point_seg, _unit, dedup_closing_point, signed_area
+from ptoo.geom import _cap_handles, _unit, dedup_closing_point, signed_area
 
 
 # =============================================================================
-# NÚCLEO PURO — geometria do "re-traçar" + edição dos nós + transforms
+# NÚCLEO PURO — geometria do "re-traçar" + edição dos nós
 # =============================================================================
 def nodes_from_cubics(cubics):
     """Nós on-curve (os pontos por onde a curva passa) de uma lista de cúbicas
@@ -235,13 +233,6 @@ def mirror_point(pt, axis, c):
     return (pt[0], 2.0 * c - pt[1])
 
 
-def mirror_button_labels(axis):
-    """Rótulos (lado 'low', lado 'high') dos botões Mirror p/ o eixo: ◀/▶ no vertical
-    (esq./dir.), ▼/▲ no horizontal (base/topo). Fonte única — criação dos botões E o
-    on_axis_change usam este mapa, p/ o eixo horizontal vindo do CLI nascer com a seta certa."""
-    return ("Mirror ◀", "Mirror ▶") if axis == "vertical" else ("Mirror ▼", "Mirror ▲")
-
-
 def sym_check_pairing(nodes, axis, c, eps=1e-6):
     """Verifica o invariante canônico: max_i |nó_i − espelho(nó_{(N−i)%N})| < eps.
     Também valida os nós de eixo (i == (N−i)%N exige o nó SOBRE o eixo)."""
@@ -373,20 +364,6 @@ def straighten_between_sym(nodes, lines, i, j, axis, c):
     return out2, lines3, seg2
 
 
-def snap_seam_nodes(nodes, axis, c_old, c_new, eps=1e-6):
-    """F1b, caso 'eixo movido com pareamento ainda válido': encosta os nós de emenda
-    (os que estão SOBRE o eixo antigo `c_old`) no eixo novo `c_new`, mantendo a outra
-    coordenada — sem isso o Mirror deixaria um degrau de 2(c_new−c_old) na emenda."""
-    ai = 0 if axis == "vertical" else 1
-    out = []
-    for p in nodes:
-        q = [float(p[0]), float(p[1])]
-        if abs(q[ai] - c_old) <= eps:
-            q[ai] = float(c_new)
-        out.append(tuple(q))
-    return out
-
-
 def mirror_contour(nodes, lines, axis, c, keep="high", eps=1e-7):
     """F1b — botão Mirror: reconstrói um lado como ESPELHO do outro em torno do eixo.
     `keep`: 'high' mantém o lado de coordenada ≥ c (direita no eixo vertical; topo no
@@ -462,16 +439,6 @@ def mirror_contour(nodes, lines, axis, c, keep="high", eps=1e-7):
     return new_nodes, new_lines
 
 
-def translate_nodes(nodes, dxy):
-    """Modo Pan: translação 2D pura dos nós (mm). Devolve NOVA lista. Deslocar todos
-    os nós E o eixo de simetria pelo mesmo passo preserva o pareamento — por isso o
-    Pan, ao contrário do Rotate, NÃO desliga a simetria."""
-    dx, dy = float(dxy[0]), float(dxy[1])
-    if dx == 0.0 and dy == 0.0:
-        return list(nodes)
-    return [(x + dx, y + dy) for (x, y) in nodes]
-
-
 def rotate_nodes(nodes, angle_deg, center):
     """F4: rotação 2D pura dos nós (mm) em torno de `center`. Devolve NOVA lista."""
     if angle_deg == 0.0:
@@ -483,66 +450,8 @@ def rotate_nodes(nodes, angle_deg, center):
              cy + (x - cx) * sa + (y - cy) * ca) for (x, y) in nodes]
 
 
-def nearest_node(nodes, xy, max_dist=None):
-    """Índice do nó mais próximo de `xy` (mesmo referencial). `None` se a lista for
-    vazia ou se o mais próximo estiver além de `max_dist`."""
-    if not nodes:
-        return None
-    best_i, best_d2 = None, float("inf")
-    for i, (x, y) in enumerate(nodes):
-        d2 = (x - xy[0]) ** 2 + (y - xy[1]) ** 2
-        if d2 < best_d2:
-            best_i, best_d2 = i, d2
-    if max_dist is not None and best_d2 > max_dist * max_dist:
-        return None
-    return best_i
-
-
-def nearest_segment(nodes, xy):
-    """Índice `i` do trecho [nó i → nó i+1] mais próximo de `xy` (referencial mm/px),
-    p/ inserir um nó ali. `None` se houver menos de 2 nós."""
-    n = len(nodes)
-    if n < 2:
-        return None
-    best_i, best_d = None, float("inf")
-    for i in range(n):
-        d = _dist_point_seg(xy, nodes[i], nodes[(i + 1) % n])
-        if d < best_d:
-            best_i, best_d = i, d
-    return best_i
-
-
 PIN_SNAP_TOL_MM = 1.0           # v0.17: pin herdado a ≤ isto de um nó ENCAIXA nele
                                 # (o nó vai exato p/ o pin); além disso, INSERE um nó novo
-
-
-def snap_pins_to_nodes(nodes, pins, tol_mm=PIN_SNAP_TOL_MM):
-    """Pins HERDADOS do sidecar (pontos fixos do --edit) viram NÓS on-curve (v0.17):
-    cada pin ENCAIXA no nó existente mais próximo (≤ `tol_mm`, movido EXATO p/ o pin)
-    ou, se nenhum está perto, é INSERIDO como nó novo no trecho mais próximo. Assim o
-    pin herdado é um nó magenta normal — a curva passa exato por ele (é on-curve) e ele
-    é arrastável/deletável como um pin da sessão, sem o antigo marcador × solto. Devolve
-    (NOVA lista de nós, set de índices marcados). Puro (testável no runner headless)."""
-    out = [(float(x), float(y)) for (x, y) in nodes]
-    for p in pins:
-        pin = (float(p[0]), float(p[1]))
-        j = nearest_node(out, pin, max_dist=tol_mm)
-        if j is not None:
-            out[j] = pin                         # encaixa: nó existente vai EXATO p/ o pin
-        else:
-            seg = nearest_segment(out, pin)
-            if seg is None:                      # < 2 nós: sem trecho p/ inserir
-                out.append(pin)
-            else:
-                out = insert_node(out, seg, pin)  # nó novo no trecho mais próximo
-    pinned = set()
-    for p in pins:
-        pin = (float(p[0]), float(p[1]))
-        for k, q in enumerate(out):
-            if q[0] == pin[0] and q[1] == pin[1]:
-                pinned.add(k)
-                break
-    return out, pinned
 
 
 # --- segmentos FIXOS (v0.18): hierarquia magenta (usuário) / amarelo (calculado) --
@@ -648,49 +557,10 @@ def mm_to_px(pt, mmpp_x, mmpp_y):
     return (pt[0] / mmpp_x, -pt[1] / mmpp_y)
 
 
-def px_to_mm(pt, mmpp_x, mmpp_y):
-    """Pixel da foto retificada (Y p/ baixo) → ponto em mm (Y p/ cima)."""
-    return (pt[0] * mmpp_x, -pt[1] * mmpp_y)
-
-
 # --- ferramenta Measure (medição em mm; view = modo "Measure") ----------------
 # Uma medição é o par ((x0,y0),(x1,y1)) em mm. O 2º ponto TRAVA no eixo dominante
 # do gesto (Ctrl = ângulo livre); a view desenha linha + marca central + rótulo e
 # a medição PERSISTE até o botão-direito excluí-la (anotação: fora do Undo/Reset
 # e do Finalize).
-def measure_snap(p0, p1, free=False):
-    """2º ponto EFETIVO da medição: trava o segmento no eixo dominante — |dx| ≥ |dy|
-    → horizontal (empate inclusive), senão vertical. `free=True` (Ctrl no clique)
-    mantém o ângulo livre (o ponto sai intacto)."""
-    if free:
-        return (float(p1[0]), float(p1[1]))
-    dx, dy = p1[0] - p0[0], p1[1] - p0[1]
-    if abs(dx) >= abs(dy):
-        return (float(p1[0]), float(p0[1]))
-    return (float(p0[0]), float(p1[1]))
 
 
-def measure_length(m):
-    """Comprimento (mm) da medição `m = (p0, p1)`."""
-    (x0, y0), (x1, y1) = m
-    return math.hypot(x1 - x0, y1 - y0)
-
-
-def measure_midpoint(m):
-    """Ponto central da medição (onde a view põe a marca e o rótulo)."""
-    (x0, y0), (x1, y1) = m
-    return (0.5 * (x0 + x1), 0.5 * (y0 + y1))
-
-
-def nearest_measure(measures, xy, max_dist=None):
-    """Índice da medição cujo SEGMENTO passa mais perto de `xy` (mesmo referencial) —
-    hit-test do excluir com botão-direito. `None` se a lista for vazia ou se a mais
-    próxima estiver além de `max_dist`."""
-    best_i, best_d = None, float("inf")
-    for i, (a, b) in enumerate(measures):
-        d = _dist_point_seg(xy, a, b)
-        if d < best_d:
-            best_i, best_d = i, d
-    if max_dist is not None and best_d > max_dist:
-        return None
-    return best_i

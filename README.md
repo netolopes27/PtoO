@@ -3,20 +3,23 @@
 Turns a photo (or a scan of a pen trace) of a part resting on a printed ArUco calibration base
 into an **SVG outline in millimeters**: the fit pocket for a custom gridfinity bin.
 
-This is **version 2**: a local web app with live parameter preview and a node editor, plus a
-batch command line, both saving a project file you can reopen. Version 1 (command line only) is
-kept frozen in `v1/` (tag `v1-final`) for reference.
+One API (`ptoo/session.py`) behind three front ends: a local **web app** with live preview and a
+node editor, a batch **command line**, and an **MCP server** for AI agents. All of them save a
+project file you can reopen. A new photo starts on the **AI** segmentation (no clicks); without
+the model it falls back to the classic photo segmentation and says so.
 
 ## Setup
 
-Python 3.11 or newer (tested on 3.14), with `numpy` and `opencv-python` in a local virtual
-environment (nothing else is needed: the app uses only the standard library on top of those
-two).
+Python 3.11 or newer, with `numpy` and `opencv-python` (≥ 5.1) in a local virtual environment;
+the rest is the standard library.
 
 ```bash
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt     # Linux/macOS: .venv/bin/python
 ```
+
+The AI model (MobileSAM, ~45 MB) is downloaded and checked on first use; `PTOO_MODEL_DIR` sets
+where it is kept.
 
 ## 1. Print the calibration base
 
@@ -29,99 +32,84 @@ keep every marker of the frame visible in the photo.
 
 ## 2. Photograph the part
 
-Shoot from straight above (the taller the part, the more this matters: its top edge floats over
-the paper). Even light, the whole sheet in frame. For the most accurate result, trace around the
-part with a pen instead and scan the sheet (`Pen trace` in the app, `--method trace` in the CLI):
-a scan has no shadow and no parallax.
-
-If the photo segmentation does not catch the whole part (a cream or shiny part on the white
-paper, a grey body), use the **AI** method (`Photo · AI` in the app, `--method ai` in the CLI):
-a model finds the part, and in the app you can click several spots on it to guide it (Alt+click
-marks a spot that is not part). The model (~45 MB) is downloaded and checked on first use;
-`PTOO_MODEL_DIR` sets where it is kept.
+Shoot from straight above, with even light and the whole sheet in frame, and **do not crop**
+the photo. Perspective makes edges that stand above the paper look **bigger** (more on the side
+away from the camera), so the taller the part, the more this matters. For the most accurate
+outline, trace around the part with a pen and scan the sheet (method `trace`): a scan has no
+shadow and no parallax.
 
 ## 3. Get the outline
 
 ### App
 
 ```bash
-.venv/Scripts/python -m ptoo gui [photo.jpg]
+.venv/Scripts/python -m ptoo gui [photo.jpg | photo.ptoo.json]
 ```
 
 The app opens in your browser (it runs only on this computer, at `http://127.0.0.1:<port>`).
 
-- **Open image…** (or drop a file on the view) loads a photo or a pen-trace scan.
-- A new photo starts on the **AI · general** preset: a model (MobileSAM, ~45 MB, downloaded on
-  first use) finds the whole part with no clicks. Without the model (no network the first
-  time) it falls back to **Photo · general** and says so. Pick another **preset** if one fits
-  your part better,
-  then adjust the parameters: every change re-runs the detection and redraws the outline (cyan)
-  over the rectified photo. The dashed magenta line is the silhouette the pocket was fitted to;
-  **Mask overlay** shows the raw segmentation.
-- The bar at the bottom shows the part and pocket size, the clearance, **Contains** (the
-  fraction of the part inside the pocket; it must stay at 0.99 or above) and **Max cut** (how
-  deep the pocket cuts into the part as the photo shows it, before symmetry; above 0.3 mm it
-  turns red and warns). Warnings about the run are behind the **⚠ warnings** button.
-- **Save SVG** (Ctrl+S) writes `<photo>.svg`, the check image `_overlay_<photo>.png` (the saved
-  outline over the rectified photo, with the segmentation in thin red) and the project
-  `<photo>.ptoo.json` next to the photo. If the image was uploaded from the browser, the SVG is
-  downloaded instead (no project).
+- **Open image…** (or drop a file on the view) loads a photo or a pen-trace scan. Every
+  parameter change re-runs the detection and redraws the outline (cyan) over the rectified
+  photo; the dashed magenta line is the silhouette the pocket was fitted to, **Mask overlay**
+  shows the raw segmentation. **Reset to defaults** puts every parameter back.
+- The bottom bar shows the part and pocket size, the clearance, **Contains** (fraction of the
+  part inside the pocket; keep it ≥ 0.99) and **Max cut** (how deep the pocket cuts into the part
+  as the photo shows it; red above 0.3 mm). Warnings are behind the **⚠ warnings** button.
+- **AI clicks**: if the model missed a piece, click spots on the part (Alt+click = not part;
+  click a spot again to remove it).
+- **Save SVG** (Ctrl+S) writes `<photo>.svg`, the check image `_overlay_<photo>.png` (saved
+  outline over the photo, segmentation in thin red) and the project `<photo>.ptoo.json`. An image
+  uploaded from the browser downloads the SVG instead (no project).
 - Mouse wheel zooms; space+drag (or the middle button) pans; double-click an empty spot (or
   **Fit**) fits the photo in the view.
 
-#### Editing the outline
-
-The nodes of the outline are drawn on it; what you see is exactly what **Save SVG** writes.
+What you see is exactly what **Save SVG** writes. Editing tools:
 
 | Tool / key | What it does |
 |---|---|
-| **Select** (V) | Click a node, Shift+click to add, or drag a box. Drag nodes to move them; drag the round handles of a selected node to bend the curve. Arrow keys nudge by 0.1 mm (Shift: 1 mm). |
+| **Select** (V) | Click a node, Shift+click to add, or drag a box. Drag nodes to move them; drag the round handles of a selected node to bend the curve. Arrow keys nudge 0.1 mm (Shift: 1 mm). |
 | **Insert** (P) | Click on the outline to add a node. |
-| **Measure** (M) | Drag between two points; snaps to nodes (hold Ctrl for free points). |
+| **Measure** (M) | Drag between two points; snaps to nodes (Ctrl for free points). |
 | **Pin** (K, or double-click a node) | Pins the selected nodes. |
 | **Line** (L) | Straight line between the two selected nodes. |
 | **Align \|** / **Align —** | Puts the selected nodes on a vertical / horizontal line. |
-| **Mirror** | With a symmetry axis set, rebuilds one side as the mirror image of the other. While the outline is symmetric, edits act on both sides. |
+| **Mirror** | With a symmetry axis set, rebuilds one side as the mirror of the other; while symmetric, edits act on both sides. |
 | **Rotate** | Fine rotation of the photo with the part, in degrees. |
-| Del, Ctrl+Z, Ctrl+Shift+Z, Esc | Delete the selected nodes, undo, redo, cancel / clear the selection. |
+| Del, Ctrl+Z, Ctrl+Shift+Z, Esc | Delete selected nodes, undo, redo, cancel / clear selection. |
 
-An edit only changes the curve next to it; the rest stays as detected. Moved nodes, straight
-lines and bent handles become **pins** (orange): when you change a parameter, the detection
-re-runs and keeps them. Nodes that were only added or removed are recomputed — the app asks
-before losing them. **Release pins** drops all pins; **Reset edits** goes back to the last run.
+An edit only changes the curve next to it. Moved nodes, straight lines and bent handles become
+**pins** (orange): a parameter change re-runs the detection and keeps them. Nodes only added or
+removed are recomputed (the app asks first). **Release pins** drops all pins; **Reset edits**
+goes back to the last run.
 
 ### Command line
 
 ```bash
-.venv/Scripts/python -m ptoo run photo.jpg --shadow remove --smooth-mm 2.5 --pocket-eps 0 \
-    --mask-smooth-mm 2 --min-dist 4 --symmetry vertical
+.venv/Scripts/python -m ptoo run photo.jpg --symmetry vertical --min-dist-mm 6
 ```
 
-It writes `photo.svg`, `_overlay_photo.png` (the saved outline in cyan and the segmentation in
-thin red over the rectified photo: look at it before trusting the SVG) and the project
+Writes `photo.svg`, `_overlay_photo.png` (look at it before trusting the SVG) and
 `photo.ptoo.json`, and prints one line of metrics:
 
 ```
-POCKET 24 beziers | obj 67.62x70.88 | pocket 67.72x70.92 (clearance +0.10/+0.04) | contains 0.9999 | max cut 0.46 mm | firm 95%
+POCKET 24 beziers | obj 67.62x70.88 | pocket 67.72x70.92 (clearance +0.10/+0.04) | contains 0.9999 | max cut 0.06 mm | firm 95%
 ```
 
-Without options `run` uses the plain parameter defaults. `--preset NAME` starts from one of the
-app presets instead (`photo_detailed` is the app's **Photo · general**), and any other option
-overrides it:
-
-```bash
-.venv/Scripts/python -m ptoo run photo.jpg --preset photo_detailed --val-frac 0.68
-```
+Every parameter is a flag (`--help` lists them with their defaults); `--json` prints the full
+result. With a project as input, flags change only those parameters and re-run keeping the pins;
+the project is rewritten only with `--save-project`. `run photo.jpg` never overwrites an
+existing project; `--no-project` skips writing one. Exit codes: `0` ok, `2` bad input or
+parameter, `3` calibration base not found, `4` no outline detected.
 
 ### AI agents (MCP)
 
-`python -m ptoo mcp` serves PtoO to an AI agent (Claude Code, Gemini CLI, …) as MCP tools over
-stdio: the agent opens a photo, reads the metrics, looks at the outline over the photo (framed
-on the part, with a mm grid and numbered nodes), changes parameters, edits nodes and saves.
-Nothing is written until it saves.
+`python -m ptoo mcp` serves PtoO over stdio as seven tools: `ptoo_open`, `ptoo_run` (parameters,
+rotation, AI clicks, release pins), `ptoo_view` (the outline over the photo, with a mm grid and
+numbered nodes), `ptoo_edit` (nodes), `ptoo_status`, `ptoo_save` and `ptoo_batch` (a folder).
+Nothing is written until the agent saves.
 
-In Claude Code (desktop app or CLI), create a `.mcp.json` in the PtoO folder (it applies to this
-project only; `PYTHONPATH` points to the PtoO folder, which is not installed in the venv):
+In Claude Code, put a `.mcp.json` in the PtoO folder (keep it out of git:
+`.git/info/exclude`):
 
 ```json
 {
@@ -136,42 +124,57 @@ project only; `PYTHONPATH` points to the PtoO folder, which is not installed in 
 }
 ```
 
-The server shows up in the next session opened in the project, after you approve it. The file
-holds paths of your machine: keep it out of git by adding `.mcp.json` to `.git/info/exclude`.
-With the `claude` CLI installed, the same registration without a file is:
+or, with the `claude` CLI:
 
 ```bash
 claude mcp add --transport stdio --env PYTHONPATH=C:/path/to/PtoO ptoo -- C:/path/to/PtoO/.venv/Scripts/python.exe -m ptoo mcp
 ```
 
+The server warns (`stale_code`) when the code on disk changed after it started: reconnect.
+
 ### Projects
 
-A project (`photo.ptoo.json`, next to the photo) keeps everything needed to get the same outline
-again: the image, every parameter, the pins and fixed segments, the fine rotation and the edited
-outline itself. Paths inside it are relative, so the folder can be moved.
+`photo.ptoo.json` keeps the image (relative path), every parameter, the pins and fixed
+segments, the fine rotation and the edited outline. `gui photo.jpg` (or `run`, or `ptoo_open`)
+opens the project when it exists next to the photo.
 
-- `python -m ptoo gui photo.ptoo.json` — or just `gui photo.jpg` when the project exists — opens
-  the app exactly where you left it.
-- `python -m ptoo run photo.ptoo.json` writes the SVG of the saved outline. Parameter flags
-  change only those parameters and re-run the detection keeping the pins and fixed segments;
-  the project itself is left unchanged unless you pass `--save-project`.
-- `python -m ptoo run photo.jpg` never overwrites an existing project (it prints a note);
-  `--no-project` skips writing one.
+## Parameters
 
-`python -m ptoo run --help` lists every parameter and preset (the same as the app panel). `--json`
-prints the full result. Exit codes: `0` ok, `2` bad input or parameter, `3` calibration base not
-found in the image, `4` no outline detected.
+The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run` params).
 
-### Main parameters
+| Parameter | Default | Effect / when to change |
+|---|---|---|
+| `method` | `ai` | `ai` (model, no clicks), `photo` (classic segmentation; the automatic fallback), `trace` (pen-trace scan) |
+| `ai_band_mm` | 1.5 | AI: how far the photo segmentation may grow the model edge outward (0 = model only) |
+| `shadow` | `remove` | `off`, `remove` (colored part: keeps the rounded edge, stops at the contact shadow), `texture` (grey body with a cast shadow) |
+| `val_frac` | 0.30 | pixel is part below this × paper brightness; raise (~0.7) for a grey body that comes out small |
+| `humble` | `auto` | chords over edges with no visual support (orange); with AI, `auto` = off |
+| `trace_smooth_mm` | 0.5 | trace: cleans hatching and wobble of the pen line |
+| `level` | auto on trace | straightens a part lying slightly tilted (0.5–5°) |
+| `symmetry` | `none` | `vertical`, `horizontal`, `both`: mirror the silhouette about its center |
+| `mask_smooth_mm` | 2.0 | smooths the silhouette before fitting |
+| `mask_smooth_keep_bumps` | on | smoothing only fills dents; tabs and buttons stay |
+| `shape`, `corner_radius_mm` | `off`, 0 | `rect`: exact rounded-rectangle pocket (radius 0 = detect) |
+| `min_dist_mm` | 10 | **main lever**: smaller = more anchors = tighter pocket that contains more |
+| `smooth_mm` | 2.5 | outline low-pass; lower raises *Contains*, higher removes jaggies |
+| `pocket_eps_mm` | 0 | how much the pocket may cut into the part |
+| `line_tol_mm`, `arc_tol_mm` | 0.3 | straight-run / arc detection (0 = off) |
+| `dict_name` | `DICT_4X4_50` | must match the printed base |
 
-| Parameter | App | CLI | Effect |
-|---|---|---|---|
-| Image type | Image | `--method photo\|trace\|ai` | photo segmentation, pen-trace scan or AI on the photo |
-| Shadow | Shadow | `--shadow off\|remove\|texture` | treat the cast shadow next to the part |
-| Anchor spacing | Anchor spacing | `--min-dist MM` | smaller = tighter pocket, more nodes |
-| Symmetry | Symmetry | `--symmetry vertical\|…` | mirror the silhouette across its center |
-| Silhouette smoothing | Silhouette smoothing | `--mask-smooth-mm MM` | smooth the silhouette before fitting |
-| Rounded rectangle | Declared shape | `--shape rect --corner-radius MM` | exact rounded-rectangle pocket |
+| Symptom | What to do |
+|---|---|
+| *Contains* < 0.99 or *Max cut* > 0.3 mm | look where the warning points; lower `min_dist_mm`, or move the node out (it becomes a pin). With symmetry the photo can mislead: check with a caliper |
+| a piece of the part is missing (shiny, light, thin tab) | AI clicks on the missing piece (MCP: `ai_points`) |
+| AI took something that is not part (shadow, cable) | Alt+click on it (MCP: a point with label 0) |
+| jagged outline | raise `smooth_mm` or `mask_smooth_mm` |
+| part lying slightly tilted | `level` on; fine-tune with Rotate |
+| a stretch the fit never gets right | edit the nodes and fix the ends with Line/pins: the stretch stays literal |
+| hard shadow, tall part | pen trace (`method trace`) |
+| "calibration base not found" (exit 3) | base printed at 100%, every marker in the photo, right dictionary |
+
+Warnings carry a stable code (`pocket_undercontained`, `pocket_cuts_part`,
+`outline_at_image_edge`, `photo_tilted`, `ai_fallback`, `ai_low_confidence`,
+`mask_smooth_removed_bump`, …) and a message saying where and what.
 
 ## Development
 
@@ -179,13 +182,11 @@ found in the image, `4` no outline detected.
 .venv/Scripts/python tests/run_tests.py -q
 ```
 
-The suite includes parity checks against v1 on real photos — same metrics and byte-identical
-SVG paths, with and without v1 adjustment files (`tests/test_parity*.py`) — and a run of the
-whole suite in a copy of the tree without `v1/`. If [Node.js](https://nodejs.org)
-is installed it also runs `node --test tests/js/`, which checks the app's JavaScript copy of the
-edit geometry (`ptoo/web/curve.js`) against the Python reference with the shared vectors in
-`tests/golden/editcurve_vectors.json`. Project rules for contributors and
-coding agents: [AGENTS.md](AGENTS.md). Documentation in Portuguese: the user manual
-([docs/manual.md](docs/manual.md)), the design ([docs/design.md](docs/design.md)), the history
-([docs/historico.md](docs/historico.md)) and the plan for what is left
-([docs/plano-v2.md](docs/plano-v2.md)).
+`tests/golden/golden.json` pins the exact output (metrics and the SVG path hash) of 14 recipes
+on the sample photos; a deliberate algorithm change rewrites it with
+`.venv/Scripts/python -m tests.test_golden --write` and says why in the commit.
+`tests/aibench.py` measures the AI with no clicks against real measurements of each part
+(`bench/parts.json`). With [Node.js](https://nodejs.org) installed the suite also runs
+`node --test tests/js/`. Rules for contributors and coding agents: [AGENTS.md](AGENTS.md).
+Design (Portuguese): [docs/design.md](docs/design.md); what is left:
+[docs/plano-v2.md](docs/plano-v2.md).

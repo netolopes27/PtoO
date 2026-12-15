@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # =============================================================================
-# mcp_server.py — servidor MCP (F7): a session.py como ferramentas para agentes
+# mcp_server.py — servidor MCP: a session.py como ferramentas para agentes
 # -----------------------------------------------------------------------------
 # `python -m ptoo mcp` fala MCP em stdio: JSON-RPC 2.0, uma mensagem JSON por linha
 # no stdin/stdout (D8: à mão sobre a stdlib, sem o SDK `mcp`). O stdout é SÓ do
@@ -11,13 +11,13 @@
 # (sem id) são aceitas e ignoradas. Erro de protocolo = erro JSON-RPC; erro de uma
 # ferramenta (SessionError, argumento ruim) = resultado com isError, para o agente ler.
 #
-# Desenho das ferramentas (pensado para quem usa: um agente com contexto caro):
-#   - rodar e editar devolvem um RESUMO em texto (métricas arredondadas, avisos com o
-#     que fazer); ver é uma ferramenta à parte (ptoo_view), com zoom por região em mm
-#     e nós numerados — imagem só quando o agente pede;
-#   - os parâmetros vêm descritos pela mesma especificação do painel (presets.ui_spec);
-#   - salvar é explícito (ptoo_save, ou save=true no lote);
-#   - o lote usa uma sessão própria por arquivo e não mexe na sessão aberta.
+# Desenho (quem usa é um agente com contexto caro — cada token conta):
+#   - 7 ferramentas, cada uma com um papel: open, run, view, edit, status, save, batch;
+#   - os parâmetros vêm descritos NO esquema do ptoo_run (gerado de panel.FIELDS);
+#   - rodar e editar devolvem um RESUMO curto: só o que mudou dos defaults, métricas
+#     arredondadas e um `ok`; a dica de cada aviso vai só na 1ª vez da conexão;
+#   - ver é uma ferramenta à parte (ptoo_view), imagem só quando o agente pede;
+#   - salvar é explícito (ptoo_save, ou save=true no lote).
 # Coordenadas = as do contorno e do app: mm, X para a direita, Y PARA CIMA (y ≤ 0 na
 # foto), referencial da tela (depois de nível e giro).
 # =============================================================================
@@ -33,7 +33,8 @@ import cv2
 import numpy as np
 
 from ptoo import __version__
-from ptoo import presets as PS
+from ptoo import panel
+from ptoo.contour import CONTAIN_COVERAGE, MAX_CUT_WARN_MM
 from ptoo.pipeline import Params
 from ptoo.session import Session, SessionError
 from ptoo.geom import flatten_beziers
@@ -53,97 +54,54 @@ AI_NEG_BGR = (230, 60, 230)     # clique "não é peça" (magenta; o vermelho é
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = (
     -32700, -32600, -32601, -32602, -32603)
 
-# o que fazer diante de cada aviso (o mesmo do docs/manual.md §Avisos, curto)
+# o que fazer diante de cada aviso (vai junto do aviso só na 1ª vez da conexão)
 HINTS = {
-    "pocket_cuts_part": "look there (ptoo_view region around the warning's at_mm, what=check "
-                        "and what=photo): if the part really is there, set "
-                        "mask_smooth_keep_bumps=true, lower min_dist_mm or move the node out; "
-                        "with symmetry on the photo may be off (perspective): ask the user to "
-                        "measure the part and keep the cut only if the measurement agrees",
-    "pocket_undercontained": "lower min_dist_mm first, then smooth_mm, then pocket_eps_mm; "
-                             "or move the offending node out to the part edge (ptoo_edit move)",
-    "outline_at_image_edge": "the part touches the edge of the white center: the outline is "
-                             "cut there; ask for a new photo with the part centered",
-    "photo_tilted": "the photo was taken at an angle (parallax: the top of a tall part "
-                    "projects outward, so the outline comes out bigger); ask for a photo from "
-                    "straight above, or a pen trace scan",
-    "humble_flag": "an unsupported stretch (orange in ptoo_view): check it and edit nodes "
-                   "there if the outline is off",
-    "ai_fallback": "the AI model could not be loaded, so this is the photo segmentation: look "
-                   "(ptoo_view whole=true) for missing pieces; when the model is reachable "
-                   "again, ptoo_run with params={\"method\": \"ai\"}",
-    "humble_active": "little of the edge has visual support: look (ptoo_view whole=true); if "
-                     "a piece of the part is outside the outline (light, grey or shiny part), "
-                     "use ptoo_ai_points",
+    "pocket_cuts_part": "ptoo_view region around at_mm (what=check and what=photo). Part really "
+                        "there: lower min_dist_mm or ptoo_edit move the node out. With symmetry "
+                        "the photo may be off (perspective): keep the cut only if a caliper "
+                        "measurement agrees",
+    "pocket_undercontained": "lower min_dist_mm, then smooth_mm; or ptoo_edit move the node out",
+    "outline_at_image_edge": "the part touches the edge of the white center and is cut there: "
+                             "ask for a new photo with the part centered",
+    "photo_tilted": "parallax makes the outline bigger: ask for a photo from straight above or "
+                    "a pen-trace scan",
+    "humble_flag": "unsupported stretch (orange in ptoo_view): check it, edit nodes if off",
+    "humble_active": "little edge support: ptoo_view whole=true; a missed piece -> method ai",
+    "ai_fallback": "photo segmentation, not AI: ptoo_view whole=true for missing pieces; retry "
+                   "params={\"method\":\"ai\"} when the model is reachable",
+    "ai_low_confidence": "ptoo_run ai_points on several spots of the part (label 0 on what is "
+                         "not part)",
     "mask_smooth_removed_bump": "set mask_smooth_keep_bumps=true or lower mask_smooth_mm",
-    "shape_fallback": "the silhouette is not the declared rounded rectangle; check "
-                      "corner_radius_mm or set shape=off",
+    "shape_fallback": "not the declared rounded rectangle: check corner_radius_mm or shape=off",
     "trace_ambiguous": "the pen trace closes a second region; check the scan",
-    "ai_low_confidence": "the model is unsure what the part is: view it, then give "
-                         "ptoo_ai_points on several spots of the part (and 0-labelled "
-                         "points on what is not part)",
-    "ai_model_downloaded": "the AI model was downloaded now (first use)",
-    "level_out_of_range": "auto-level did not apply; use ptoo_rotate for the fine angle",
-    "fixed_segment_ignored": "a fixed segment could not be applied; redo it with edits",
-    "fixed_segment_not_spliced": "a fixed segment could not be applied; redo it with edits",
-    "fixed_segment_not_emitted": "a fixed segment could not be applied; redo it with edits",
+    "level_out_of_range": "auto-level did not apply; use rot_deg for the fine angle",
+    "fixed_segment_ignored": "a fixed segment could not be applied; redo it",
+    "fixed_segment_not_spliced": "a fixed segment could not be applied; redo it",
+    "fixed_segment_not_emitted": "a fixed segment could not be applied; redo it",
     "bezier_symmetry_skipped": "the outline crosses the axis more than twice; check the axis",
 }
 
 INSTRUCTIONS = """\
-PtoO turns a photo (or a pen-trace scan) of a part lying on the printed ArUco calibration \
-base into an SVG pocket outline in mm (a gridfinity bin cut-out).
+PtoO: photo (or pen-trace scan) of a part on the printed ArUco base -> SVG pocket outline in mm \
+(gridfinity cut-out).
 
-Before the hard work on a new part, ask the user: is it a manufactured part, symmetric \
-(about which axis), with equal corner radii? And ask for caliper measurements (width, \
-length, height, and how high the widest section is). The photo is a clue, not the truth: \
-perspective pushes edges that stand above the paper outward (more on the side away from the \
-camera), so a symmetric part can look asymmetric. For a symmetric part, set symmetry.
+Before the hard work on a new part, ask the user: manufactured? symmetric (which axis)? equal \
+corner radii? caliper width/length/height? The photo is a clue, not the truth: parallax pushes \
+raised edges outward, so a symmetric part can look asymmetric (then set symmetry).
 
-Loop: ptoo_open (an image, or a .ptoo.json project; an image with a project next to it opens \
-the project; a new image runs the AI, method "ai" with no clicks, or the photo segmentation \
-with an ai_fallback warning when the model is not available) -> read the summary -> ptoo_view to look at the outline over the photo (cyan = \
-the outline that will be saved, thin red = the segmentation, orange = unsupported stretches) \
--> adjust with ptoo_run (parameters; ptoo_describe_params lists them), ptoo_edit (nodes), \
-ptoo_rotate, ptoo_ai_points -> ptoo_save. Nothing is written to disk until ptoo_save (or \
-ptoo_batch with save=true).
+Loop: ptoo_open -> ptoo_view -> ptoo_run (params, rot_deg, ai_points) / ptoo_edit (nodes) -> \
+ptoo_view -> ptoo_save. Nothing is written before ptoo_save. A new image runs the AI with no \
+clicks (photo segmentation with an ai_fallback warning when the model is unavailable).
 
-Judge a result by the summary: contains must stay >= 0.99 (fraction of the segmented part \
-inside the pocket), max_cut_mm (how deep the pocket cuts into the part as the photo shows it, \
-before symmetry; cut_ok = <= 0.3 mm) is the number that says whether the part fits, clearance \
-(pocket - part) should be small and positive, fewer beziers is better. min_dist_mm is the main lever: SMALLER = tighter pocket that contains more. Always \
-look (ptoo_view, region to zoom in) before saving: the numbers are measured against the \
-segmented part, so they stay good when the segmentation itself missed a piece of the part \
-(a shiny connector, a light side, a thin tab) or followed a shadow. With symmetry on, look \
-at both sides on the raw photo (what=photo): the mirrored outline can cut one side; keep \
-that cut only if a measurement agrees.
+Judge by `ok` (contains >= 0.99 and max_cut_mm <= 0.3) and look before saving: the numbers are \
+measured against the segmentation, blind to what it missed (shiny connector, light side, thin \
+tab) or a shadow it took. cyan = outline saved, thin red = segmentation, orange = unsupported \
+stretch. min_dist_mm is the main lever: smaller = tighter, more nodes. With symmetry, check \
+both sides on what=photo.
 
-Coordinates are mm with Y UP (the photo is at y <= 0), in the frame the outline is drawn in \
-(after level and rotation); ptoo_view prints the mapping. Node numbers in ptoo_view are the \
-`i` of ptoo_edit; insert, delete and straighten renumber them (the reply says so). If the \
-segmentation misses the part (light, grey or shiny part on the white paper, only a piece of \
-it detected), use method "ai" (ptoo_ai_points; [] first, then clicks spread over the part, \
-also on thin tabs the model left out); ptoo_view draws the clicks.\
+Coordinates: mm, Y up (photo at y <= 0), the frame of ptoo_view. Node numbers in ptoo_view are \
+the `i` of ptoo_edit; insert/delete/straighten renumber them.\
 """
-
-
-def _warn(code, message):
-    """Um aviso do próprio servidor, no formato dos avisos do resumo."""
-    return {"code": code, "message": message, "hint": HINTS[code]}
-
-
-def run_start(ses, changes=None):
-    """Roda uma imagem nova na predefinição inicial (a IA). Sem o modelo (sem rede na 1ª
-    vez), roda a reserva (a foto) e devolve o aviso. Devolve (estado, aviso ou None)."""
-    changes = changes or {}
-    try:
-        return ses.run({**PS.preset_params(PS.START_PRESET), **changes}), None
-    except SessionError as e:
-        if e.code != "ai_model_unavailable":
-            raise
-        st = ses.run({**PS.preset_params(PS.FALLBACK_PRESET), **changes})
-        return st, _warn("ai_fallback", f"AI model unavailable ({e.message}); ran the photo "
-                                        "segmentation instead.")
 
 
 class ToolError(Exception):
@@ -172,9 +130,8 @@ def _dumps(obj):
 
 
 def _changed_params(params_json):
-    """Só os parâmetros diferentes dos defaults (o resumo não repete os 20 campos). Os
-    cliques da IA ficam fora: vão no bloco `ai`, já no referencial da tela (aqui viriam
-    no da segmentação, sem o giro, e sobrariam depois de voltar ao método foto)."""
+    """Só os parâmetros diferentes dos defaults. Os cliques da IA ficam fora: vão no bloco
+    `ai`, já no referencial da tela."""
     base = Params().to_json()
     return {k: v for k, v in params_json.items() if k != "ai_points" and base.get(k) != v}
 
@@ -188,85 +145,64 @@ def outline_bbox(state):
     return [min(xs), min(ys), max(xs), max(ys)]
 
 
-def summary(state, nodes=False):
-    """O resumo que rodar/editar devolvem: o que o agente precisa para julgar e decidir."""
-    m = state["metrics"]
-    met = {"mode": m["mode"], "beziers": m["beziers"], "part_mm": _r(m["obj_mm"]),
-           "contains": _r(m["contain"], 4)}
-    if "pocket_mm" in m:
-        met["pocket_mm"] = _r(m["pocket_mm"])
-        met["clearance_mm"] = _r(m["clearance_mm"])
+def metrics_doc(m):
+    """As métricas que decidem, curtas: `ok` = contém ≥ 0,99 e corte ≤ 0,3 mm."""
+    doc = {"ok": bool(m["contain"] >= CONTAIN_COVERAGE
+                      and m.get("max_cut_mm", 0.0) <= MAX_CUT_WARN_MM),
+           "contains": _r(m["contain"], 4), "max_cut_mm": _r(m.get("max_cut_mm"), 2),
+           "part_mm": _r(m["obj_mm"]), "pocket_mm": _r(m.get("pocket_mm")),
+           "clearance_mm": _r(m.get("clearance_mm")), "beziers": m["beziers"]}
     if "firm_frac" in m:
-        met["firm_edge"] = _r(m["firm_frac"], 2)
+        doc["firm_edge"] = _r(m["firm_frac"], 2)
     if "shape" in m:
-        met["shape"] = _r(m["shape"], 2) if m["shape"] else "fallback"
-    if m["mode"] == "pocket":
-        met["contains_ok"] = bool(m["contain"] >= PS.CONTAIN_COVERAGE)
-    if "max_cut_mm" in m:
-        met["max_cut_mm"] = _r(m["max_cut_mm"], 2)
-        met["cut_ok"] = bool(m["max_cut_mm"] <= PS.MAX_CUT_WARN_MM)
-    warnings = []
-    for n in state["notices"]:
-        w = {"code": n["code"], "message": n["message"]}
-        if n["code"] in HINTS:
-            w["hint"] = HINTS[n["code"]]
-        warnings.append(w)
-    doc = {"name": state["name"], "image": state["image"], "project": state["project"],
-           "params": _changed_params(state["params"]), "metrics": met,
-           "warnings": warnings, "bbox_mm": _r(outline_bbox(state) or [], 1),
-           "nodes": len(state["nodes"]),
-           "edited": state["edited"], "can_undo": state["can_undo"],
-           "rot_deg": _r(state["edits"].get("rot_deg", 0.0), 3)}
-    if state.get("can_redo"):
-        doc["can_redo"] = True
-    # pins e retas da curva CORRENTE (um `move` já conta; os `edits` do run só mudam no
-    # próximo run); pin que não caiu num nó (extra_pins) segue valendo e conta também
+        doc["shape"] = _r(m["shape"], 2) if m["shape"] else "fallback"
+    return {k: v for k, v in doc.items() if v is not None}
+
+
+def summary(state, nodes=False, hinted=None):
+    """O resumo que rodar/editar devolvem: o que o agente precisa para julgar e decidir.
+    `hinted` = códigos cuja dica já foi dada nesta conexão (o conjunto é atualizado)."""
+    doc = {**metrics_doc(state["metrics"]), "nodes": len(state["nodes"]),
+           "bbox_mm": _r(outline_bbox(state) or [], 1)}
+    params = _changed_params(state["params"])
+    if params:
+        doc["params"] = params
+    rot = state["edits"].get("rot_deg", 0.0)
+    if rot:
+        doc["rot_deg"] = _r(rot, 3)
+    # pins e retas da curva CORRENTE (um `move` já conta); pin fora de nó conta também
     pins = len(state["pinned"]) + len(state.get("extra_pins") or [])
     if pins:
         doc["pins"] = pins
     if state["lines"]:
         doc["lines"] = len(state["lines"])
-    if state.get("ai") and state["params"].get("method") == "ai":
-        doc["ai"] = {"prompt": state["ai"].get("prompt"), "score": _r(state["ai"].get("score"), 3),
-                     "points": _r(state.get("ai_points") or [], 2)}
-        if state["ai"].get("rescued"):      # F9.2: lados da caixa crescidos pela diferença ao papel
-            doc["ai"]["rescued"] = list(state["ai"]["rescued"])
-        if state["ai"].get("appendages"):   # F9.3: saliências finas confirmadas pelo modelo
-            doc["ai"]["appendages"] = state["ai"]["appendages"]
+    if state["edited"]:
+        doc["edited"] = True
+    ai = state.get("ai")
+    if ai and state["params"].get("method") == "ai":
+        blk = {"score": _r(ai.get("score"), 3)}
+        if state.get("ai_points"):
+            blk["points"] = _r(state["ai_points"], 2)
+        for k in ("rescued", "appendages"):       # caixa resgatada / saliências finas achadas
+            if ai.get(k):
+                blk[k] = list(ai[k]) if k == "rescued" else ai[k]
+        doc["ai"] = blk
+    warnings = []
+    for n in state["notices"]:
+        w = {"code": n["code"], "message": n["message"]}
+        if n["code"] in HINTS and (hinted is None or n["code"] not in hinted):
+            w["hint"] = HINTS[n["code"]]
+            if hinted is not None:
+                hinted.add(n["code"])
+        warnings.append(w)
+    if warnings:
+        doc["warnings"] = warnings
     if nodes:
         pinned, lines = set(state["pinned"]), set(state["lines"])
-        doc["node_list"] = [{"i": i, "xy": _r(p, 2), **({"pinned": True} if i in pinned else {}),
-                             **({"line_to_next": True} if i in lines else {})}
+        doc["node_list"] = [[i, *_r(p, 2)] + (["pin"] if i in pinned else [])
+                            + (["line"] if i in lines else [])
                             for i, p in enumerate(state["nodes"])]
     return doc
-
-
-def _params_spec():
-    """A especificação do painel, enxuta para o agente: campo, rótulo, tipo, faixa, ajuda."""
-    spec = PS.ui_spec()
-    fields = []
-    for g in spec["groups"]:
-        for f in g["fields"]:
-            d = {"key": f["key"], "label": f["label"], "group": g["label"], "kind": f["kind"],
-                 "default": spec["defaults"].get(f["key"])}
-            for k in ("choices", "min", "max", "step", "method", "help"):
-                if k in f:
-                    d[k] = ([c[0] for c in f[k]] if k == "choices" else f[k])
-            fields.append(d)
-    presets = [{"id": p["id"], "label": p["label"], "params": p["params"], "help": p.get("help")}
-               for p in spec["presets"]]
-    return {"fields": fields, "presets": presets, "start_preset": spec["start_preset"],
-            "contain_limit": spec["contain_limit"],
-            "note": "`method` on a field = the image methods it applies to. ptoo_run params "
-                    "are partial: only the keys given change."}
-
-
-def _preset(pid):
-    try:
-        return PS.preset_params(pid)
-    except (KeyError, ValueError):
-        ids = ", ".join(p["id"] for p in PS.PRESETS)
-        raise ToolError(f"unknown preset {pid!r}; one of: {ids}") from None
 
 
 def _obj(args, key):
@@ -274,6 +210,29 @@ def _obj(args, key):
     if v is not None and not isinstance(v, dict):
         raise ToolError(f"{key} must be an object")
     return v or {}
+
+
+def params_schema():
+    """Esquema JSON dos parâmetros (parciais) a partir de panel.FIELDS: o agente sabe o que
+    pode mudar sem uma chamada a mais. Default, faixa e escolhas vêm da mesma fonte do app."""
+    defaults = Params().to_json()
+    props = {}
+    for f in panel.FIELDS:
+        d = {"number": {"type": "number"}, "bool": {"type": "boolean"},
+             "text": {"type": "string"}}.get(f["kind"], {})
+        if f["kind"] == "choice":
+            d = {"enum": [c[0] for c in f["choices"]]}
+        for k in ("min", "max"):
+            if k in f:
+                d["minimum" if k == "min" else "maximum"] = f[k]
+        d["default"] = defaults[f["key"]]
+        text = f["help"].split(". ")[0].rstrip(".")
+        if f.get("method"):
+            text += f" [{'/'.join(f['method'])}]"
+        d["description"] = text
+        props[f["key"]] = d
+    return {"type": "object", "properties": props, "additionalProperties": False,
+            "description": "partial: only the keys given change"}
 
 
 # ---------------------------------------------------------------------------- imagem
@@ -488,19 +447,15 @@ def _batch_files(args):
     if folder:
         if not os.path.isdir(folder):
             raise ToolError(f"not a folder: {folder}")
-        out = []
-        for f in sorted(os.listdir(folder)):
-            full = os.path.join(folder, f)
-            if (os.path.isfile(full) and os.path.splitext(f)[1].lower() in IMAGE_EXTS
-                    and not f.startswith("_overlay_")):
-                out.append(full)
-        return out
+        return [os.path.join(folder, f) for f in sorted(os.listdir(folder))
+                if os.path.isfile(os.path.join(folder, f))
+                and os.path.splitext(f)[1].lower() in IMAGE_EXTS
+                and not f.startswith("_overlay_")]
     if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
         raise ToolError("paths must be a list of file paths")
     out = []
     for p in paths:                                  # aceita padrões (*.jpg)
-        hits = sorted(glob.glob(p)) if any(c in p for c in "*?[") else [p]
-        out.extend(hits)
+        out.extend(sorted(glob.glob(p)) if any(c in p for c in "*?[") else [p])
     return out
 
 
@@ -508,120 +463,84 @@ def run_batch(args):
     files = _batch_files(args)
     if not files:
         raise ToolError("no images found")
-    preset = args.get("preset")
     changes = _obj(args, "params")
-    base = {**(_preset(preset) if preset else {}), **changes}
     save = bool(args.get("save", False))
     folder = args.get("folder")
     rows = []
     for path in files:
         path = os.path.normpath(path)
-        # com folder, a pasta vai uma vez no topo e a linha leva só o nome (F7.3)
+        # com folder, a pasta vai uma vez no topo e a linha leva só o nome
         row = {"file": os.path.basename(path) if folder else path}
         ses = Session()
         try:
-            got = ses.open_path(path)
-            fallback = None
-            if got["kind"] == "project":
-                row["opened"] = "project"
-                st = ses.run(ses.result.params.replace(**base)) if base else got["state"]
-            else:
-                row["opened"] = "image"
-                if preset or changes:
-                    st = ses.run(base)
-                else:
-                    st, fallback = run_start(ses)
-            sm = summary(st)
-            row.update({"ok": True, **sm["metrics"],
-                        "warnings": [w["code"] for w in sm["warnings"]] +
-                                    (["ai_fallback"] if fallback else [])})
-            if save:                     # o SVG; check image e projeto têm nomes fixos
+            kind, st = ses.load(path, changes)
+            if kind == "project":
+                row["project"] = True
+            row.update(metrics_doc(st["metrics"]))
+            codes = [n["code"] for n in st["notices"]]
+            if codes:
+                row["warnings"] = codes
+            if save:
                 row["saved"] = os.path.normpath(ses.save()["path"])
         except SessionError as e:
-            row.update({"ok": False, "error": e.code, "message": e.message})
-        except (TypeError, ValueError) as e:
-            row.update({"ok": False, "error": "bad_params", "message": str(e)})
+            row.update({"ok": False, "error": f"{e.code}: {e.message}"})
         rows.append(row)
-    bad = [r["file"] for r in rows
-           if not r["ok"] or not r.get("contains_ok", True) or r.get("warnings")]
-    doc = {"count": len(rows), "saved": save, "rows": rows, "needs_attention": bad}
+    doc = {"count": len(rows), "rows": rows,
+           "needs_attention": [r["file"] for r in rows if not r["ok"] or r.get("warnings")]}
     if folder:
         doc = {"folder": os.path.normpath(folder), **doc}
     return doc
 
 
 # ---------------------------------------------------------------------------- ferramentas
-_XY = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2,
-       "description": "[x_mm, y_mm] (Y up)"}
-_PARAMS = {"type": "object", "description": "partial parameters (ptoo_describe_params); "
-                                             "only the keys given change"}
+_XY = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+_PARAMS_REF = {"type": "object", "description": "partial parameters, same keys as ptoo_run"}
+_RO = {"readOnlyHint": True, "openWorldHint": False}
 
 TOOLS = [
     {"name": "ptoo_open",
-     "title": "Open a photo, scan or project",
-     "description": "Open an image of a part on the calibration base (photo or pen-trace scan) "
-                    "or a .ptoo.json project, and run it. An image with a project next to it "
-                    "opens the project (its parameters and edits). A new image runs on the "
-                    "app's start preset unless preset/params are given. Returns the summary.",
+     "description": "Open and run an image of a part on the base (photo or pen-trace scan) or a "
+                    ".ptoo.json project. An image with a project next to it opens the project; "
+                    "params are applied on top. Returns the summary.",
      "inputSchema": {"type": "object", "properties": {
-         "path": {"type": "string", "description": "absolute path of the image or project"},
-         "preset": {"type": "string", "description": "preset id (new image only)"},
-         "params": _PARAMS},
+         "path": {"type": "string", "description": "absolute path"},
+         "params": _PARAMS_REF},
          "required": ["path"], "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "openWorldHint": False}},
-    {"name": "ptoo_describe_params",
-     "title": "Describe parameters and presets",
-     "description": "Every parameter (key, label, kind, range or choices, default, which image "
-                    "methods it applies to, what it does) and the presets.",
-     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}},
-    {"name": "ptoo_status",
-     "title": "Current summary (and nodes)",
-     "description": "The summary of the open outline; nodes=true adds the node list (index, "
-                    "position in mm, pinned, straight line to the next node).",
-     "inputSchema": {"type": "object", "properties": {
-         "nodes": {"type": "boolean", "default": False}}, "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}},
+     "annotations": _RO},
     {"name": "ptoo_run",
-     "title": "Re-run with new parameters",
-     "description": "Re-run the detection with changed parameters (partial: only the keys "
-                    "given change; preset = start from that preset instead of the current "
-                    "parameters). Pins and fixed segments are re-applied; free node edits are "
-                    "lost. Returns the summary.",
+     "description": "Re-run the open image. All optional: params (partial), rot_deg (absolute "
+                    "manual rotation, + = counter-clockwise), ai_points ([x, y, 1 part | 0 not "
+                    "part] in the ptoo_view frame; switches to method ai; [] = automatic), "
+                    "clear_pins (drop pins and fixed lines). Pins and fixed lines are kept "
+                    "otherwise; free node edits are lost. No arguments = the current summary.",
      "inputSchema": {"type": "object", "properties": {
-         "params": _PARAMS,
-         "preset": {"type": "string", "description": "preset id to start from"}},
+         "params": params_schema(),
+         "rot_deg": {"type": "number"},
+         "ai_points": {"type": "array", "items": {"type": "array", "items": {"type": "number"},
+                                                  "minItems": 2, "maxItems": 3}},
+         "clear_pins": {"type": "boolean"}},
          "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "openWorldHint": False}},
+     "annotations": {**_RO, "openWorldHint": True}},
     {"name": "ptoo_view",
-     "title": "Look at the outline over the photo",
-     "description": "An image of the outline over the rectified photo (what=check, the same "
-                    "as the saved check image, with numbered nodes and a mm grid), the raw "
-                    "segmentation (mask) or the photo alone. Framed on the part by default "
-                    "(whole=true: the whole photo); region=[x0,y0,x1,y1] in mm zooms in (up "
-                    "to 8x the photo's pixels; the summary's bbox_mm says where the part is). "
-                    "The text gives the px <-> mm mapping.",
+     "description": "JPEG of the outline over the rectified photo (what=check: numbered nodes, "
+                    "mm grid), the raw segmentation (mask) or the photo alone. Framed on the "
+                    "part; region=[x0,y0,x1,y1] mm zooms in (up to 8x), whole=true shows the "
+                    "whole photo. The text gives the px <-> mm mapping.",
      "inputSchema": {"type": "object", "properties": {
          "what": {"type": "string", "enum": ["check", "mask", "photo"], "default": "check"},
-         "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4,
-                    "description": "[x0, y0, x1, y1] mm, Y up; omit for the whole photo"},
+         "region": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+         "whole": {"type": "boolean", "default": False},
          "max_px": {"type": "integer", "default": VIEW_MAX_PX, "minimum": 128,
-                    "maximum": VIEW_LIMIT_PX, "description": "longest side of the image"},
-         "nodes": {"type": "boolean", "default": True, "description": "draw node numbers"},
-         "whole": {"type": "boolean", "default": False, "description": "the whole photo"},
-         "grid": {"type": "boolean", "default": True, "description": "draw the mm grid"}},
+                    "maximum": VIEW_LIMIT_PX}},
          "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}},
+     "annotations": {**_RO, "idempotentHint": True}},
     {"name": "ptoo_edit",
-     "title": "Edit the outline nodes",
-     "description": "One edit of the outline, in mm (Y up); node indexes as in ptoo_view / "
-                    "ptoo_status nodes=true. ops: move {i, xy} (the node becomes a pin), "
-                    "insert {segment, xy} (new node on the segment from node `segment` to the "
-                    "next), delete {i}, straighten {i, j} (straight fixed line between two "
-                    "nodes), toggle_pin {i}, handle {i, side: in|out, xy}, align {sel, axis: "
-                    "vertical|horizontal}, move_selection {sel, xy: delta}, mirror {keep: "
-                    "low|high} (needs symmetry), reset, undo, redo. Pins and straight lines "
-                    "survive a re-run; other free edits do not.",
+     "description": "One node edit, mm, Y up, indexes as in ptoo_view. move {i, xy} (node "
+                    "becomes a pin) | insert {segment, xy} (on the segment from node `segment` "
+                    "to the next) | delete {i} | straighten {i, j} (fixed straight line) | "
+                    "toggle_pin {i} | handle {i, side, xy} | align {sel, axis} | "
+                    "move_selection {sel, xy: delta} | mirror {keep: low|high} (needs symmetry) "
+                    "| reset | undo | redo. Pins and straight lines survive a re-run.",
      "inputSchema": {"type": "object", "properties": {
          "op": {"type": "string", "enum": list(Session.EDIT_OPS)},
          "i": {"type": "integer"}, "j": {"type": "integer"}, "segment": {"type": "integer"},
@@ -630,57 +549,27 @@ TOOLS = [
          "axis": {"type": "string", "enum": ["vertical", "horizontal"]},
          "keep": {"type": "string", "enum": ["low", "high"]}},
          "required": ["op"], "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "openWorldHint": False}},
-    {"name": "ptoo_rotate",
-     "title": "Rotate the photo with the part",
-     "description": "Absolute manual rotation in degrees (+ = counter-clockwise) of the photo "
-                    "with the part, for a part lying slightly crooked; pins and fixed segments "
-                    "turn with it. Returns the summary.",
-     "inputSchema": {"type": "object", "properties": {"deg": {"type": "number"}},
-                     "required": ["deg"], "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}},
-    {"name": "ptoo_ai_points",
-     "title": "Guide the AI segmentation",
-     "description": "Switch to the AI method and guide it with points [x_mm, y_mm, label] "
-                    "(label 1 = part, 0 = not part, e.g. a shadow) in the frame of ptoo_view. "
-                    "Several spots spread over the part work better than one in the middle. "
-                    "[] = automatic box. The model (~45 MB) is downloaded on first use.",
-     "inputSchema": {"type": "object", "properties": {
-         "points": {"type": "array", "items": {"type": "array", "items": {"type": "number"},
-                                                "minItems": 2, "maxItems": 3}},
-         "params": _PARAMS},
-         "required": ["points"], "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "openWorldHint": True}},
-    {"name": "ptoo_clear_constraints",
-     "title": "Drop pins and fixed segments",
-     "description": "Drop every pin and fixed segment (the rotation stays) and re-fit.",
-     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-     "annotations": {"readOnlyHint": True, "idempotentHint": True, "openWorldHint": False}},
+     "annotations": _RO},
+    {"name": "ptoo_status",
+     "description": "The summary of the open outline, plus the paths; nodes=true adds "
+                    "node_list rows [i, x, y, \"pin\"?, \"line\"? (straight to the next)].",
+     "inputSchema": {"type": "object", "properties": {"nodes": {"type": "boolean"}},
+                     "additionalProperties": False},
+     "annotations": {**_RO, "idempotentHint": True}},
     {"name": "ptoo_save",
-     "title": "Save the SVG, check image and project",
-     "description": "Write the current outline: the SVG (default: next to the image), the check "
-                    "image _overlay_<name>.png next to it and the .ptoo.json project (next to "
-                    "the image). Overwrites those files.",
-     "inputSchema": {"type": "object", "properties": {
-         "svg_path": {"type": "string", "description": "where the SVG goes (default: next "
-                                                       "to the image)"},
-         "project": {"type": "boolean", "default": True},
-         "overlay": {"type": "boolean", "default": True}},
-         "additionalProperties": False},
+     "description": "Write the current outline: SVG (default: next to the image), check image "
+                    "_overlay_<name>.png and the .ptoo.json project. Overwrites them.",
+     "inputSchema": {"type": "object", "properties": {"svg_path": {"type": "string"}},
+                     "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True,
                      "openWorldHint": False}},
     {"name": "ptoo_batch",
-     "title": "Process many images",
-     "description": "Run every image of a folder (or a list of paths, wildcards allowed) in its "
-                    "own session (the open one is untouched) and return one row each: part, "
-                    "pocket, clearance, contains, beziers, warnings, plus the files that need "
-                    "attention. Images with a project open the project. save=true writes SVG, "
-                    "check image and project for each, like ptoo_save.",
+     "description": "Run every image of a folder (or paths, wildcards allowed), each in its own "
+                    "session (the open one is untouched): one row of metrics each, plus the "
+                    "files that need attention. save=true writes them like ptoo_save.",
      "inputSchema": {"type": "object", "properties": {
-         "folder": {"type": "string"},
-         "paths": {"type": "array", "items": {"type": "string"}},
-         "preset": {"type": "string"}, "params": _PARAMS,
-         "save": {"type": "boolean", "default": False}},
+         "folder": {"type": "string"}, "paths": {"type": "array", "items": {"type": "string"}},
+         "params": _PARAMS_REF, "save": {"type": "boolean", "default": False}},
          "additionalProperties": False},
      "annotations": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}},
 ]
@@ -714,84 +603,80 @@ class McpServer:
         self.session = Session()
         self.initialized = False
         self._code = code_fingerprint()
+        self._hinted = set()          # avisos cuja dica já foi dada nesta conexão
+        self._legend = False          # a legenda da vista vai só na 1ª vez
 
     # ------------------------------------------------------------ ferramentas
     def _text(self, obj, is_error=False):
         return {"content": [{"type": "text", "text": obj if isinstance(obj, str)
                              else _dumps(obj)}], "isError": is_error}
 
+    def _summary(self, st, **kw):
+        return summary(st, hinted=self._hinted, **kw)
+
+    def _paths(self):
+        ses = self.session
+        return {"image": ses.image_path, "project": ses.project_path}
+
     def call_tool(self, name, args):
         ses = self.session
-        if name == "ptoo_describe_params":
-            return self._text(_params_spec())
         if name == "ptoo_batch":
             return self._text(run_batch(args))
         if name == "ptoo_open":
             path = args.get("path")
             if not isinstance(path, str) or not path:
                 raise ToolError("path is required")
-            preset, changes = args.get("preset"), _obj(args, "params")
-            got = ses.open_path(path)
-            if got["kind"] == "project":
-                st = got["state"]
-                if preset or changes:
-                    base = _preset(preset) if preset else {}
-                    st = ses.run(ses.result.params.replace(**base, **changes))
-            elif preset:
-                st = ses.run({**_preset(preset), **changes})
-            else:
-                st, fallback = run_start(ses, changes)
-                doc = {"opened": got["kind"], **summary(st)}
-                if fallback:
-                    doc["warnings"].append(fallback)
-                return self._text(doc)
-            return self._text({"opened": got["kind"], **summary(st)})
+            kind, st = ses.load(path, _obj(args, "params"))
+            return self._text({"opened": kind, **self._paths(), **self._summary(st)})
         if name == "ptoo_status":
-            return self._text(summary(ses.state(), nodes=bool(args.get("nodes"))))
+            return self._text({**self._paths(),
+                               **self._summary(ses.state(), nodes=bool(args.get("nodes")))})
         if name == "ptoo_run":
-            ses._need_result()
-            preset, changes = args.get("preset"), _obj(args, "params")
-            base = (Params.from_json(_preset(preset)) if preset else ses.result.params)
-            return self._text(summary(ses.run(base.replace(**changes))))
+            return self._text(self._summary(self._run(args)))
         if name == "ptoo_view":
             img, info = render_view(ses, args.get("what", "check"), args.get("region"),
-                                    args.get("max_px", VIEW_MAX_PX), args.get("nodes", True),
-                                    bool(args.get("whole", False)), bool(args.get("grid", True)))
+                                    args.get("max_px", VIEW_MAX_PX),
+                                    whole=bool(args.get("whole", False)))
+            if "legend" in info and self._legend:
+                del info["legend"]
+            self._legend = True
             return {"content": [_image_content(img), {"type": "text", "text": _dumps(info)}],
                     "isError": False}
         if name == "ptoo_edit":
             before = len(ses.state()["nodes"]) if ses.result is not None else None
             st = ses.edit(dict(args))
-            doc = summary(st)
+            doc = self._summary(st)
             if before is not None and len(st["nodes"]) != before:
                 if args.get("op") == "insert" and isinstance(args.get("xy"), list):
                     x, y = args["xy"]
                     doc["new_node"] = min(range(len(st["nodes"])), key=lambda k: (
                         st["nodes"][k][0] - x) ** 2 + (st["nodes"][k][1] - y) ** 2)
-                doc["note"] = (f"nodes renumbered ({before} -> {len(st['nodes'])}): look again "
-                               "(ptoo_view or ptoo_status nodes=true) before the next edit by "
-                               "index")
+                doc["note"] = f"nodes renumbered ({before} -> {len(st['nodes'])}): view again"
             return self._text(doc)
-        if name == "ptoo_rotate":
-            return self._text(summary(ses.rotate(args.get("deg"))))
-        if name == "ptoo_ai_points":
-            pts = args.get("points")
-            if not isinstance(pts, list):
-                raise ToolError("points must be a list of [x_mm, y_mm, label]")
-            params = args.get("params")
-            if params is not None:
-                ses._need_result()
-                params = ses.result.params.replace(**_obj(args, "params"))
-            return self._text(summary(ses.set_ai_points(pts, params)))
-        if name == "ptoo_clear_constraints":
-            return self._text(summary(ses.clear_constraints()))
         if name == "ptoo_save":
             ses._need_result()
-            svg_path = args.get("svg_path")
-            info = ses.save(svg_path, project=args.get("project", True),
-                            overlay=args.get("overlay", True))
-            return self._text({"saved": info, "metrics": summary(ses.state())["metrics"]})
+            info = ses.save(args.get("svg_path"))
+            return self._text({"saved": info, **metrics_doc(ses.metrics())})
         raise KeyError(name)                                     # pragma: no cover
+
+    def _run(self, args):
+        """ptoo_run: parâmetros, cliques da IA, soltar pins e giro, nessa ordem (cada um é
+        um run; os estágios que não mudam vêm do cache)."""
+        ses = self.session
+        ses._need_result()
+        changes, pts = _obj(args, "params"), args.get("ai_points")
+        st = None
+        if pts is not None:
+            if not isinstance(pts, list):
+                raise ToolError("ai_points must be a list of [x_mm, y_mm, label]")
+            st = ses.set_ai_points(pts, ses.result.params.replace(**changes))
+        elif changes:
+            st = ses.run(ses.result.params.replace(**changes))
+        if args.get("clear_pins"):
+            st = ses.clear_constraints()
+        if args.get("rot_deg") is not None:
+            st = ses.rotate(args["rot_deg"])
+        return st or ses.state()
 
     def _tools_call(self, params):
         name = params.get("name")
@@ -808,9 +693,10 @@ class McpServer:
             result = self._text(f"bad_request: {e}", is_error=True)
         except (TypeError, ValueError) as e:
             result = self._text(f"bad_params: {e}", is_error=True)
-        if code_fingerprint() != self._code:              # F9.4: código editado depois de subir
+        if code_fingerprint() != self._code:              # código editado depois de subir
             result["content"].append({"type": "text", "text": STALE_CODE})
         return result
+
 
     # ------------------------------------------------------------ protocolo
     def handle(self, msg):

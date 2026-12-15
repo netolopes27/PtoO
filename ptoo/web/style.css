@@ -92,7 +92,11 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
 .edit-status { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 2px 8px;
   border-radius: 3px; background: rgba(0,0,0,.65); color: var(--text);
   font-variant-numeric: tabular-nums; pointer-events: none; }
-#view.tool-select, #view.tool-insert, #view.tool-measure, #view.tool-ai { cursor: crosshair; }
+#view.tool-select, #view.tool-insert, #view.tool-measure, #view.tool-ai,
+#view.tool-hole { cursor: crosshair; }
+#curve .hole { fill: rgba(0, 128, 255, 0.25); stroke: #0080ff; stroke-width: 2;
+               vector-effect: non-scaling-stroke; }
+#curve .hole-cross { stroke: #0080ff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 #view.pan-ready { cursor: grab; }
 #view.panning { cursor: grabbing; }
 #curve .node { fill: #fff; stroke: #000; vector-effect: non-scaling-stroke; stroke-width: 1; }

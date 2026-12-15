@@ -1,7 +1,9 @@
 // =============================================================================
 // editor.js — editor de nós do app (F3, design.md §App web)
 // -----------------------------------------------------------------------------
-// Ferramentas: Select (V), Insert node (P), Measure (M). Seleção por clique
+// Ferramentas: Select (V), Insert node (P), Measure (M), Holes (H: furos de
+// parafuso — clique põe um, centrado no círculo da foto; clique num furo o tira;
+// arrastar o move). Seleção por clique
 // (Shift soma) e por retângulo; arrastar nós e alças de Bézier; Del exclui; setas
 // empurram (Shift = 1 mm); Ctrl+Z / Ctrl+Shift+Z; Esc cancela; espaço+arrastar ou
 // botão do meio movem a vista; duplo clique num nó (ou K) fixa/solta.
@@ -164,6 +166,13 @@ export function createEditor(host) {
                    width: Math.abs(a[0] - b[0]), height: Math.abs(a[1] - b[1]),
                    class: "sel-rect" });
     }
+    // furos de parafuso: círculo (diâmetro do corte) e cruz no centro
+    holesShown().forEach((h) => {
+      const q = toPx(h), r = h[2] / 2 / mmpp(), c = Math.min(r * 0.6, 8 * k);
+      el("circle", { cx: q[0], cy: q[1], r, class: "hole" });
+      el("path", { d: `M${q[0] - c},${q[1]}H${q[0] + c}M${q[0]},${q[1] - c}V${q[1] + c}`,
+                   class: "hole-cross" });
+    });
     // cliques da IA (F6.3): verde = peça, vermelho = não é peça
     if (s.params && s.params.method === "ai") {
       for (const p of s.ai_points || []) {
@@ -196,6 +205,12 @@ export function createEditor(host) {
 
   function statusText(curve) {
     const s = st();
+    if (ed.tool === "hole") {
+      const n = (s.holes || []).length;
+      return `Holes: click a hole on the photo to add one (Ø ${host.holeDiameter()} mm, ` +
+             `snaps to the circle) · drag to move · click a hole to remove it · ` +
+             `${n} hole${n === 1 ? "" : "s"}`;
+    }
     if (ed.tool === "ai") {
       const n = (s.ai_points || []).length;
       const how = s.ai ? (s.ai.prompt === "box" ? "automatic box" : `${n} click${n === 1 ? "" : "s"}`) : "";
@@ -238,6 +253,38 @@ export function createEditor(host) {
     return best;
   }
 
+  // ---------------------------------------------------------------- furos
+  function holesShown() {
+    const hs = (st().holes || []).map((h) => [...h]);
+    const d = ed.drag;
+    if (d && d.kind === "hole" && d.moved) hs[d.k] = [d.xy[0], d.xy[1], hs[d.k][2]];
+    return hs;
+  }
+
+  function hitHole(mm) {
+    let best = null;
+    (st().holes || []).forEach((h, k) => {
+      const dist = Math.hypot(h[0] - mm[0], h[1] - mm[1]);
+      if ((dist <= h[2] / 2 || screenDistMm(h, mm) <= HIT_PX) && (!best || dist < best.dist)) {
+        best = { k, dist };
+      }
+    });
+    return best;
+  }
+
+  function holeUp(d) {
+    const hs = (st().holes || []).map((h) => [...h]);
+    if (d.k === undefined) {
+      const dia = host.holeDiameter();
+      if (!(dia > 0 && dia <= 50)) return host.notify("Set the hole diameter first (mm).", "info", 4000);
+      hs.push([d.start[0], d.start[1], dia]);
+      return send({ op: "holes", holes: hs, snap: [hs.length - 1] }, keepSel());  // só o novo
+    }
+    if (!d.moved) hs.splice(d.k, 1);
+    else hs[d.k] = [d.xy[0], d.xy[1], hs[d.k][2]];
+    return send({ op: "holes", holes: hs }, keepSel());
+  }
+
   // ---------------------------------------------------------------- ponteiro
   function aiClick(mm, exclude) {
     // clique perto de um ponto existente o remove; senão acrescenta (Alt = não é peça)
@@ -255,6 +302,11 @@ export function createEditor(host) {
     }
     if (!hasCurve() || e.button !== 0 || ed.space) return false;
     const mm = eventMm(e);
+    if (ed.tool === "hole") {
+      const hit = hitHole(mm);
+      ed.drag = { kind: "hole", k: hit ? hit.k : undefined, start: mm, xy: mm, moved: false };
+      return true;
+    }
     const curve = baseCurve();
     if (ed.tool === "measure") {
       const a = snap(mm, curve, e);
@@ -313,6 +365,15 @@ export function createEditor(host) {
     if (!d) return false;
     if (d.kind === "ai") return true;
     const mm = eventMm(e);
+    if (d.kind === "hole") {
+      if (d.k === undefined) return true;
+      if (!d.moved && screenDistMm(mm, d.start) < DRAG_PX) return true;
+      const h = st().holes[d.k];
+      d.moved = true;
+      d.xy = [h[0] + mm[0] - d.start[0], h[1] + mm[1] - d.start[1]];
+      draw();
+      return true;
+    }
     if (d.kind === "measure") {
       ed.measure.b = snap(mm, baseCurve(), e);
       draw();
@@ -363,6 +424,7 @@ export function createEditor(host) {
     if (!d) return false;
     ed.drag = null;
     if (d.kind === "ai") { aiClick(d.mm, d.exclude); return true; }
+    if (d.kind === "hole") { holeUp(d); return true; }
     if (d.kind === "measure") { draw(); return true; }
     if (d.kind === "rect") {
       if (!d.moved) { if (!d.add) ed.sel.clear(); draw(); return true; }
@@ -491,6 +553,7 @@ export function createEditor(host) {
       case "v": cmd.tool("select"); return true;
       case "p": cmd.tool("insert"); return true;
       case "m": cmd.tool("measure"); return true;
+      case "h": cmd.tool("hole"); return true;
       case "a":
         if (st() && st().params.method === "ai") { cmd.tool("ai"); return true; }
         return false;

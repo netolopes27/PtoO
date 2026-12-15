@@ -7,6 +7,7 @@
 #   - os parâmetros completos (Params) e as restrições (giro, pins, segmentos fixos);
 #   - a curva editada, quando houver (inclui as edições livres: abrir o projeto
 #     mostra exatamente a curva que estava na tela quando ele foi salvo);
+#   - os furos de parafuso [x, y, d], no referencial da segmentação (seguem um giro);
 #   - o SVG gravado junto e as métricas dele (referência para quem só lê o arquivo,
 #     ex.: um agente via MCP);
 #   - o formato e a versão (um projeto mais novo que este código é recusado).
@@ -18,6 +19,7 @@ import math
 import os
 from dataclasses import dataclass
 
+from ptoo import holes as H
 from ptoo.pipeline import Edits, Params
 
 FORMAT = "ptoo-project"
@@ -66,11 +68,14 @@ class Project:
     free_edits: int = 0
     svg: str | None = None      # caminho absoluto do SVG gravado com o projeto
     metrics: dict | None = None
+    holes: tuple = ()           # ((x, y, d), …) mm, referencial da segmentação
 
     def to_json(self, base_dir):
         doc = {"format": FORMAT, "version": VERSION, "name": self.name,
                "image": _rel(self.image, base_dir), "params": self.params.to_json(),
                "edits": self.edits.to_json()}
+        if self.holes:
+            doc["holes"] = [[round(x, 4), round(y, 4), d] for x, y, d in self.holes]
         if self.curve is not None:
             doc["curve"] = self.curve
             doc["free_edits"] = int(self.free_edits)
@@ -105,7 +110,8 @@ class Project:
                        name=str(doc.get("name") or os.path.splitext(os.path.basename(image))[0]),
                        params=params, edits=edits, curve=curve,
                        free_edits=int(doc.get("free_edits", 0)),
-                       svg=_abs(svg, base_dir) if svg else None, metrics=doc.get("metrics"))
+                       svg=_abs(svg, base_dir) if svg else None, metrics=doc.get("metrics"),
+                       holes=H.parse(doc.get("holes") or []))
         except (KeyError, TypeError, ValueError) as exc:
             raise ProjectError("bad_project", f"{where}: {exc}") from None
 

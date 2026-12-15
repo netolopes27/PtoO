@@ -43,9 +43,10 @@ aviso; estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflad
 assimétrico): encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida,
 resolve `z`. Medida contra o Pi: placa (85 × 56), pontas e alturas dos conectores
 (`z_board_mm` no banco). O HD de 2,5" (SFF-8201) dá a escala direto: os 4 furos M3 ficam na
-face de cima (o HD está de costas) e saem 1,3 % (ao longo, 77,6 contra 76,6) e 1,6 % (na
-largura, 62,7 contra 61,72) mais espaçados na foto — a ampliação da paralaxe na altura do HD;
-a silhueta passa a norma em +0,3 a +0,8 mm por lado. Falta a espessura do HD (7 ou 9,5 mm)
+face de cima (o HD está de costas) e saem 1,2–1,7 % (ao longo, 77,5–77,9 contra 76,6) e
+1,4–1,6 % (na largura, 62,6–62,7 contra 61,72) mais espaçados na foto — a ampliação da paralaxe
+na altura do HD (centros pelo `snap` dos furos); o pocket (IA + `shape=rect`) passa a norma em
++0,14 a +0,89 mm por lado. Falta a espessura do HD (7 ou 9,5 mm)
 para fechar a conta. **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
 `samples/` foram recortadas (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552) e a focal do
 EXIF só vale na foto sem recorte.

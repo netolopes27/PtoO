@@ -31,12 +31,16 @@
 
 import os
 
+import cv2
+import numpy as np
+
 from ptoo import diag
 from ptoo import editcore as E
 from ptoo import editcurve as EC
+from ptoo import holes as H
 from ptoo import project as PR
 from ptoo.contour import CONTAIN_COVERAGE
-from ptoo.geom import bbox
+from ptoo.geom import bbox, flatten_beziers
 from ptoo.imageio import decode_image, encode_png, load_image
 from ptoo.pipeline import (Edits, Params, Pipeline, compute_metrics, cut_warning,
                            measure_warnings)
@@ -104,7 +108,7 @@ def _turned_axis(symmetry, rot_deg):
 
 class Session:
     EDIT_OPS = ("move", "move_selection", "align", "insert", "delete", "straighten",
-                "toggle_pin", "handle", "mirror", "reset", "undo", "redo")
+                "toggle_pin", "handle", "mirror", "holes", "reset", "undo", "redo")
 
     def __init__(self):
         self.image_path = None
@@ -112,6 +116,7 @@ class Session:
         self.project_path = None
         self._pipeline = None
         self._result = None
+        self._holes = ()            # furos (x, y, d) no referencial da segmentação
         self._clear_edit_state()
 
     def _clear_edit_state(self):
@@ -120,7 +125,7 @@ class Session:
         self._run_curve = None      # a curva como saiu do último run (ainda não editada)
         self._extra_pins = []       # pins do run que não caíram em nenhum nó
         self._run_notices = []      # avisos da sessão sobre o último run (ex.: ai_fallback)
-        self._undo = []             # [(curve|None, free)]
+        self._undo = []             # [(curve|None, free, holes)]
         self._redo = []
 
     # ------------------------------------------------------------------ abrir
@@ -149,6 +154,7 @@ class Session:
         self.project_path = None
         self._pipeline = Pipeline(img)
         self._result = None
+        self._holes = ()
         self._clear_edit_state()
         h, w = img.shape[:2]
         return {"image": self.image_path, "name": self.name, "size_px": [w, h]}
@@ -184,6 +190,7 @@ class Session:
         if not os.path.isfile(pj.image):
             raise SessionError("image_not_found", f"the project's image is missing: {pj.image}")
         self.open(pj.image, name=pj.name)
+        self._holes = pj.holes
         self.run(pj.params, pj.edits)
         if pj.curve is not None and self._result.cubics:
             self._curve = EC.EditCurve.from_json(pj.curve)
@@ -320,6 +327,8 @@ class Session:
         for msg, data in (measure_warnings(m, r.params) if self._curve else ()):
             notices.append(diag.Notice("pocket_smaller_than_measured", msg, data).to_json())
         cub = self.cubics
+        holes = self.holes()
+        notices += self._hole_notices(holes, cub)
         axis, c, active = self._symmetry()
         doc = {"name": self.name, "image": self.image_path,
                "params": r.params.to_json(), "edits": r.edits.to_json(),
@@ -333,6 +342,7 @@ class Session:
                "pinned": sorted(self._curve.pinned) if self._curve else [],
                "extra_pins": [list(p) for p in self._extra_pins] if self._curve else [],
                "metrics": m, "notices": notices, "edited": bool(self._curve),
+               "holes": [[round(x, 4), round(y, 4), d] for x, y, d in holes],
                "free_edits": self._free, "can_undo": bool(self._undo),
                "can_redo": bool(self._redo),
                "symmetry": {"axis": axis, "c": c, "active": active},
@@ -360,7 +370,7 @@ class Session:
         r = self._result
         flags = (r.humble_report or {}).get("flag_runs_px")
         return encode_png(render_check_overlay(r.rectified, r.mask, self.cubics,
-                                               r.mm_per_px, flags))
+                                               r.mm_per_px, flags, holes=self.holes()))
 
     def default_overlay_path(self, svg_path):
         """`pasta/peça.svg` → `pasta/_overlay_peça.png` (mesmo nome que a CLI usa)."""
@@ -395,8 +405,15 @@ class Session:
             src, dst = (self._undo, self._redo) if kind == "undo" else (self._redo, self._undo)
             if not src:
                 raise SessionError("nothing_to_" + kind, f"nothing to {kind}")
-            dst.append((self._curve, self._free))
-            self._curve, self._free = src.pop()
+            dst.append((self._curve, self._free, self._holes))
+            self._curve, self._free, self._holes = src.pop()
+            return self.state()
+        if kind == "holes":
+            new_holes = self._parse_holes(op)
+            self._undo.append((self._curve, self._free, self._holes))
+            del self._undo[:-HISTORY_MAX]
+            self._redo.clear()
+            self._holes = new_holes
             return self.state()
         if kind == "reset":
             new_curve, free = (self._curve_from_result(self._result)
@@ -407,11 +424,67 @@ class Session:
                 new_curve, free = self._apply(kind, op, self._current_curve())
             except ValueError as exc:
                 raise SessionError("bad_request", str(exc)) from None
-        self._undo.append((self._curve, self._free))
+        self._undo.append((self._curve, self._free, self._holes))
         del self._undo[:-HISTORY_MAX]
         self._redo.clear()
         self._curve, self._free = new_curve, self._free + free if kind != "reset" else 0
         return self.state()
+
+    # ------------------------------------------------------------------ furos
+    def _parse_holes(self, op):
+        """op holes {holes: [[x, y, d]] (tela), snap?} → furos no referencial da
+        segmentação. `snap` (true = todos, ou a lista dos índices) centra o furo no que a
+        foto mostra perto dele."""
+        try:
+            holes = H.parse(op.get("holes"))
+        except ValueError as exc:
+            raise SessionError("bad_request", str(exc)) from None
+        r = self._result
+        snap = op.get("snap", False)
+        if snap is True:
+            which = set(range(len(holes)))
+        elif snap in (False, None):
+            which = set()
+        elif isinstance(snap, list) and all(isinstance(k, int) and not isinstance(k, bool)
+                                            and 0 <= k < len(holes) for k in snap):
+            which = set(snap)
+        else:
+            raise SessionError("bad_request", "snap must be true, false or a list of hole "
+                                              "indexes")
+        mmpp = r.mm_per_px
+        snapped = []
+        for k, (x, y, d) in enumerate(holes):
+            c = (H.snap_px(r.rectified, (x / mmpp, -y / mmpp), d / mmpp,
+                           H.SNAP_SEARCH_MM / mmpp) if k in which else None)
+            snapped.append((c[0] * mmpp, -c[1] * mmpp, d) if c else (x, y, d))
+        holes = snapped
+        out = []
+        for x, y, d in holes:
+            sx, sy = r.display_to_segment_mm((x, y))
+            out.append((float(sx), float(sy), d))
+        return tuple(out)
+
+    def holes(self):
+        """Os furos como se veem (após nível e giro): [(x, y, d)] em mm."""
+        self._need_result()
+        r = self._result
+        return [(*(float(v) for v in r.segment_to_display_mm((x, y))), d)
+                for x, y, d in self._holes]
+
+    def _hole_notices(self, holes, cubics):
+        """Furo que não cabe inteiro dentro do pocket (o corte sairia dele)."""
+        if not holes or not cubics:
+            return []
+        poly = np.asarray(flatten_beziers(cubics), np.float32).reshape(-1, 1, 2)
+        out = []
+        for k, (x, y, d) in enumerate(holes):
+            depth = cv2.pointPolygonTest(poly, (float(x), float(y)), True)
+            if depth < d / 2:
+                out.append(diag.Notice(
+                    "hole_outside_pocket",
+                    f"Hole {k} (diameter {d:g} mm at {x:.2f}, {y:.2f}) is not fully inside "
+                    f"the pocket.", {"hole": k, "depth_mm": round(float(depth), 3)}).to_json())
+        return out
 
     def _apply(self, kind, op, c):
         """Uma operação sobre a curva `c` → (curva nova, nº de edições livres)."""
@@ -587,7 +660,8 @@ class Session:
                           edits=self._constraints(),
                           curve=(self._curve.to_json() if self._curve is not None
                                  and self._curve is not self._run_curve else None),
-                          free_edits=self._free, svg=svg_path, metrics=self.metrics())
+                          free_edits=self._free, svg=svg_path, metrics=self.metrics(),
+                          holes=self._holes)
 
     def save_project(self, path=None, svg_path=None):
         path = path or self.default_project_path()
@@ -618,7 +692,7 @@ class Session:
         cub = self.cubics
         if not cub:
             raise SessionError("empty_outline", "nothing to save: the outline is empty")
-        return _svg_from_cubics(cub, name or self.name or "outline")
+        return _svg_from_cubics(cub, name or self.name or "outline", holes=self.holes())
 
     def save_svg(self, path, name=None):
         text = self.svg(name)

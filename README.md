@@ -70,12 +70,18 @@ What you see is exactly what **Save SVG** writes. Editing tools:
 | **Select** (V) | Click a node, Shift+click to add, or drag a box. Drag nodes to move them; drag the round handles of a selected node to bend the curve. Arrow keys nudge 0.1 mm (Shift: 1 mm). |
 | **Insert** (P) | Click on the outline to add a node. |
 | **Measure** (M) | Drag between two points; snaps to nodes (Ctrl for free points). |
+| **Holes** (H) + **Ø** | Screw holes: click a hole on the photo to add one of diameter Ø (the cut, e.g. 3.4 mm for an M3 screw to pass); it snaps to the circle the photo shows. Drag a hole to move it, click it to remove it. |
 | **Pin** (K, or double-click a node) | Pins the selected nodes. |
 | **Line** (L) | Straight line between the two selected nodes. |
 | **Align \|** / **Align —** | Puts the selected nodes on a vertical / horizontal line. |
 | **Mirror** | With a symmetry axis set, rebuilds one side as the mirror of the other; while symmetric, edits act on both sides. |
 | **Rotate** | Fine rotation of the photo with the part, in degrees. |
 | Del, Ctrl+Z, Ctrl+Shift+Z, Esc | Delete selected nodes, undo, redo, cancel / clear selection. |
+
+Holes go to their own layer of the SVG (`<g id="holes">`, blue circles), so the CAD can cut
+them through the floor. They follow the part when it is rotated and survive a re-run. A hole on
+a face above the paper is seen spread out by parallax: when a drawing or datasheet gives the
+positions, prefer them (an agent can set exact holes through MCP).
 
 An edit only changes the curve next to it. Moved nodes, straight lines and bent handles become
 **pins** (orange): a parameter change re-runs the detection and keeps them. Nodes only added or
@@ -105,7 +111,7 @@ parameter, `3` calibration base not found, `4` no outline detected.
 
 `python -m ptoo mcp` serves PtoO over stdio as seven tools: `ptoo_open`, `ptoo_run` (parameters,
 rotation, AI clicks, release pins), `ptoo_view` (the outline over the photo, with a mm grid and
-numbered nodes), `ptoo_edit` (nodes), `ptoo_status`, `ptoo_save` and `ptoo_batch` (a folder).
+numbered nodes), `ptoo_edit` (nodes and screw holes), `ptoo_status`, `ptoo_save` and `ptoo_batch` (a folder).
 Nothing is written until the agent saves.
 
 In Claude Code, put a `.mcp.json` in the PtoO folder (keep it out of git:
@@ -135,7 +141,7 @@ The server warns (`stale_code`) when the code on disk changed after it started: 
 ### Projects
 
 `photo.ptoo.json` keeps the image (relative path), every parameter, the pins and fixed
-segments, the fine rotation and the edited outline. `gui photo.jpg` (or `run`, or `ptoo_open`)
+segments, the fine rotation, the edited outline and the screw holes. `gui photo.jpg` (or `run`, or `ptoo_open`)
 opens the project when it exists next to the photo.
 
 ## Parameters

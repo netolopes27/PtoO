@@ -38,7 +38,7 @@ from ptoo.contour import CONTAIN_COVERAGE, MAX_CUT_WARN_MM
 from ptoo.pipeline import Params
 from ptoo.session import Session, SessionError
 from ptoo.geom import flatten_beziers
-from ptoo.svg import CHECK_FLAG_BGR, CHECK_MASK_BGR, CHECK_OUTLINE_BGR
+from ptoo.svg import CHECK_FLAG_BGR, CHECK_MASK_BGR, CHECK_OUTLINE_BGR, draw_holes
 
 PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")   # 1º = a nossa
 IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".webp")
@@ -106,7 +106,13 @@ stretch. min_dist_mm is the main lever: smaller = tighter, more nodes. With symm
 both sides on what=photo.
 
 Coordinates: mm, Y up (photo at y <= 0), the frame of ptoo_view. Node numbers in ptoo_view are \
-the `i` of ptoo_edit; insert/delete/straighten renumber them.\
+the `i` of ptoo_edit; insert/delete/straighten renumber them.
+
+Screw holes: ptoo_edit holes {holes: [[x, y, d]]} (d = cut diameter, e.g. 3.4 for an M3 \
+through hole) replaces the list; they go to their own SVG layer (blue circles in ptoo_view). \
+snap=true (or a list of hole indexes) centers those on the hole the photo shows within 3 mm. Holes seen on a raised face \
+are spread by parallax: prefer positions from a drawing or datasheet, placed on the photo by \
+the snapped centers.\
 """
 
 
@@ -188,6 +194,8 @@ def summary(state, nodes=False, hinted=None):
         doc["lines"] = len(state["lines"])
     if state["edited"]:
         doc["edited"] = True
+    if state.get("holes"):
+        doc["holes"] = _r(state["holes"], 2)
     ai = state.get("ai")
     if ai and state["params"].get("method") == "ai":
         blk = {"score": _r(ai.get("score"), 3)}
@@ -411,6 +419,7 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
 
     if what == "check":
         _draw_check(out, r, ses.cubics, px0, py0, s)
+        draw_holes(out, st["holes"], to_out, s / mmpp)
     step = _draw_grid(out, px0, py0, mmpp, s) if grid else None
     nodes_info = None
     if show_nodes and what == "check":
@@ -432,7 +441,8 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
         info["ai_points"] = ai_drawn
     if what == "check":
         info["legend"] = ("cyan = outline to be saved; thin red = segmentation; orange = "
-                          "unsupported stretch; numbered dots = nodes (yellow = pinned; a "
+                          "unsupported stretch; blue circle + cross = screw hole; numbered "
+                          "dots = nodes (yellow = pinned; a "
                           "dot without a number had no room: zoom in); grey grid with mm "
                           "values on the top and left edges"
                           + ("; green + / magenta x = AI click on part / not part"
@@ -550,14 +560,20 @@ TOOLS = [
                     "to the next) | delete {i} | straighten {i, j} (fixed straight line) | "
                     "toggle_pin {i} | handle {i, side, xy} | align {sel, axis} | "
                     "move_selection {sel, xy: delta} | mirror {keep: low|high} (needs symmetry) "
-                    "| reset | undo | redo. Pins and straight lines survive a re-run.",
+                    "| holes {holes: [[x, y, d]], snap} (screw holes, replaces the list) "
+                    "| reset | undo | redo. Pins, straight lines and holes survive a re-run.",
      "inputSchema": {"type": "object", "properties": {
          "op": {"type": "string", "enum": list(Session.EDIT_OPS)},
          "i": {"type": "integer"}, "j": {"type": "integer"}, "segment": {"type": "integer"},
          "xy": _XY, "side": {"type": "string", "enum": ["in", "out"]},
          "sel": {"type": "array", "items": {"type": "integer"}},
          "axis": {"type": "string", "enum": ["vertical", "horizontal"]},
-         "keep": {"type": "string", "enum": ["low", "high"]}},
+         "keep": {"type": "string", "enum": ["low", "high"]},
+         "holes": {"type": "array", "items": {"type": "array", "items": {"type": "number"},
+                                               "minItems": 3, "maxItems": 3}},
+         "snap": {"oneOf": [{"type": "boolean"},
+                            {"type": "array", "items": {"type": "integer"}}],
+                  "default": False}},
          "required": ["op"], "additionalProperties": False},
      "annotations": _RO},
     {"name": "ptoo_status",

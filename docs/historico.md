@@ -512,3 +512,22 @@ Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e n�
   laterais.
   O HD entrou no banco com esses parâmetros (10 de 10) e o projeto dele em `samples/` segue
   o banco, não o golden (`test_samples`).
+
+## Furos de parafuso (2026-12-15)
+
+- Recurso novo: furos `[x, y, d]` na sessão (desfazer, projeto, SVG em camada própria,
+  conferência, `ptoo_view`, ferramenta **Holes** no app, `ptoo_edit holes` no MCP), com `snap`
+  ao furo da foto.
+- `snap`: Hough (raios de 0,35 a 0,65 do corte) achava o ressalto em volta do furo do HD — no
+  app, um furo foi parar a 0,8 mm do centro. Trocado pela mancha redonda mais perto (Otsu na
+  janela, as duas polaridades, circularidade ≥ 0,7, diâmetro 0,4–1,3 do corte, centróide):
+  nos 4 furos, clicar a até 2,8 mm do centro dá o mesmo ponto ±0,05 mm, e o círculo achado
+  (Ø 2,4–2,6) cobre o furo escuro. Os centros de Hough da entrada anterior ficavam até 0,3 mm
+  abaixo; refeitos: espaçamento 77,90 / 77,52 ao longo e 62,69 / 62,61 na largura (+1,2 a
+  1,7 %), norma reposta em (117,84, −75,64), giro −0,24°; o banco segue passando. O app manda
+  `snap` só para o furo novo (antes reposicionava todos).
+- HD de 2,5": os 4 furos M3 de baixo pela SFF-8201 (61,72 × 76,60, a 14,00 da ponta do
+  conector), Ø 3,4 (passante), postos pelo centro e giro dos furos achados. Ficam a 0,62–0,81
+  mm dos centros vistos na foto (a paralaxe da face de cima) e a 4,21–4,34 mm da borda do
+  pocket (norma 4,07 + a folga do pocket). Folga do pocket contra a norma reposta, pelo ponto
+  mais interno de cada lado: +0,89 (conector), +0,37 (outra ponta), +0,14 e +0,14 (laterais).

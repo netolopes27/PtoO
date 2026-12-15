@@ -24,10 +24,11 @@ const app = {
   editor: null,
 };
 
-const curveSig = (st) => (st ? JSON.stringify(st.cubics) : "");
+const curveSig = (st) => (st ? JSON.stringify([st.cubics, st.holes || []]) : "");
 
 function isDirty() {
-  return !!(app.state && app.state.edited && curveSig(app.state) !== app.savedSig);
+  return !!(app.state && (app.state.edited || (app.state.holes || []).length)
+            && curveSig(app.state) !== app.savedSig);
 }
 
 function confirmFreeEditLoss(what) {
@@ -517,12 +518,14 @@ function setupEditor() {
     render: (st) => render(st),
     getScale: () => app.view.s,
     aiPoints: setAiPoints,
+    holeDiameter: () => Number($("hole-d").value),
     status: (text) => { $("edit-status").textContent = text; },
     toolChanged: (name) => {
       for (const b of document.querySelectorAll("[data-tool]")) {
         b.classList.toggle("active", b.dataset.tool === name);
       }
-      $("view").classList.remove("tool-select", "tool-insert", "tool-measure", "tool-ai");
+      $("view").classList.remove("tool-select", "tool-insert", "tool-measure", "tool-ai",
+                                 "tool-hole");
       $("view").classList.add(`tool-${name}`);
     },
   });

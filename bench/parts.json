@@ -132,13 +132,13 @@
     "HD_2.5": {
       "image": "samples/HD_2.5.jpg",
       "params": {"shape": "rect", "part_length_mm": 100.2, "part_width_mm": 69.85},
-      "source": "SFF-8201 Rev 3.3 (2.5-inch form factor), table 3-1: 69.85 x 100.20 mm nominal (max 70.10 x 100.45), no corner radius given (r 1.5 read on the photo, the radius the rounded-rectangle fit finds); bottom M3 holes 61.72 apart across (A29, 4.07 from the sides) and 76.60 along (A50/A51: 14.00 and 90.60 from the connector end). Board placed by the 4 bottom holes found on the photo (they face up, at the drive height, so parallax spreads them 1.3-1.6 %; hence tol 0.7); hole centers by circle detection on the rectified photo (2026-12-15)",
+      "source": "SFF-8201 Rev 3.3 (2.5-inch form factor), table 3-1: 69.85 x 100.20 mm nominal (max 70.10 x 100.45), no corner radius given (r 1.5 read on the photo, the radius the rounded-rectangle fit finds); bottom M3 holes 61.72 apart across (A29, 4.07 from the sides) and 76.60 along (A50/A51: 14.00 and 90.60 from the connector end). Board placed by the 4 bottom holes found on the photo (they face up, at the drive height, so parallax spreads them 1.2-1.7 %; hence tol 0.7); hole centers by the hole snap (round blob) on the rectified photo (2026-12-15)",
       "refs": [
-        {"label": "drive (SFF-8201)", "kind": "rrect", "center": [117.83, -75.79], "size": [69.85, 100.2], "angle_deg": -0.32, "r": 1.5, "tol": 0.7},
-        {"label": "M3 hole far-left", "kind": "point", "at": [86.69, -34.69]},
-        {"label": "M3 hole far-right", "kind": "point", "at": [149.44, -34.94]},
-        {"label": "M3 hole conn-left", "kind": "point", "at": [86.31, -112.31]},
-        {"label": "M3 hole conn-right", "kind": "point", "at": [148.94, -112.44]}
+        {"label": "drive (SFF-8201)", "kind": "rrect", "center": [117.84, -75.64], "size": [69.85, 100.2], "angle_deg": -0.24, "r": 1.5, "tol": 0.7},
+        {"label": "M3 hole far-left", "kind": "point", "at": [86.67, -34.38]},
+        {"label": "M3 hole far-right", "kind": "point", "at": [149.36, -34.79]},
+        {"label": "M3 hole conn-left", "kind": "point", "at": [86.38, -112.28]},
+        {"label": "M3 hole conn-right", "kind": "point", "at": [148.99, -112.31]}
       ],
       "expect": "pass"
     }

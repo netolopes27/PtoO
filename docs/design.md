@@ -51,6 +51,7 @@ ptoo/
   geom.py            geometria pura — base do pacote
   fit/               anchored (o fit do pocket), anchors, contained, primitives, shapes, symmetry
   editcore.py, editcurve.py   núcleo do editor e curva com re-traçado LOCAL (= web/curve.js)
+  holes.py           furos de parafuso: validação e o centro do círculo na foto (snap)
   svg.py             SVG final e imagens de conferência
 tests/               unittest (`tests/run_tests.py`); golden/, js/, aibench.py
 samples/             fotos de exemplo e seus projetos
@@ -141,7 +142,7 @@ só na 1ª vez por conexão).
 message)` (os adaptadores mapeiam para HTTP, exit code ou MCP). Operações: `load(path, params)`
 (imagem ou projeto; imagem com projeto ao lado abre o projeto), `open*`, `run(params,
 edits=None)`, `set_ai_points`, `edit(op)` (move, move_selection, align, insert, delete,
-straighten, toggle_pin, handle, mirror, reset, undo, redo), `rotate`, `clear_constraints`,
+straighten, toggle_pin, handle, mirror, holes, reset, undo, redo), `rotate`, `clear_constraints`,
 `state()`, PNGs de conferência, `svg`/`save*`.
 
 ### Edições e reajuste
@@ -156,6 +157,22 @@ straighten, toggle_pin, handle, mirror, reset, undo, redo), `rotate`, `clear_con
   tangente dele e dos vizinhos). `web/curve.js` é cópia do Python para o arrastar responder na
   hora, mantida igual por vetores compartilhados (`tests/golden/editcurve_vectors.json`, D4).
 - **WYSIWYG:** o SVG salvo é a curva corrente. Desfazer/refazer até 200 passos.
+
+### Furos
+
+- Furos de parafuso `[x, y, d]` (mm; `d` = diâmetro do **corte**, ex.: 3,4 para M3 passante)
+  ficam na sessão **à parte da curva**, no referencial da segmentação: seguem a peça num giro e
+  sobrevivem a um novo run; só uma imagem nova os apaga. `edit {op: "holes", holes, snap?}`
+  troca a lista inteira (entra no desfazer); `snap` centra cada um no círculo que a foto mostra
+  a até 3 mm (`holes.snap_px`: a mancha redonda mais perto, clara ou escura, pelo centróide;
+  o diâmetro continua o pedido). `snap` = `true` ou a lista dos índices a centrar (o app
+  centra só o furo novo).
+- Saem no SVG como camada própria (`<g id="holes">`, azul) — o CAD corta com outra
+  profundidade —, na conferência e no `ptoo_view` (círculo + cruz) e no projeto. Furo que não
+  cabe inteiro no pocket dá `hole_outside_pocket`.
+- A foto vê um furo numa face acima do papel espalhado pela paralaxe (no HD de costas, +1,2 a
+  1,7 %, ~0,7 mm por furo): com desenho ou norma, as posições vêm deles, postas na foto pelos
+  centros achados.
 
 ## Adaptadores
 
@@ -178,21 +195,21 @@ Desenho a partir de quem usa: um agente com contexto caro que precisa **ver** pa
 | `ptoo_open` | abre imagem ou projeto (com `params` opcionais) e roda |
 | `ptoo_run` | `params` parciais (esquema inline, gerado do painel), `rot_deg`, `ai_points` (`[]` = caixa automática), `clear_pins`; sem nada, devolve o resumo |
 | `ptoo_view` | JPEG do contorno sobre a foto (`check`, `mask`, `photo`): enquadra a peça, `region` em mm (zoom até 8×), grade em mm, nós numerados = o `i` do `ptoo_edit`; o texto dá o mapeamento px ↔ mm; legenda só na 1ª vista |
-| `ptoo_edit` | operações de nó; `insert`/`delete`/`straighten` avisam que renumeraram |
+| `ptoo_edit` | operações de nó e `holes` (furos); `insert`/`delete`/`straighten` avisam que renumeraram |
 | `ptoo_status` | resumo + caminhos; `nodes=true` dá `[i, x, y, "pin"?, "line"?]` |
 | `ptoo_save` | grava SVG, conferência e projeto (`svg_path` opcional) |
 | `ptoo_batch` | pasta ou lista com curingas, uma sessão por arquivo, `save` opcional |
 
 O **resumo** é plano e curto: `ok`, `contains`, `max_cut_mm`, `part_mm`, `pocket_mm`,
 `clearance_mm`, `vs_measured_mm` (com medida), `beziers`, `nodes`, `bbox_mm`, só os `params` fora do default, `rot_deg`,
-`pins`/`lines`, bloco `ai` (score, cliques, resgate, apêndices) e `warnings` (com dica só na 1ª
+`pins`/`lines`, `holes`, bloco `ai` (score, cliques, resgate, apêndices) e `warnings` (com dica só na 1ª
 vez). Coordenadas: mm, Y para cima, referencial da tela. Nada é gravado sem `ptoo_save`.
 
 ## Projeto
 
 `<nome>.ptoo.json` ao lado da imagem (`ptoo-project`, versão 1): `image` relativo, `name`,
-`params` completos, `edits` (`rot_deg`, `center`, `pins`, `segments`), `curve` (só quando difere
-da do run), `svg` e `metrics`. Projeto de versão mais nova é recusado; gravação atômica;
+`params` completos, `edits` (`rot_deg`, `center`, `pins`, `segments`), `holes` (referencial da
+segmentação), `curve` (só quando difere da do run), `svg` e `metrics`. Projeto de versão mais nova é recusado; gravação atômica;
 parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
 
 ## Testes

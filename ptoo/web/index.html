@@ -43,6 +43,11 @@
         <button id="ai-clear" class="btn" title="Remove every AI click (back to the automatic start)">Clear clicks</button>
       </div>
       <div class="group">
+        <button class="btn" data-tool="hole" title="Screw holes (H): click a hole on the photo to add a hole there (it snaps to the circle the photo shows); drag a hole to move it; click a hole to remove it. They go to their own layer of the SVG.">Holes</button>
+        <label class="rot" title="Diameter of the next hole (the cut, e.g. 3.4 mm for an M3 screw to pass)">Ø
+          <input id="hole-d" type="number" step="0.1" min="0.5" max="50" value="3.4"> mm</label>
+      </div>
+      <div class="group">
         <button id="undo" class="btn" title="Undo (Ctrl+Z)">Undo</button>
         <button id="redo" class="btn" title="Redo (Ctrl+Shift+Z)">Redo</button>
       </div>

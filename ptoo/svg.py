@@ -21,6 +21,7 @@ from ptoo.imageio import encode_png_b64, write_image
 OUTLINE_COLOR = "#ff00ff"      # cor BEM DESTACADA (magenta) do vetor de saída e do overlay
 OUTLINE_FILL_OPACITY = 0.25    # preenchimento quase transparente: sobrepõe TODO o objeto p/ conferir
                                # de relance se o contorno o cobre (qualquer parte de fora = contorno curto)
+HOLE_COLOR = "#0080ff"         # furos de parafuso: camada própria, outra cor (outro corte)
 SVG_HAIRLINE_MM = 0.264583     # traço fino do contorno = 1 px CSS (1/96") em mm (não-escalável)
 
 
@@ -47,10 +48,26 @@ def _svg_safe_name(name):
     return s
 
 
-def _svg_envelope(d, w, h, name, npts):
+def _holes_group(holes, tx):
+    """Camada `holes`: um círculo por furo (diâmetro = o do corte), já no referencial SVG.
+    Vazia → nada (o SVG sem furos não muda)."""
+    if not holes:
+        return ""
+    f = CT.fmt_mm
+    rows = []
+    for x, y, d in holes:
+        cx, cy = tx((x, y))
+        rows.append(f'    <circle cx="{f(cx)}" cy="{f(cy)}" r="{f(d / 2)}"/>\n')
+    return (f'  <g id="holes" style="fill:{HOLE_COLOR};fill-opacity:{OUTLINE_FILL_OPACITY};'
+            f'stroke:{HOLE_COLOR};stroke-width:{f(SVG_HAIRLINE_MM)};'
+            f'vector-effect:non-scaling-stroke">\n' + "".join(rows) + '  </g>\n')
+
+
+def _svg_envelope(d, w, h, name, npts, extra=""):
     """Monta o documento SVG (mm) em torno de um caminho `d` já no referencial SVG
     (origem topo-esq, Y p/ baixo): contorno + preenchimento translúcido na cor de
-    saída. Fonte única do envelope usada pelo polyline E por `_svg_from_cubics`."""
+    saída, e `extra` (a camada dos furos) depois dele. Fonte única do envelope usada pelo
+    polyline E por `_svg_from_cubics`."""
     f = CT.fmt_mm
     name = _svg_safe_name(name)
     return (
@@ -61,11 +78,11 @@ def _svg_envelope(d, w, h, name, npts):
         f'  <path d="{d}"\n'
         f'        style="fill:{OUTLINE_COLOR};fill-opacity:{OUTLINE_FILL_OPACITY};'
         f'stroke:{OUTLINE_COLOR};stroke-width:{f(SVG_HAIRLINE_MM)};vector-effect:non-scaling-stroke"/>\n'
-        f'</svg>\n'
+        f'{extra}</svg>\n'
     )
 
 
-def _svg_from_cubics(cubics, name="outline"):
+def _svg_from_cubics(cubics, name="outline", holes=()):
     """SVG (mm) a partir de uma lista de cúbicas PRONTAS `(p0,c1,c2,p3)` — sem
     reajustar nada. A bbox vem da GEOMETRIA EMITIDA (achatada) → width/height corretos.
     Usado pelo fluxo padrão (`polygon_to_svg`) e pelo modo `--edit` (curva editada à mão,
@@ -77,7 +94,8 @@ def _svg_from_cubics(cubics, name="outline"):
     def tx(pt):                               # mm (Y p/ cima) → SVG (origem topo-esq, Y p/ baixo)
         return (pt[0] - min_x, max_y - pt[1])
 
-    return _svg_envelope(_cubics_to_path_d(cubics, tx), w, h, name, len(cubics))
+    return _svg_envelope(_cubics_to_path_d(cubics, tx), w, h, name, len(cubics),
+                         _holes_group(holes, tx))
 
 
 def write_overlay(rect, mask, path, flag_runs=None):
@@ -110,9 +128,26 @@ def render_overlay(rect, mask, flag_runs=None):
 CHECK_OUTLINE_BGR = (255, 229, 0)
 CHECK_MASK_BGR = (0, 0, 255)
 CHECK_FLAG_BGR = (0, 165, 255)
+CHECK_HOLE_BGR = (255, 128, 0)       # = HOLE_COLOR
 
 
-def render_check_overlay(rect, mask, cubics, mm_per_px, flag_runs=None):
+def draw_holes(img, holes, to_px, scale):
+    """Os furos sobre uma imagem: círculo (diâmetro do corte) e cruz no centro, sobre halo
+    escuro. `to_px` leva mm → px da imagem; `scale` = px da imagem por mm."""
+    for x, y, d in holes or ():
+        cx, cy = to_px((x, y))
+        c = (int(round(cx * 16)), int(round(cy * 16)))
+        r = max(1, int(round(d / 2 * scale * 16)))
+        k = max(3, int(round(min(d / 4 * scale, 8))))
+        for color, t in (((0, 0, 0), 4), (CHECK_HOLE_BGR, 2)):
+            cv2.circle(img, c, r, color, t, cv2.LINE_AA, shift=4)
+            cv2.line(img, (c[0] - k * 16, c[1]), (c[0] + k * 16, c[1]), color, t - 1,
+                     cv2.LINE_AA, shift=4)
+            cv2.line(img, (c[0], c[1] - k * 16), (c[0], c[1] + k * 16), color, t - 1,
+                     cv2.LINE_AA, shift=4)
+
+
+def render_check_overlay(rect, mask, cubics, mm_per_px, flag_runs=None, holes=()):
     """Overlay de CONFERÊNCIA do que foi salvo (F4.4): sobre a entrada retificada, o
     contorno da máscara (vermelho fino — o que a ferramenta enxergou), os trechos
     incertos (laranja) e, por cima, a curva GRAVADA no SVG (ciano sobre halo escuro).
@@ -130,6 +165,7 @@ def render_check_overlay(rect, mask, cubics, mm_per_px, flag_runs=None):
         poly = [np.round(pts * 16).astype(np.int32).reshape(-1, 1, 2)]    # subpixel (shift 4)
         cv2.polylines(ov, poly, True, (0, 0, 0), 4, cv2.LINE_AA, shift=4)
         cv2.polylines(ov, poly, True, CHECK_OUTLINE_BGR, 2, cv2.LINE_AA, shift=4)
+    draw_holes(ov, holes, lambda p: (p[0] / mm_per_px, -p[1] / mm_per_px), 1 / mm_per_px)
     return ov
 
 

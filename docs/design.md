@@ -222,7 +222,7 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
   SHA-256 do `d` do SVG **exatos**. Mudança deliberada de algoritmo regrava com
   `python -m tests.test_golden --write`, com a medição no commit. `test_samples` confere os
   projetos de `samples/` contra ele — ou, num projeto da IA (o golden roda sem o modelo; hoje
-  o HD de 2,5" e o `pi_down`), contra os parâmetros do caso dela no banco.
+  o HD de 2,5" e os dois Pi), contra os parâmetros do caso dela no banco.
 - **Com o modelo de verdade** (pulam sem ele): `test_defaults_real` (foto e IA seguram as
   amostras) e `test_aibench` — o **banco da IA** (`bench/parts.json` + `tests/aibench.py`): a IA
   sem cliques contra pontos, regiões e faixas de medida reais de cada peça (tolerância padrão

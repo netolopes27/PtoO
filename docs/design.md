@@ -121,7 +121,7 @@ uma `Net` por nº de pontos, contra um crash nativo do 5.1).
 
 As métricas são medidas nas cúbicas que vão para o SVG. **Limite conhecido:** tudo é medido
 contra a própria segmentação; o que ela perdeu não aparece — por isso o agente olha
-(`ptoo_view`) e as medidas de paquímetro (F8.2) entram como referência.
+(`ptoo_view`) e as medidas da peça (F8.2; referência: o desenho oficial do Pi 3 B) entram como referência.
 
 ### Avisos
 

@@ -15,22 +15,44 @@ contra a própria segmentação.
 **Por que medidas:** a foto engana. Medido no thermpro: a câmera fica a ~185 mm do papel, e uma
 borda a 10 mm de altura aparece 1,6–2,3 mm para fora (mais no lado longe do ponto sob a
 câmera) — uma peça simétrica sai com raios diferentes. Para peça **fabricada** (simétrica,
-raios iguais), a borda da foto é pista, a medida de paquímetro é a verdade.
+raios iguais), a borda da foto é pista; a verdade é o desenho ou a medida.
+
+**Peça de referência: a placa do Raspberry Pi 3 B** (`samples/pi_up.jpg`, `pi_down.jpg`), pelo
+desenho mecânico oficial (RP-008335-DS-1, `pip.raspberrypi.com`). É a única amostra com todas as
+medidas documentadas, inclusive as alturas, que a paralaxe pede. Do desenho (mm; x ao longo dos
+85, y ao longo dos 56, origem no canto dos furos):
+
+| O quê | Medida |
+|---|---|
+| placa | 85 × 56, raio dos cantos 3,0 |
+| furos de fixação | 4× M2.5 (2,75 ± 0,05), 58 × 49 entre centros, a 3,5 das bordas |
+| borda de 85 (lado dos furos 3,5): micro USB, HDMI, áudio | centros em x = 10,6, 32, 53,5 |
+| borda de 56 (lado oposto aos furos 3,5): 2× USB, Ethernet | centros em y = 47, 29, 10,25; passam da borda da placa (balanço sem cota no desenho) |
+| GPIO | centro em x = 32,5, a 3,5 da borda oposta |
+| alturas (Z, acima da placa) | USB 16,0 (×2), Ethernet 13,5, GPIO 8,5, HDMI 6,5, áudio 6, 5,5 (×2) |
+
+As alturas fazem dele o teste da paralaxe: o topo dos USB (16 mm) é o que a foto mais empurra
+para fora, e o desenho diz onde a peça está de verdade. O banco já usa a placa (`rrect`) e as
+pontas dos conectores lidas na foto.
 
 ## Próximo passo
 
 **F8.2 — medidas da peça.** Campos opcionais no projeto (largura, comprimento, altura, altura da
 seção mais larga, raio): grupo *Measurements* no painel (sai sozinho no app, na CLI e no esquema
-do `ptoo_run`); o resumo do MCP mostra pocket − medida. O usuário mede com paquímetro o thermpro
-e 2–3 amostras; essas medidas entram no banco como faixas. Pedido ao usuário: fotos **sem
-recortar** (a focal do EXIF só vale na foto inteira).
+do `ptoo_run`); o resumo do MCP mostra pocket − medida. **Referência: o Pi 3 B pelo desenho
+oficial** (tabela acima), nas duas fotos — sem medida de paquímetro. O teste de aceitação: os
+projetos do Pi guardam as medidas do desenho e o resumo mostra pocket − medida coerente com a
+placa do banco; as alturas dos conectores entram no banco junto (para a F8.3). As duas fotos do
+Pi foram **recortadas** (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552): servem à F8.2,
+mas a F8.3 precisa da focal do EXIF — pedir ao usuário uma foto nova do Pi, **inteira**.
 
 ## Depois
 
 - [ ] **F8.3** Pose da câmera (altura e ponto sob ela) pela base + EXIF, no resumo e no aviso;
   estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflado é assimétrico):
   encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida, resolve `z`.
-- [ ] **F8.4** Medir a F8.3 contra as medidas; decidir o padrão.
+- [ ] **F8.4** Medir a F8.3 contra o desenho do Pi (placa, pontas e alturas dos conectores);
+  decidir o padrão.
 - [ ] **F8.5** Raios iguais: agrupar arcos de raio parecido num raio único (ou o medido).
 - [ ] **F8.6** Pesquisa: IA para endireitar a foto (profundidade monocular ou SAM tampo/parede),
   só depois da F8.3.
@@ -39,11 +61,11 @@ recortar** (a focal do EXIF só vale na foto inteira).
 
 ## Decisões em aberto
 
-- **Fotos recortadas** (trena, zoerax, one_blade): a focal do EXIF não vale. Avisar e usar o
+- **Fotos recortadas** (trena, zoerax, one_blade e as duas do Pi): a focal do EXIF não vale. Avisar e usar o
   chute (`f ≈ 1,2·lado`), ou estimar a focal pela homografia quando há inclinação?
 - **Altura da seção mais larga:** número (`widest_z_mm`) ou escolha (rente / meio / topo)? Com a
   largura medida, a foto pode resolver.
 - **Simetria:** média das metades (hoje) ou a metade mais perto do ponto sob a câmera (a menos
   inflada)? Decidir medindo depois da F8.3.
 - **`samples/`:** os projetos guardam as 14 receitas do golden (várias na foto clássica).
-  Passar a guardar o melhor resultado da IA quando as medidas da F8.2 chegarem?
+  Passar a guardar o melhor resultado da IA quando a F8.2 fechar (o Pi primeiro)?

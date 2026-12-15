@@ -53,7 +53,7 @@ EXIF só vale na foto sem recorte.
 
 A F8.2 (medidas da peça, pocket − medida) fechou: ver o [design](design.md#métricas). Com a
 placa do desenho como medida, o pocket dos projetos do Pi passa a placa por 5,5 × 3,0 mm
-(`pi_up`) e 1,8 × 2,4 mm (`pi_down`) — o que sai da placa (USB, Ethernet, microSD) mais a
+(`pi_up`, foto) e 5,6 × 2,8 mm (`pi_down`, IA) — o que sai da placa (USB, Ethernet, microSD) mais a
 paralaxe, que a F8.3 tem de separar.
 
 ## Depois

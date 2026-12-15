@@ -531,3 +531,15 @@ Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e n�
   mm dos centros vistos na foto (a paralaxe da face de cima) e a 4,21–4,34 mm da borda do
   pocket (norma 4,07 + a folga do pocket). Folga do pocket contra a norma reposta, pelo ponto
   mais interno de cada lado: +0,89 (conector), +0,37 (outra ponta), +0,14 e +0,14 (laterais).
+
+## Projeto do pi_down pela IA (2026-12-15)
+
+- O projeto salvo do `pi_down` era o da foto (receita do golden): cortava a placa do desenho em
+  8,5 mm e deixava de fora os USB e o Ethernet (7,5–8,4 mm), com *Contains* 0,9998. Refeito com
+  a IA sem cliques e o caso do banco, que ganhou as medidas da placa (85 × 56) e
+  `smooth_mm` 2,0: com o padrão (2,5) o pocket entrava 0,40 mm no vão entre o USB e o Ethernet
+  (aviso de corte); com 2,0, corte 0,25, 47 Béziers (eram 52), mesma área, pontas dos
+  conectores 0,12–1,32 mm dentro, placa a 0,58 mm (tol 0,7; era 0,53). 90,75 × 59,06 mm,
+  pocket − placa +5,6 / +2,8 mm (conectores + paralaxe).
+- `test_samples`: um projeto da IA segue o banco mesmo quando a foto tem caso no golden (o
+  golden continua rodando o `pi_down` pela foto, sem o modelo).

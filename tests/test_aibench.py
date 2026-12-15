@@ -119,6 +119,19 @@ class TestBenchData(unittest.TestCase):
                 for r in c.refs:
                     self.assertLess(r.at[1] if r.kind == "point" else r.center[1], 0)
 
+    def test_pi_connectors_carry_the_drawing_heights(self):
+        """F8.2: a altura de cada conector acima da placa, do desenho oficial do Pi 3 B — o que
+        a correção de paralaxe (F8.3) vai usar."""
+        want = {"USB top tip": 16.0, "USB bottom tip": 16.0, "Ethernet tip": 13.5,
+                "HDMI": 6.5, "audio jack": 6.0}
+        for c in self.cases:
+            if c.name.startswith("pi_"):
+                with self.subTest(part=c.name):
+                    got = {r.label: r.z_board_mm for r in c.refs if r.z_board_mm is not None}
+                    self.assertEqual(got, want)
+        with self.assertRaises(ValueError):
+            B.Ref(label="x", kind="point", at=(0, -1), z_board_mm=-1)
+
     def test_unknown_kind_is_refused(self):
         with self.assertRaises(ValueError):
             B.Ref(label="x", kind="circle", at=(0, 0))

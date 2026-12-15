@@ -116,12 +116,18 @@ uma `Net` por nº de pontos, contra um crash nativo do 5.1).
   **vista** (antes da simetria e da regularização, aberta 0,25 mm contra espinhos); acima de
   `MAX_CUT_WARN_MM = 0,3`, aviso `pocket_cuts_part` com o lugar. O *contain* é fração de área e
   quase não vê um corte raso e comprido; o corte vê.
+- **vs_measured_mm** (F8.2): pocket − medida da peça (`part_length_mm`, `part_width_mm`; 0 =
+  não medida), no retângulo mínimo do pocket (`contour.extent`: lado maior × menor, como um
+  paquímetro mede, qualquer que seja o giro). Abaixo de −`MAX_CUT_WARN_MM` num lado, aviso
+  `pocket_smaller_than_measured` (também na curva editada) e `ok` falso no MCP. É a única
+  métrica contra a peça real; as medidas não mudam o contorno nem refazem estágio nenhum.
+  `part_height_mm` só fica guardada (para a F8.3).
 - **obj_mm / pocket_mm / clearance_mm**, **beziers**, **firm_frac**, **flags** (trechos
   incertos), **shape**.
 
 As métricas são medidas nas cúbicas que vão para o SVG. **Limite conhecido:** tudo é medido
-contra a própria segmentação; o que ela perdeu não aparece — por isso o agente olha
-(`ptoo_view`) e as medidas da peça (F8.2; referência: o desenho oficial do Pi 3 B) entram como referência.
+contra a própria segmentação; o que ela perdeu não aparece — exceto no `vs_measured_mm`, quando
+a peça foi medida. Por isso o agente olha (`ptoo_view`) e pergunta as medidas.
 
 ### Avisos
 
@@ -178,7 +184,7 @@ Desenho a partir de quem usa: um agente com contexto caro que precisa **ver** pa
 | `ptoo_batch` | pasta ou lista com curingas, uma sessão por arquivo, `save` opcional |
 
 O **resumo** é plano e curto: `ok`, `contains`, `max_cut_mm`, `part_mm`, `pocket_mm`,
-`clearance_mm`, `beziers`, `nodes`, `bbox_mm`, só os `params` fora do default, `rot_deg`,
+`clearance_mm`, `vs_measured_mm` (com medida), `beziers`, `nodes`, `bbox_mm`, só os `params` fora do default, `rot_deg`,
 `pins`/`lines`, bloco `ai` (score, cliques, resgate, apêndices) e `warnings` (com dica só na 1ª
 vez). Coordenadas: mm, Y para cima, referencial da tela. Nada é gravado sem `ptoo_save`.
 
@@ -203,7 +209,8 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
   amostras) e `test_aibench` — o **banco da IA** (`bench/parts.json` + `tests/aibench.py`): a IA
   sem cliques contra pontos, regiões e faixas de medida reais de cada peça (tolerância padrão
   0,3 mm); cada peça registra `expect`, e mudar de resultado falha até a expectativa ser
-  atualizada no commit. `tests/aibench.py [peça …] [--view]` imprime a tabela e grava imagens em
+  atualizada no commit. Nos dois Pi, os pontos dos conectores levam `z_board_mm`, a altura
+  acima da placa pelo desenho oficial (para a F8.3). `tests/aibench.py [peça …] [--view]` imprime a tabela e grava imagens em
   `scratch/aibench/out/`.
 - **JS:** `node --test tests/js/` via `test_js` (pula sem node).
 

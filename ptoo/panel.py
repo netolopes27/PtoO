@@ -79,6 +79,20 @@ GROUPS = [
          "unit": "mm", "min": 0, "max": 1, "step": 0.05,
          "help": "How far the pocket may cut into the part (0 = never)."},
     ]},
+    {"id": "measurements", "label": "Measurements", "fields": [
+        {"key": "part_length_mm", "label": "Measured length", "kind": "number", "unit": "mm",
+         "min": 0, "max": 400, "step": 0.1,
+         "help": "Longest side of the part, from a caliper or a drawing (0 = not measured); "
+                 "the pocket is checked against it."},
+        {"key": "part_width_mm", "label": "Measured width", "kind": "number", "unit": "mm",
+         "min": 0, "max": 400, "step": 0.1,
+         "help": "Shortest side of the part, from a caliper or a drawing (0 = not measured); "
+                 "the pocket is checked against it."},
+        {"key": "part_height_mm", "label": "Measured height", "kind": "number", "unit": "mm",
+         "min": 0, "max": 200, "step": 0.1,
+         "help": "Height of the part above the paper (0 = not measured); kept with the "
+                 "project for the parallax check."},
+    ]},
     {"id": "advanced", "label": "Advanced", "advanced": True, "fields": [
         {"key": "line_tol_mm", "label": "Straight-run tolerance", "kind": "number",
          "unit": "mm", "min": 0, "max": 2, "step": 0.05,

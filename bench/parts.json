@@ -58,29 +58,29 @@
     },
     "pi_down": {
       "image": "samples/pi_down.jpg",
-      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B: 85 x 56 mm, r 3, holes 58 x 49 at 3.5 mm from the edges), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14)",
+      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B: 85 x 56 mm, r 3, holes 58 x 49 at 3.5 mm from the edges), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14); connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
         {"label": "board", "kind": "rrect", "center": [116.72, -78.07], "size": [85.0, 56.0], "angle_deg": -0.375, "r": 3.0, "tol": 0.7},
-        {"label": "USB top tip", "kind": "point", "at": [161.5, -58.0]},
-        {"label": "USB bottom tip", "kind": "point", "at": [161.5, -77.0]},
-        {"label": "Ethernet tip", "kind": "point", "at": [161.5, -96.0]},
+        {"label": "USB top tip", "kind": "point", "at": [161.5, -58.0], "z_board_mm": 16.0},
+        {"label": "USB bottom tip", "kind": "point", "at": [161.5, -77.0], "z_board_mm": 16.0},
+        {"label": "Ethernet tip", "kind": "point", "at": [161.5, -96.0], "z_board_mm": 13.5},
         {"label": "microSD card", "kind": "point", "at": [73.2, -77.5]},
         {"label": "micro USB", "kind": "point", "at": [81.6, -106.2]},
-        {"label": "HDMI", "kind": "point", "at": [107.5, -106.5]},
-        {"label": "audio jack", "kind": "point", "at": [128.5, -108.0]}
+        {"label": "HDMI", "kind": "point", "at": [107.5, -106.5], "z_board_mm": 6.5},
+        {"label": "audio jack", "kind": "point", "at": [128.5, -108.0], "z_board_mm": 6.0}
       ],
       "expect": "pass"
     },
     "pi_up": {
       "image": "samples/pi_up.jpg",
-      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14)",
+      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14); connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
         {"label": "board", "kind": "rrect", "center": [124.34, -75.9], "size": [85.0, 56.0], "angle_deg": 0.49, "r": 3.0, "tol": 0.7},
-        {"label": "Ethernet tip", "kind": "point", "at": [79.8, -57.0]},
-        {"label": "USB top tip", "kind": "point", "at": [80.6, -76.5]},
-        {"label": "USB bottom tip", "kind": "point", "at": [80.6, -94.0]},
-        {"label": "audio jack", "kind": "point", "at": [113.5, -45.8]},
-        {"label": "HDMI", "kind": "point", "at": [134.0, -46.6]},
+        {"label": "Ethernet tip", "kind": "point", "at": [79.8, -57.0], "z_board_mm": 13.5},
+        {"label": "USB top tip", "kind": "point", "at": [80.6, -76.5], "z_board_mm": 16.0},
+        {"label": "USB bottom tip", "kind": "point", "at": [80.6, -94.0], "z_board_mm": 16.0},
+        {"label": "audio jack", "kind": "point", "at": [113.5, -45.8], "z_board_mm": 6.0},
+        {"label": "HDMI", "kind": "point", "at": [134.0, -46.6], "z_board_mm": 6.5},
         {"label": "micro USB", "kind": "point", "at": [157.5, -47.0]},
         {"label": "microSD card", "kind": "point", "at": [168.0, -76.0]}
       ],

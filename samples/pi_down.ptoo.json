@@ -10,6 +10,8 @@
   "val_frac": 0.3,
   "humble": "auto",
   "trace_smooth_mm": 0.5,
+  "ai_points": [],
+  "ai_band_mm": 1.5,
   "level": null,
   "symmetry": "none",
   "mask_smooth_mm": 2.0,
@@ -20,7 +22,10 @@
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
-  "corner_radius_mm": 3.0
+  "corner_radius_mm": 3.0,
+  "part_length_mm": 85.0,
+  "part_width_mm": 56.0,
+  "part_height_mm": 0.0
  },
  "edits": {
   "rot_deg": 0.0,
@@ -34,14 +39,23 @@
    86.875,
    58.75
   ],
-  "contain": 0.9993471738066044,
+  "contain": 0.99980763038269,
   "pocket_mm": [
-   86.89946077705625,
-   58.957377652062775
+   86.89197673035119,
+   58.941489363366266
   ],
   "clearance_mm": [
-   0.024460777056248162,
-   0.2073776520627746
+   0.016976730351188962,
+   0.19148936336626576
+  ],
+  "max_cut_mm": 0.7525996565818787,
+  "max_cut_at_mm": [
+   101.96875,
+   -100.99241333839026
+  ],
+  "vs_measured_mm": [
+   1.7780227661132812,
+   2.39031982421875
   ],
   "firm_frac": 1.0,
   "flags": []

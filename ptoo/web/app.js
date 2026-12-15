@@ -326,6 +326,12 @@ function renderMetrics(st) {
     add("Max cut", `${m.max_cut_mm.toFixed(2)} mm`,
         m.max_cut_mm <= app.ui.max_cut_limit ? "ok" : "bad");
   }
+  if (m.vs_measured_mm) {                      // F8.2: pocket − medida (comprimento / largura)
+    const lim = app.ui.max_cut_limit;
+    const vs = m.vs_measured_mm.filter((v) => v !== null);
+    const txt = m.vs_measured_mm.map((v) => (v === null ? "–" : (v >= 0 ? "+" : "") + fmt(v)));
+    add("vs measured", `${txt.join(" / ")} mm`, vs.every((v) => v >= -lim) ? "ok" : "bad");
+  }
   if ("shape" in m) {
     add("Shape", m.shape ? `${m.shape.shape} r=${fmt(m.shape.r)} +${fmt(m.shape.infl)}`
                          : "fallback", m.shape ? "" : "bad");

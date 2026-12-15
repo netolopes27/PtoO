@@ -38,7 +38,8 @@ from ptoo import project as PR
 from ptoo.contour import CONTAIN_COVERAGE
 from ptoo.geom import bbox
 from ptoo.imageio import decode_image, encode_png, load_image
-from ptoo.pipeline import Edits, Params, Pipeline, compute_metrics, cut_warning
+from ptoo.pipeline import (Edits, Params, Pipeline, compute_metrics, cut_warning,
+                           measure_warnings)
 from ptoo.rectify import GridDetectionError
 from ptoo.segment_ai import ModelUnavailableError
 from ptoo.svg import _svg_from_cubics, render_check_overlay
@@ -316,6 +317,8 @@ class Session:
         cut = cut_warning(m, r.params.symmetry) if self._curve else None
         if cut:
             notices.append(diag.Notice("pocket_cuts_part", cut[0], cut[1]).to_json())
+        for msg, data in (measure_warnings(m, r.params) if self._curve else ()):
+            notices.append(diag.Notice("pocket_smaller_than_measured", msg, data).to_json())
         cub = self.cubics
         axis, c, active = self._symmetry()
         doc = {"name": self.name, "image": self.image_path,

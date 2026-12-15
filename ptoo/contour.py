@@ -92,6 +92,15 @@ def coverage(outer, inner, ppm=8.0, tol_mm=0.0):
     return (inside / total) if total else 0.0
 
 
+def extent(points):
+    """(lado maior, lado menor) do retângulo mínimo que contém os pontos (mm) — o que um
+    paquímetro mede numa peça qualquer que seja o giro dela na foto (F8.2)."""
+    if len(points) < 3:
+        return 0.0, 0.0
+    (_c, (w, h), _a) = cv2.minAreaRect(np.asarray(points, np.float32))
+    return float(max(w, h)), float(min(w, h))
+
+
 def max_cut(outer, inner, ppm=RASTER_PPM, open_mm=MAX_CUT_OPEN_MM):
     """F8.1: o quanto o pocket `outer` CORTA a peça `inner` — a distância (mm) do ponto de
     `inner` mais longe de `outer` entre os que ficam fora dele — e onde (x, y em mm). O

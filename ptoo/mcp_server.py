@@ -60,6 +60,9 @@ HINTS = {
                         "there: lower min_dist_mm or ptoo_edit move the node out. With symmetry "
                         "the photo may be off (perspective): keep the cut only if a caliper "
                         "measurement agrees",
+    "pocket_smaller_than_measured": "the segmentation missed a piece: ptoo_view what=photo on "
+                                    "that side, then ptoo_run ai_points on the missing piece or "
+                                    "ptoo_edit move the nodes out; or recheck the measurement",
     "pocket_undercontained": "lower min_dist_mm, then smooth_mm; or ptoo_edit move the node out",
     "outline_at_image_edge": "the part touches the edge of the white center and is cut there: "
                              "ask for a new photo with the part centered",
@@ -86,14 +89,17 @@ PtoO: photo (or pen-trace scan) of a part on the printed ArUco base -> SVG pocke
 (gridfinity cut-out).
 
 Before the hard work on a new part, ask the user: manufactured? symmetric (which axis)? equal \
-corner radii? caliper width/length/height? The photo is a clue, not the truth: parallax pushes \
-raised edges outward, so a symmetric part can look asymmetric (then set symmetry).
+corner radii? caliper width/length/height (or a drawing)? Put them in params part_length_mm, \
+part_width_mm, part_height_mm: vs_measured_mm = pocket - measurement (long, short side). The \
+photo is a clue, not the truth: parallax pushes raised edges outward, so a symmetric part can \
+look asymmetric (then set symmetry).
 
 Loop: ptoo_open -> ptoo_view -> ptoo_run (params, rot_deg, ai_points) / ptoo_edit (nodes) -> \
 ptoo_view -> ptoo_save. Nothing is written before ptoo_save. A new image runs the AI with no \
 clicks (photo segmentation with an ai_fallback warning when the model is unavailable).
 
-Judge by `ok` (contains >= 0.99 and max_cut_mm <= 0.3) and look before saving: the numbers are \
+Judge by `ok` (contains >= 0.99, max_cut_mm <= 0.3, pocket not smaller than the measured part) \
+and look before saving: the numbers are \
 measured against the segmentation, blind to what it missed (shiny connector, light side, thin \
 tab) or a shadow it took. cyan = outline saved, thin red = segmentation, orange = unsupported \
 stretch. min_dist_mm is the main lever: smaller = tighter, more nodes. With symmetry, check \
@@ -146,12 +152,16 @@ def outline_bbox(state):
 
 
 def metrics_doc(m):
-    """As métricas que decidem, curtas: `ok` = contém ≥ 0,99 e corte ≤ 0,3 mm."""
+    """As métricas que decidem, curtas: `ok` = contém ≥ 0,99, corte ≤ 0,3 mm e, com a peça
+    medida (F8.2), o pocket não menor que ela (mais de 0,3 mm)."""
+    vs = m.get("vs_measured_mm")
+    fits = all(d is None or d >= -MAX_CUT_WARN_MM for d in (vs or ()))
     doc = {"ok": bool(m["contain"] >= CONTAIN_COVERAGE
-                      and m.get("max_cut_mm", 0.0) <= MAX_CUT_WARN_MM),
+                      and m.get("max_cut_mm", 0.0) <= MAX_CUT_WARN_MM and fits),
            "contains": _r(m["contain"], 4), "max_cut_mm": _r(m.get("max_cut_mm"), 2),
            "part_mm": _r(m["obj_mm"]), "pocket_mm": _r(m.get("pocket_mm")),
-           "clearance_mm": _r(m.get("clearance_mm")), "beziers": m["beziers"]}
+           "clearance_mm": _r(m.get("clearance_mm")), "vs_measured_mm": _r(vs),
+           "beziers": m["beziers"]}
     if "firm_frac" in m:
         doc["firm_edge"] = _r(m["firm_frac"], 2)
     if "shape" in m:

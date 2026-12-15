@@ -477,3 +477,19 @@ Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e n�
   tokens estimados) caiu de ~4 500 para ~2 200 (ferramentas 1 915 + instruções 306).
 - **Docs:** o manual entrou no README (inglês) e o design ficou com o que vale hoje; este
   histórico virou arquivo.
+
+## F8.2 — Medidas da peça (2026-12-15)
+
+- **Referência:** o desenho mecânico oficial do Raspberry Pi 3 B (RP-008335-DS-1) no lugar das
+  medidas de paquímetro: placa 85 × 56 (r 3), furos 58 × 49, centro e altura de cada conector
+  (USB 16, Ethernet 13,5, GPIO 8,5, HDMI 6,5, áudio 6). As cotas foram lidas desenhando os
+  vetores do PDF; as alturas vêm do texto dele.
+- **Medidas como `Params`** (`part_length_mm`, `part_width_mm`, `part_height_mm`; 0 = não
+  medida) no grupo *Measurements*: app, CLI e esquema do `ptoo_run` saem do painel sem código
+  novo. Não refazem estágio nenhum (só as métricas).
+- **pocket − medida** no retângulo mínimo do pocket; aviso `pocket_smaller_than_measured` (e
+  `ok` falso) quando um lado fica mais de 0,3 mm abaixo. Com a placa como medida, os projetos
+  do Pi dão +5,5/+3,0 mm (`pi_up`) e +1,8/+2,4 mm (`pi_down`): o que passa da placa mais a
+  paralaxe.
+- **Banco:** os conectores dos dois Pi levam `z_board_mm` (altura acima da placa) para a F8.3.
+  As duas fotos do Pi foram recortadas (EXIF 12000 × 5400): a F8.3 pede uma foto nova, inteira.

@@ -160,11 +160,13 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | `pocket_eps_mm` | 0 | how much the pocket may cut into the part |
 | `line_tol_mm`, `arc_tol_mm` | 0.3 | straight-run / arc detection (0 = off) |
 | `dict_name` | `DICT_4X4_50` | must match the printed base |
+| `part_length_mm`, `part_width_mm` | 0 | measured size of the part (caliper or drawing; 0 = not measured): the pocket is checked against it (`vs_measured_mm` = pocket − measurement, long and short side) |
+| `part_height_mm` | 0 | measured height above the paper, kept with the project for the parallax check |
 
 | Symptom | What to do |
 |---|---|
 | *Contains* < 0.99 or *Max cut* > 0.3 mm | look where the warning points; lower `min_dist_mm`, or move the node out (it becomes a pin). With symmetry the photo can mislead: check with a caliper |
-| a piece of the part is missing (shiny, light, thin tab) | AI clicks on the missing piece (MCP: `ai_points`) |
+| a piece of the part is missing (shiny, light, thin tab), or `pocket_smaller_than_measured` | AI clicks on the missing piece (MCP: `ai_points`) |
 | AI took something that is not part (shadow, cable) | Alt+click on it (MCP: a point with label 0) |
 | jagged outline | raise `smooth_mm` or `mask_smooth_mm` |
 | part lying slightly tilted | `level` on; fine-tune with Rotate |
@@ -173,7 +175,7 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | "calibration base not found" (exit 3) | base printed at 100%, every marker in the photo, right dictionary |
 
 Warnings carry a stable code (`pocket_undercontained`, `pocket_cuts_part`,
-`outline_at_image_edge`, `photo_tilted`, `ai_fallback`, `ai_low_confidence`,
+`outline_at_image_edge`, `photo_tilted`, `pocket_smaller_than_measured`, `ai_fallback`, `ai_low_confidence`,
 `mask_smooth_removed_bump`, …) and a message saying where and what.
 
 ## Development

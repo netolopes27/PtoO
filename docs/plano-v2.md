@@ -37,20 +37,21 @@ pontas dos conectores lidas na foto.
 
 ## Próximo passo
 
-**F8.2 — medidas da peça.** Campos opcionais no projeto (largura, comprimento, altura, altura da
-seção mais larga, raio): grupo *Measurements* no painel (sai sozinho no app, na CLI e no esquema
-do `ptoo_run`); o resumo do MCP mostra pocket − medida. **Referência: o Pi 3 B pelo desenho
-oficial** (tabela acima), nas duas fotos — sem medida de paquímetro. O teste de aceitação: os
-projetos do Pi guardam as medidas do desenho e o resumo mostra pocket − medida coerente com a
-placa do banco; as alturas dos conectores entram no banco junto (para a F8.3). As duas fotos do
-Pi foram **recortadas** (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552): servem à F8.2,
-mas a F8.3 precisa da focal do EXIF — pedir ao usuário uma foto nova do Pi, **inteira**.
+**F8.3 — paralaxe.** Pose da câmera (altura e ponto sob ela) pela base + EXIF, no resumo e no
+aviso; estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflado é
+assimétrico): encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida,
+resolve `z`. Medida contra o Pi: placa (85 × 56), pontas e alturas dos conectores
+(`z_board_mm` no banco). **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
+`samples/` foram recortadas (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552) e a focal do
+EXIF só vale na foto sem recorte.
+
+A F8.2 (medidas da peça, pocket − medida) fechou: ver o [design](design.md#métricas). Com a
+placa do desenho como medida, o pocket dos projetos do Pi passa a placa por 5,5 × 3,0 mm
+(`pi_up`) e 1,8 × 2,4 mm (`pi_down`) — o que sai da placa (USB, Ethernet, microSD) mais a
+paralaxe, que a F8.3 tem de separar.
 
 ## Depois
 
-- [ ] **F8.3** Pose da câmera (altura e ponto sob ela) pela base + EXIF, no resumo e no aviso;
-  estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflado é assimétrico):
-  encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida, resolve `z`.
 - [ ] **F8.4** Medir a F8.3 contra o desenho do Pi (placa, pontas e alturas dos conectores);
   decidir o padrão.
 - [ ] **F8.5** Raios iguais: agrupar arcos de raio parecido num raio único (ou o medido).
@@ -64,7 +65,7 @@ mas a F8.3 precisa da focal do EXIF — pedir ao usuário uma foto nova do Pi, *
 - **Fotos recortadas** (trena, zoerax, one_blade e as duas do Pi): a focal do EXIF não vale. Avisar e usar o
   chute (`f ≈ 1,2·lado`), ou estimar a focal pela homografia quando há inclinação?
 - **Altura da seção mais larga:** número (`widest_z_mm`) ou escolha (rente / meio / topo)? Com a
-  largura medida, a foto pode resolver.
+  largura medida, a foto pode resolver. (A F8.2 guardou só `part_height_mm`.)
 - **Simetria:** média das metades (hoje) ou a metade mais perto do ponto sob a câmera (a menos
   inflada)? Decidir medindo depois da F8.3.
 - **`samples/`:** os projetos guardam as 14 receitas do golden (várias na foto clássica).

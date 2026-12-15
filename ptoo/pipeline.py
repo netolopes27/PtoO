@@ -32,7 +32,7 @@ from ptoo import diag
 from ptoo.constraints import (adjust_rot_affine, apply_pins, apply_segments, emit_lone_pins,
                               splice_fixed_cubics)
 from ptoo.contour import (CONTAIN_COVERAGE, CONTAIN_TOL_MM, MAX_CUT_WARN_MM, coverage,
-                          extract_outline, max_cut)
+                          extent, extract_outline, max_cut)
 from ptoo.fit.anchored import fit_closed_beziers_anchored
 from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM
 from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
@@ -64,7 +64,10 @@ class Params:
     segmentação clássica cresce a borda do modelo); `trace_smooth_mm` só no 'trace'.
     `ai_points` = cliques da IA [(x_mm, y_mm, rótulo 1 = peça / 0 = não é peça)] no
     referencial da SEGMENTAÇÃO (canvas retificado, antes de nível e giro; Y p/ cima);
-    vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda."""
+    vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda.
+
+    `part_*_mm` = medidas da peça (paquímetro ou desenho; 0 = não medida, F8.2): não mudam o
+    contorno, só as métricas (pocket − medida) e o aviso de pocket menor que a peça."""
     method: str = "ai"
     dict_name: str = DICT_NAME
     # segmentação — foto (e a borda da IA)
@@ -89,6 +92,10 @@ class Params:
     arc_tol_mm: float = ARC_TOL_MM
     shape: str = "off"
     corner_radius_mm: float = CORNER_RADIUS_MM
+    # medidas da peça (F8.2)
+    part_length_mm: float = 0.0
+    part_width_mm: float = 0.0
+    part_height_mm: float = 0.0
 
     def __post_init__(self):
         for name, allowed in (("method", METHODS), ("shadow", SHADOWS),
@@ -109,7 +116,7 @@ class Params:
         object.__setattr__(self, "ai_points", pts)
         for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "mask_smooth_mm", "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
-                     "corner_radius_mm"):
+                     "corner_radius_mm", "part_length_mm", "part_width_mm", "part_height_mm"):
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                 raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
@@ -441,6 +448,10 @@ def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report, sil_seen
         depth, at = max_cut(flat, sil_seen if sil_seen is not None else sil_ref)
         m["max_cut_mm"] = depth
         m["max_cut_at_mm"] = list(at) if at else None
+        if p.part_length_mm or p.part_width_mm:
+            long_, short = extent(flat)
+            m["vs_measured_mm"] = [long_ - p.part_length_mm if p.part_length_mm else None,
+                                   short - p.part_width_mm if p.part_width_mm else None]
     else:
         m["contain"] = 0.0
     if p.shape != "off":
@@ -473,6 +484,24 @@ def cut_warning(metrics, symmetry):
                 "outline out there.")
     return msg, {"depth_mm": round(depth, 2), "at_mm": [round(x, 1), round(y, 1)],
                  "limit_mm": MAX_CUT_WARN_MM, "symmetry": symmetry}
+
+
+def measure_warnings(metrics, p):
+    """F8.2: avisos `pocket_smaller_than_measured` — [(mensagem, dados)] — por lado em que o
+    pocket fica mais de MAX_CUT_WARN_MM abaixo da medida da peça. É o que as outras métricas
+    não veem: elas medem contra a segmentação, e a peça que ela perdeu some delas."""
+    out = []
+    vs = metrics.get("vs_measured_mm") or [None, None]
+    for axis, d, meas in (("length", vs[0], p.part_length_mm),
+                          ("width", vs[1], p.part_width_mm)):
+        if d is None or d >= -MAX_CUT_WARN_MM:
+            continue
+        out.append((f"The pocket is {-d:.1f} mm {'shorter' if axis == 'length' else 'narrower'}"
+                    f" than the measured part ({meas:g} mm): the part will not fit. The "
+                    f"segmentation probably missed a piece of it; check the photo there.",
+                    {"axis": axis, "measured_mm": meas, "pocket_mm": round(meas + d, 2),
+                     "diff_mm": round(d, 2)}))
+    return out
 
 
 # -----------------------------------------------------------------------------
@@ -544,6 +573,8 @@ class Pipeline:
             cut = cut_warning(metrics, p.symmetry)
             if cut:
                 diag.warn("pocket_cuts_part", cut[0], **cut[1])
+            for msg, data in measure_warnings(metrics, p):
+                diag.warn("pocket_smaller_than_measured", msg, **data)
             for f in metrics.get("flags", []):
                 diag.warn("humble_flag",
                           f"Uncertain stretch of ~{f['length_mm']:.0f} mm near "

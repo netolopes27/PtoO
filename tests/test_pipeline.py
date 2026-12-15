@@ -591,5 +591,67 @@ class TestMaxCut(unittest.TestCase):
                 self.assertLess(C.max_cut(mirror, back)[0], 0.05)
 
 
+
+class TestMeasurements(unittest.TestCase):
+    """F8.2: medidas da peça (paquímetro ou desenho) nos Params; a métrica é pocket − medida,
+    no retângulo mínimo do pocket (comprimento = lado maior), e o aviso diz quando o pocket é
+    menor que a peça medida — o que a segmentação perdeu, as outras métricas não veem."""
+
+    def setUp(self):
+        self.rect = synthetic_rect_scene()                     # peça de 20 × 30 mm
+        self.patch = fake_rectify(self.rect)
+        self.patch.start()
+        self.pl = Pipeline(self.rect)
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def run_(self, rot=0.0, **kw):
+        e = Edits(rot_deg=rot, center=(25.0, -25.0)) if rot else None
+        return self.pl.run(Params(method="photo", **kw), e)
+
+    def codes(self, r):
+        return [n for n in r.notices if n.code == "pocket_smaller_than_measured"]
+
+    def test_defaults_mean_not_measured(self):
+        p = Params()
+        self.assertEqual((p.part_length_mm, p.part_width_mm, p.part_height_mm), (0.0, 0.0, 0.0))
+        self.assertNotIn("vs_measured_mm", self.run_().metrics)
+        with self.assertRaisesRegex(ValueError, "must be"):
+            Params(part_length_mm=-1)
+
+    def test_pocket_minus_measurement_on_the_long_and_short_side(self):
+        r = self.run_(part_length_mm=30.0, part_width_mm=20.0)
+        dl, dw = r.metrics["vs_measured_mm"]
+        long_, short = sorted(r.metrics["pocket_mm"], reverse=True)
+        self.assertAlmostEqual(dl, long_ - 30.0, delta=0.05)
+        self.assertAlmostEqual(dw, short - 20.0, delta=0.05)
+        self.assertLess(max(abs(dl), abs(dw)), 0.3)
+        self.assertEqual(self.codes(r), [])
+
+    def test_one_side_only(self):
+        dl, dw = self.run_(part_width_mm=20.0).metrics["vs_measured_mm"]
+        self.assertIsNone(dl)
+        self.assertLess(abs(dw), 0.3)
+
+    def test_a_pocket_smaller_than_the_part_warns(self):
+        r = self.run_(part_length_mm=33.0, part_width_mm=20.0)
+        self.assertLess(r.metrics["vs_measured_mm"][0], -2.5)
+        (w,) = self.codes(r)
+        self.assertEqual(w.data["axis"], "length")
+        self.assertEqual(w.data["measured_mm"], 33.0)
+        self.assertIn("will not fit", w.message)
+
+    def test_rotation_does_not_change_the_comparison(self):
+        r = self.run_(rot=30.0, part_length_mm=30.0, part_width_mm=20.0)
+        self.assertLess(max(map(abs, r.metrics["vs_measured_mm"])), 0.3)
+
+    def test_measurements_rerun_no_stage(self):
+        self.run_()
+        before = dict(self.pl.runs)
+        self.run_(part_length_mm=30.0, part_height_mm=5.0)
+        self.assertEqual(self.pl.runs, before)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -59,8 +59,11 @@ class Ref:
     angle_deg: float = 0.0
     r: float = 0.0
     tol: float = TOL_MM
+    z_board_mm: float = None        # altura acima da placa (desenho), para a paralaxe (F8.3)
 
     def __post_init__(self):
+        if self.z_board_mm is not None and self.z_board_mm < 0:
+            raise ValueError(f"{self.label}: z_board_mm must be >= 0")
         if self.kind not in KINDS:
             raise ValueError(f"unknown reference kind {self.kind!r} (use {', '.join(KINDS)})")
         if self.kind == "point" and self.at is None:

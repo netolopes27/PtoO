@@ -10,6 +10,8 @@
   "val_frac": 0.3,
   "humble": "auto",
   "trace_smooth_mm": 0.5,
+  "ai_points": [],
+  "ai_band_mm": 1.5,
   "level": null,
   "symmetry": "none",
   "mask_smooth_mm": 2.0,
@@ -20,7 +22,10 @@
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
-  "corner_radius_mm": 3.0
+  "corner_radius_mm": 3.0,
+  "part_length_mm": 85.0,
+  "part_width_mm": 56.0,
+  "part_height_mm": 0.0
  },
  "edits": {
   "rot_deg": -0.5,
@@ -1170,7 +1175,13 @@
    0.0,
    0.0
   ],
-  "firm_frac": 1.0,
+  "max_cut_mm": 0.0,
+  "max_cut_at_mm": null,
+  "vs_measured_mm": [
+   5.533042907714844,
+   2.9829444885253906
+  ],
+  "firm_frac": 0.9975945213132074,
   "flags": [],
   "edited": true
  }

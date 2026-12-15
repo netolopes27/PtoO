@@ -101,9 +101,9 @@ class TestBenchData(unittest.TestCase):
     def setUpClass(cls):
         cls.cases = B.load()
 
-    def test_the_nine_parts(self):
+    def test_the_ten_parts(self):
         self.assertEqual(sorted(c.name for c in self.cases),
-                         ["case_usb", "multi_tester_down", "multi_tester_up", "one_blade",
+                         ["HD_2.5", "case_usb", "multi_tester_down", "multi_tester_up", "one_blade",
                           "pi_down", "pi_up", "thermpro", "trena", "zoerax"])
 
     def test_every_case_is_well_formed(self):

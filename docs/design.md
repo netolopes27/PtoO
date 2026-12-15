@@ -204,14 +204,17 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
 - **Golden** (`tests/golden/golden.json`, `test_golden`): 14 receitas nas amostras, métricas e
   SHA-256 do `d` do SVG **exatos**. Mudança deliberada de algoritmo regrava com
   `python -m tests.test_golden --write`, com a medição no commit. `test_samples` confere os
-  projetos de `samples/` contra ele.
+  projetos de `samples/` contra ele — ou, numa peça só da IA (o golden roda sem o modelo; hoje
+  o HD de 2,5"), contra os parâmetros do caso dela no banco.
 - **Com o modelo de verdade** (pulam sem ele): `test_defaults_real` (foto e IA seguram as
   amostras) e `test_aibench` — o **banco da IA** (`bench/parts.json` + `tests/aibench.py`): a IA
   sem cliques contra pontos, regiões e faixas de medida reais de cada peça (tolerância padrão
   0,3 mm); cada peça registra `expect`, e mudar de resultado falha até a expectativa ser
   atualizada no commit. Nos dois Pi, os pontos dos conectores levam `z_board_mm`, a altura
-  acima da placa pelo desenho oficial (para a F8.3). `tests/aibench.py [peça …] [--view]` imprime a tabela e grava imagens em
-  `scratch/aibench/out/`.
+  acima da placa pelo desenho oficial (para a F8.3). O HD de 2,5" (`HD_2.5`) é a peça da
+  norma SFF-8201: o retângulo nominal posto pelos 4 furos M3 achados na foto; o caso roda com
+  `shape=rect` e as medidas da norma. `tests/aibench.py [peça …] [--view]` imprime a tabela e
+  grava imagens em `scratch/aibench/out/`.
 - **JS:** `node --test tests/js/` via `test_js` (pula sem node).
 
 ## Decisões

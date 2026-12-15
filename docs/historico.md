@@ -493,3 +493,22 @@ Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e n�
   paralaxe.
 - **Banco:** os conectores dos dois Pi levam `z_board_mm` (altura acima da placa) para a F8.3.
   As duas fotos do Pi foram recortadas (EXIF 12000 × 5400): a F8.3 pede uma foto nova, inteira.
+
+## HD de 2,5" pela norma SFF-8201 (2026-12-15)
+
+- **Norma:** SFF-8201 Rev 3.3, tabela 3-1 e figura 3-1: 69,85 × 100,20 mm (máx. 70,10 ×
+  100,45), furos M3 de baixo a 4,07 das laterais (61,72 entre centros) e a 14,00 e 90,60 da
+  ponta do conector (76,60); a norma não dá raio de canto.
+- **Furos na foto** (detecção de círculo na foto retificada; Ø 2,4–2,75 mm): 77,63 / 77,50 mm
+  ao longo e 62,75 / 62,63 na largura — 1,3–1,6 % a mais que a norma, a paralaxe da face de
+  cima (o HD está de costas). Eles põem o retângulo da norma na foto (giro −0,32°).
+- **Pocket contra a norma:** a IA livre corta o retângulo em **1,0 mm** na lateral direita
+  (a faixa de metal cinza-claro do HD, parecida com o papel, fica fora da segmentação — as
+  métricas dizem contém 1,0000, corte 0,14); a foto clássica corta 4,2 mm; dois cliques da IA
+  pioram (11,6 mm, perde a etiqueta). **IA + `shape=rect`** (r 1,5 lido na foto) contém o
+  retângulo inteiro: 8 Béziers, contém 1,0000, corte 0,06, pocket − norma +1,36 / +0,42 mm;
+  pelo ponto mais interno de cada lado, folga de +0,78 (conector), +0,56 (outra ponta), +0,21
+  e +0,19 (laterais). A silhueta da IA sozinha ficava 1,09 e 0,81 mm dentro da norma nas
+  laterais.
+  O HD entrou no banco com esses parâmetros (10 de 10) e o projeto dele em `samples/` segue
+  o banco, não o golden (`test_samples`).

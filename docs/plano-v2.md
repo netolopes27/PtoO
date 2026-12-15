@@ -9,7 +9,8 @@ Só o trabalho por fazer e as decisões em aberto. O que vale hoje está em
 
 A IA é o método (decisão do usuário, 2026-12-14); quem opera no dia a dia é o agente pelo MCP,
 então atrito do agente com as ferramentas é defeito. O critério de qualquer mudança é **acertar
-as medidas reais** no banco (`bench/parts.json`, hoje 9 de 9 sem cliques), não medir melhor
+as medidas reais** no banco (`bench/parts.json`, hoje 10 de 10 sem cliques; o HD com
+`shape=rect`), não medir melhor
 contra a própria segmentação.
 
 **Por que medidas:** a foto engana. Medido no thermpro: a câmera fica a ~185 mm do papel, e uma
@@ -41,7 +42,11 @@ pontas dos conectores lidas na foto.
 aviso; estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflado é
 assimétrico): encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida,
 resolve `z`. Medida contra o Pi: placa (85 × 56), pontas e alturas dos conectores
-(`z_board_mm` no banco). **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
+(`z_board_mm` no banco). O HD de 2,5" (SFF-8201) dá a escala direto: os 4 furos M3 ficam na
+face de cima (o HD está de costas) e saem 1,3 % (ao longo, 77,6 contra 76,6) e 1,6 % (na
+largura, 62,7 contra 61,72) mais espaçados na foto — a ampliação da paralaxe na altura do HD;
+a silhueta passa a norma em +0,3 a +0,8 mm por lado. Falta a espessura do HD (7 ou 9,5 mm)
+para fechar a conta. **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
 `samples/` foram recortadas (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552) e a focal do
 EXIF só vale na foto sem recorte.
 

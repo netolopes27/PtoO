@@ -46,14 +46,14 @@ resolve `z`. Medida contra o Pi: placa (85 × 56), pontas e alturas dos conector
 face de cima (o HD está de costas) e saem 1,2–1,7 % (ao longo, 77,5–77,9 contra 76,6) e
 1,4–1,6 % (na largura, 62,6–62,7 contra 61,72) mais espaçados na foto — a ampliação da paralaxe
 na altura do HD (centros pelo `snap` dos furos); o pocket (IA + `shape=rect`) passa a norma em
-+0,14 a +0,89 mm por lado. Falta a espessura do HD (7 ou 9,5 mm)
++0,10 a +0,92 mm por lado (com o nível; +0,14 sem). Falta a espessura do HD (7 ou 9,5 mm)
 para fechar a conta. **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
 `samples/` foram recortadas (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552) e a focal do
 EXIF só vale na foto sem recorte.
 
 A F8.2 (medidas da peça, pocket − medida) fechou: ver o [design](design.md#métricas). Com a
 placa do desenho como medida, o pocket dos projetos do Pi passa a placa por 5,0 × 3,0 mm
-(`pi_up`) e 5,6 × 2,8 mm (`pi_down`), os dois pela IA — o que sai da placa (USB, Ethernet, microSD) mais a
+(`pi_up`) e 5,7 × 2,8 mm (`pi_down`), os dois pela IA com nível — o que sai da placa (USB, Ethernet, microSD) mais a
 paralaxe, que a F8.3 tem de separar.
 
 ## Depois

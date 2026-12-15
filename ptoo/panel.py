@@ -49,7 +49,7 @@ GROUPS = [
     ]},
     {"id": "shape", "label": "Shape / Symmetry", "fields": [
         {"key": "level", "label": "Auto-level", "kind": "choice",
-         "choices": [[None, "Auto (trace only)"], ["auto", "On"], ["off", "Off"]],
+         "choices": [[None, "Auto (AI and trace)"], ["auto", "On"], ["off", "Off"]],
          "help": "Straighten a part that was placed slightly rotated."},
         {"key": "symmetry", "label": "Symmetry", "kind": "choice",
          "choices": [["none", "None"], ["vertical", "Vertical axis"],

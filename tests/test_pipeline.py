@@ -78,7 +78,9 @@ class TestParams(unittest.TestCase):
         self.assertEqual((p.min_dist_mm, p.val_frac), (PL.ANCHOR_MIN_DIST_MM, PL.SEG_VAL_FRAC))
 
     def test_level_defaults_by_method(self):
-        self.assertEqual(Params().effective_level, "off")
+        self.assertEqual(Params().effective_level, "auto")          # a IA (padrão)
+        self.assertEqual(Params(method="ai", level="off").effective_level, "off")
+        self.assertEqual(Params(method="photo").effective_level, "off")
         self.assertEqual(Params(method="trace").effective_level, "auto")
         self.assertEqual(Params(method="trace", level="off").effective_level, "off")
 

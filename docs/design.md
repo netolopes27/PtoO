@@ -86,6 +86,8 @@ rectify(img, dict)            ← 1× por imagem
 
 Os defaults de `Params` são a receita da IA (`method="ai"`, `shadow="remove"`,
 `mask_smooth_mm=2`, `keep_bumps`, `smooth_mm=2.5`, `min_dist_mm=10`, `pocket_eps_mm=0`).
+O **nível** (`level=None`) é automático na IA e no traço e desligado na foto (a reserva segue
+o golden): gira a peça pelo menor retângulo que envolve a máscara, de 0,2° a 7°.
 O pipeline só faz **pocket** (o modo "fiel" saiu). A simetria da máscara vem antes do giro;
 por isso o espelho das Béziers usa o eixo girado junto (girar não muda o formato do pocket).
 O cache guarda também os avisos de cada estágio. O detalhe de cada algoritmo está no cabeçalho
@@ -252,3 +254,7 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
   `ptoo_run`, rotação/cliques/pins como argumentos dele, dicas só na 1ª vez). Custo fixo por
   conexão (ferramentas + instruções + descrição dos parâmetros, ~4 caracteres por token): de
   ~4 500 para ~2 200 tokens.
+- **D11 — Nível automático na IA (2026-12-15).** O SVG sai alinhado à base sem o usuário
+  girar. Estimador mantido (retângulo envolvente) contra a ideia da maior face reta: nas três
+  peças de ângulo conhecido erram o mesmo (≤ 0,2°); a maior face reta escolhe diagonais
+  (zoerax −22°) e o envelope recusa o que não é retangular (trena, fora dos 7°).

@@ -548,3 +548,24 @@ Antes da F8.2, o projeto tinha acumulado camadas que serviam à transição e n�
   cortava 0,32 mm, logo acima do limite): corte 0,26, 47 Béziers, 90,26 × 59,23 mm,
   placa a 0,50 mm (tol 0,7), pontas dos conectores 0,72–1,04 mm dentro, pocket − placa
   +5,0 / +3,0 mm.
+
+## Nível automático na IA (2026-12-15)
+
+- Pedido do usuário: a IA não endireitava a peça (o projeto antigo do `pi_up` girava −0,5° à
+  mão). O `level` já existia, mas `None` só ligava no traço; agora liga na IA também (a foto,
+  reserva e golden, segue desligada). Sem mudança no golden.
+- **Estimador:** a ideia era alinhar a maior face reta à horizontal. Medido contra o ângulo
+  dos furos: pi_up 0,49° (retângulo envolvente 0,57, maior reta 0,54), pi_down −0,38° (−0,42,
+  −0,46), HD −0,24° (−0,40, −0,43). Empate; a maior reta pega diagonais (zoerax −22°) e o
+  envelope já existia e recusa a trena (−7,4°, fora do limite). Ficou o envelope.
+- **Banco** com o nível: 10 de 10, giros de 0,29° a 1,65° (trena e multímetro de baixo não
+  giram). O corte subiu acima de 0,3 mm no pi_up (0,32), no pi_down (0,31) e na zoerax (0,44);
+  girar a máscara com interpolação não resolveu (pi 0,31–0,36) e fez a case_usb falhar a
+  altura. `mask_smooth_mm` 1,5 nos dois Pi (com o `smooth_mm` 2,0): 0,23 e 0,28. A zoerax fica
+  com o aviso (o projeto dela é o da foto).
+- **Projetos regravados:** pi_up (giro −0,57°, 49 Béziers, corte 0,23), pi_down (+0,42°, 51,
+  corte 0,28), HD (+0,40°, 8, corte 0,06; os furos seguem a peça). O HD gira 0,16° a mais que
+  a norma: folga lateral contra ela cai de +0,14 para +0,10 mm.
+- `test_defaults_real` (defaults puros nas amostras): só o one_blade piora — folga da caixa
+  envolvente −0,07 → −0,19 mm (gira 1,5°; o corte segue 0,18 e o contém sobe para 1,0000).
+  Limite da folga da IA de −0,15 para −0,20 mm.

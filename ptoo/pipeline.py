@@ -59,7 +59,8 @@ class Params:
     sem cliques; medida no banco, bench/parts.json): `method="photo"` é a reserva sem o
     modelo e `"trace"` o scan do traço a caneta.
 
-    `level=None` = automático por método: 'auto' no traço, 'off' na foto (como a v1).
+    `level=None` = automático por método: 'auto' no traço e na IA, 'off' na foto (a
+    reserva segue a v1 e o golden).
     `shadow`, `val_frac` e `humble` valem nos métodos 'photo' e 'ai' (na IA, a
     segmentação clássica cresce a borda do modelo); `trace_smooth_mm` só no 'trace'.
     `ai_points` = cliques da IA [(x_mm, y_mm, rótulo 1 = peça / 0 = não é peça)] no
@@ -125,7 +126,7 @@ class Params:
     def effective_level(self):
         if self.level is not None:
             return self.level
-        return "auto" if self.method == "trace" else "off"
+        return "off" if self.method == "photo" else "auto"
 
     def to_json(self):
         d = dataclasses.asdict(self)

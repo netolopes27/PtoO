@@ -156,7 +156,7 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | `val_frac` | 0.30 | pixel is part below this × paper brightness; raise (~0.7) for a grey body that comes out small |
 | `humble` | `auto` | chords over edges with no visual support (orange); with AI, `auto` = off |
 | `trace_smooth_mm` | 0.5 | trace: cleans hatching and wobble of the pen line |
-| `level` | auto on trace | straightens a part lying slightly tilted (0.5–5°) |
+| `level` | auto on AI and trace | straightens a part lying slightly tilted (0.2–7°, by the outline's bounding rectangle); `off` keeps the photo's angle (`photo` defaults to off) |
 | `symmetry` | `none` | `vertical`, `horizontal`, `both`: mirror the silhouette about its center |
 | `mask_smooth_mm` | 2.0 | smooths the silhouette before fitting |
 | `mask_smooth_keep_bumps` | on | smoothing only fills dents; tabs and buttons stay |
@@ -175,7 +175,7 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | a piece of the part is missing (shiny, light, thin tab), or `pocket_smaller_than_measured` | AI clicks on the missing piece (MCP: `ai_points`) |
 | AI took something that is not part (shadow, cable) | Alt+click on it (MCP: a point with label 0) |
 | jagged outline | raise `smooth_mm` or `mask_smooth_mm` |
-| part lying slightly tilted | `level` on; fine-tune with Rotate |
+| part still tilted (round part, or tilt over 7°) | `level` on, or fine-tune with Rotate |
 | a stretch the fit never gets right | edit the nodes and fix the ends with Line/pins: the stretch stays literal |
 | hard shadow, tall part | pen trace (`method trace`) |
 | "calibration base not found" (exit 3) | base printed at 100%, every marker in the photo, right dictionary |

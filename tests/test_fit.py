@@ -12,6 +12,7 @@ import io  # noqa: F401
 import math  # noqa: F401
 import os  # noqa: F401
 import unittest
+import unittest.mock
 
 import numpy as np  # noqa: F401
 
@@ -563,6 +564,75 @@ class TestPreserveSpikes(unittest.TestCase):
         flat = G.flatten_beziers(cub, seg=40)
         self.assertGreater(max(x for x, _ in flat), 19.7)          # ponta em x=20
         self.assertGreaterEqual(C.coverage(flat, shape), 0.999)
+
+
+def notched_bar(w=40.0, h=12.0, r=1.5, pitch=4.0):
+    """Barra CCW com uma fileira de entalhes semicirculares de raio `r` no topo e dentes
+    VIVOS de `pitch` − 2r mm entre eles: o lado pequeno do medidor de raios
+    (samples/radius_finder.jpg, entalhes de 1 a 4 mm)."""
+    pts = [(0.0, 0.0), (w, 0.0), (w, h)]
+    for c in np.arange(w - pitch, 0.0, -pitch):          # topo, da direita p/ a esquerda
+        pts.append((c + r, h))
+        for k in range(1, 24):                           # desce para dentro da peça
+            a = -math.pi * k / 24
+            pts.append((c + r * math.cos(a), h + r * math.sin(a)))
+        pts.append((c - r, h))
+    pts.append((0.0, h))
+    return pts
+
+
+class TestSplitUntilContained(unittest.TestCase):
+    """Entalhe-dente-entalhe entre duas âncoras não cabe numa cúbica: a de menor penetração
+    cortava 1 mm do dente do medidor de raios. `_contained_split` divide o trecho onde a
+    cúbica penetra (o nó novo na borda do piso) até ela conter a peça — e também onde ela
+    estufa para longe da peça (o pocket folgado)."""
+
+    def test_the_pocket_does_not_cut_the_teeth(self):
+        # entalhes de 1 mm a cada 4 mm: uma cúbica por trecho cortava 1,6 mm dos dentes;
+        # dividida, a curva contém a silhueta suavizada e sobra só o recuo do próprio low-pass
+        # na ponta (~0,5 mm com smooth 2,5 — a alavanca é o `smooth_mm`), com 1 nó a mais
+        shape = notched_bar(r=1.0, pitch=4.0)
+        with unittest.mock.patch.multiple(FC, SPLIT_PEN_MM=1e9, SPLIT_BULGE_MM=1e9):
+            one = F.fit_closed_beziers_anchored(shape, smooth_mm=2.5, min_dist_mm=10.0)
+        self.assertGreater(C.max_cut(G.flatten_beziers(one, seg=40), shape)[0], 1.0)
+        cub = F.fit_closed_beziers_anchored(shape, smooth_mm=2.5, min_dist_mm=10.0)
+        cut, at = C.max_cut(G.flatten_beziers(cub, seg=40), shape)
+        self.assertLess(cut, 0.6, f"cut {cut:.2f} mm at {at}")
+        self.assertLessEqual(len(cub), len(one) + 4)          # poucos nós a mais
+
+    def test_a_smooth_part_gains_no_node(self):
+        shape = rounded_rect(60, 44, 8)
+        with unittest.mock.patch.multiple(FC, SPLIT_PEN_MM=1e9, SPLIT_BULGE_MM=1e9):
+            before = F.fit_closed_beziers_anchored(shape, min_dist_mm=10.0)
+        self.assertEqual(len(F.fit_closed_beziers_anchored(shape, min_dist_mm=10.0)),
+                         len(before))
+
+    # o trecho de baixo do conector de áudio do Pi (F9.4, medido): a tangente da âncora final
+    # vem do canto do conector e aponta para cima; a cúbica que honra as duas tangentes estufa
+    # 1,09 mm para fora do contorno — não corta, mas o pocket fica 1 mm folgado ali
+    PI_JACK = ([(125.25, -99.4), (125.42, -99.76), (125.68, -100.06), (126.2, -100.23),
+                (126.6, -100.21), (127.0, -100.19), (127.4, -100.18), (127.8, -100.19),
+                (128.2, -100.23)], (0.593, -0.805), (-0.877, -0.481))
+
+    def test_a_cubic_that_bulges_away_from_the_part_is_split(self):
+        pts, t1, t2 = self.PI_JACK
+        # o piso (a silhueta sem o low-pass) tem o canto vivo do conector abaixo do contorno
+        floor = [(125.25, -99.4), (125.4, -100.3), (128.2, -100.3), (128.2, -95.0), (125.25, -95.0)]
+        field = FC._floor_field(floor, 0.0, 12.0)
+        one = FC._one_cubic_contained(self.PI_JACK, field, 0.05)
+        self.assertGreater(FC._max_bulge(one, pts)[0], 1.0)
+        parts = FC._contained_split(self.PI_JACK, field, 0.05)
+        self.assertGreater(len(parts), 1)
+        self.assertLess(max(FC._max_bulge(b, pts)[0] for b in parts), FC.SPLIT_BULGE_MM)
+        self.assertLessEqual(FC._beziers_max_penetration(parts, field),
+                             max(0.05, FC.SPLIT_PEN_MM))
+
+    def test_a_split_knot_sits_on_the_floor_edge(self):
+        # o low-pass recua a ponta do dente: o nó novo é empurrado para FORA até a borda
+        field = FC._floor_field(rectangle(10, 10), 0.0, 12.0)
+        q = FC._to_floor_edge((4.0, 0.0), (0.0, 1.0), field)    # 1 mm dentro da borda x=5
+        self.assertAlmostEqual(q[0], 5.0, delta=0.15)
+        self.assertEqual(FC._depth_at(field, q), 0.0)
 
 
 class TestSelfIntersectionGuard(unittest.TestCase):

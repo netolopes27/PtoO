@@ -155,6 +155,7 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 |---|---|---|
 | `method` | `ai` | `ai` (model, no clicks), `photo` (classic segmentation; the automatic fallback), `trace` (pen-trace scan) |
 | `ai_band_mm` | 1.5 | AI: how far the photo segmentation may grow the model edge outward (0 = model only) |
+| `ai_edge_mm` | 1.5 | AI: how far the edge may move outward to where the color is halfway between part and paper (never inward; 0 = off) |
 | `shadow` | `remove` | `off`, `remove` (colored part: keeps the rounded edge, stops at the contact shadow), `texture` (grey body with a cast shadow) |
 | `val_frac` | 0.30 | pixel is part below this × paper brightness; raise (~0.7) for a grey body that comes out small |
 | `humble` | `auto` | chords over edges with no visual support (orange); with AI, `auto` = off |
@@ -163,7 +164,7 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | `symmetry` | `none` | `vertical`, `horizontal`, `both`: mirror the silhouette about its center |
 | `mask_smooth_mm` | 2.0 | smooths the silhouette before fitting |
 | `mask_smooth_keep_bumps` | on | smoothing only fills dents; tabs and buttons stay |
-| `shape`, `corner_radius_mm` | `off`, 0 | `rect`: exact rounded-rectangle pocket (radius 0 = detect) |
+| `shape`, `corner_radius_mm` | `off`, 0 | `rect`: exact rounded-rectangle pocket. The radius is the part's corner (e.g. from a radius gauge); the pocket corner gets the clearance on top. 0 = detect |
 | `min_dist_mm` | 10 | **main lever**: smaller = more anchors = tighter pocket that contains more |
 | `smooth_mm` | 2.5 | outline low-pass; lower raises *Contains*, higher removes jaggies |
 | `pocket_eps_mm` | 0 | how much the pocket may cut into the part |

@@ -12,7 +12,7 @@ from ptoo.contour import SMOOTH_MM
 from ptoo.fit.anchors import (ANCHOR_MIN_DIST_MM, PROTRUSION_DEV_MM, _anchor_segments,
                               _anchor_tangents, _poly_step, _preserve_spikes,
                               _protrusion_anchors, _quadrant_anchors)
-from ptoo.fit.contained import _floor_field, _one_cubic_contained
+from ptoo.fit.contained import _contained_split, _floor_field
 from ptoo.fit.primitives import (ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM,
                                  _detect_arc_runs, _detect_line_runs, _fit_primitives)
 from ptoo.fit.shapes import _fit_shape_rect
@@ -54,8 +54,8 @@ def _fit_anchored(rp, field, eps, min_dist_mm=ANCHOR_MIN_DIST_MM,
     if len(anchors) < 2:
         anchors = [0, n // 2]
     tang = _anchor_tangents(rp, anchors)
-    return [_one_cubic_contained(s, field, eps)
-            for s in _anchor_segments(rp, anchors, tang)]
+    return [b for s in _anchor_segments(rp, anchors, tang)
+            for b in _contained_split(s, field, eps)]
 
 
 def _self_intersecting_indices(cubics, window=8, nsamp=20):

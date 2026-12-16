@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # =============================================================================
-# test_defaults_real.py — os defaults de Params contra as 8 amostras reais
+# test_defaults_real.py — os defaults de Params contra as amostras reais
 # -----------------------------------------------------------------------------
 # Cada amostra roda com os defaults + o que é da peça (limiar de brilho, eixo de
 # simetria, raio de canto), que nenhum default sabe. Medido contra a própria
 # segmentação; as medidas reais estão no banco (bench/parts.json, test_aibench).
-#   - a IA (o default, com o nível automático; com o modelo local): contém 1,0000 nas 8,
-#     corte ≤ 0,36 mm (pi_down), folga ≥ −0,19 mm (one_blade: o nível gira a lâmina 1,5° e
-#     a ponta da caixa envolvente muda — o corte segue 0,18 e o contém sobe; sem o nível,
-#     −0,07);
+#   - a IA (o default, com o nível automático e a borda ao meio-contraste, F9.4; com o
+#     modelo local), nas 9 (2026-12-16): contém ≥ 0,99986 e corte ≤ 0,23 mm (os dois na
+#     trena: o canto vivo do pé, que a borda nova alcança e a suavização recua; sem o refino,
+#     1,0 e 0,00), folga ≥ 0,22 mm (HD);
 #   - a foto (a reserva sem o modelo), nas 5 amostras do golden: contém ≥ 0,9991 (trena),
 #     folga ≥ −0,098 mm (trena). O HD de 2,5" é peça só da IA: a foto dá folga de
 #     −0,37 mm e corta a norma (SFF-8201) em 4,2 mm — o banco é que o segura.
@@ -29,7 +29,7 @@ from tests.test_segment_ai import _real_model_dir
 PER_PART = ("val_frac", "symmetry", "corner_radius_mm")
 PHOTO_MIN_CONTAIN = 0.998
 PHOTO_MIN_CLEARANCE_MM = -0.35
-AI_MIN_CONTAIN = 0.9999
+AI_MIN_CONTAIN = 0.9998
 AI_MAX_CUT_MM = 0.45
 AI_MIN_CLEARANCE_MM = -0.20
 
@@ -67,7 +67,7 @@ class TestAiOnSamples(unittest.TestCase):
             cls.metrics = run_samples()
 
     def test_every_sample_is_held_with_shallow_cuts(self):
-        self.assertEqual(len(self.metrics), 8)
+        self.assertEqual(len(self.metrics), 9)
         for name, m in self.metrics.items():
             with self.subTest(sample=name):
                 self.assertGreaterEqual(m["contain"], AI_MIN_CONTAIN)

@@ -14,7 +14,7 @@ import numpy as np
 
 from ptoo.fit.anchors import (PROTRUSION_DEV_MM, _anchor_tangents, _protrusion_anchors,
                               _quadrant_anchors)
-from ptoo.fit.contained import _one_cubic_contained
+from ptoo.fit.contained import _contained_split
 from ptoo.geom import _unit
 
 LINE_TOL_MM = 0.3           # detecção de RETAS no contorno (flag --line-tol): trecho maximal
@@ -408,4 +408,4 @@ def _fit_primitives(rp, field, eps, lines, arcs, min_dist_mm, step,
         if i1 in pos_over:
             seg[-1] = pos_over[i1]
         segs.append((seg, tang[i0], (-tang[i1][0], -tang[i1][1])))
-    return [_one_cubic_contained(s, field, eps) for s in segs]
+    return [b for s in segs for b in _contained_split(s, field, eps)]

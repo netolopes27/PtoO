@@ -27,7 +27,7 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 24,
+   "beziers": 26,
    "obj_mm": [
     67.625,
     70.875
@@ -41,7 +41,7 @@
     0.419678
    ],
    "contain": 1.0,
-   "svg_d_sha256": "8d17c08965c01a6454d73424e2b76f5d4f0673334901ba36aaa1d9ebe32cbca2"
+   "svg_d_sha256": "05c7687ad16c6bd8f7b9a820dc1fa147b7c42ba72a1d7d6b619c26a602be37f4"
   },
   "thermpro_traced": {
    "image": "tests/fixtures/thermpro_traced.jpg",
@@ -66,7 +66,7 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 22,
+   "beziers": 26,
    "obj_mm": [
     69.375,
     73.0
@@ -80,7 +80,7 @@
     0.469992
    ],
    "contain": 0.999986,
-   "svg_d_sha256": "039add97f3d518f03ba451e197b596db736379aa96d0b28b18266b9541eb3a68"
+   "svg_d_sha256": "1e577b7c5a93fd93e66e6159965a30a992835a17066338400f6da35c54b8f71d"
   },
   "case_usb": {
    "image": "samples/case_usb.jpg",
@@ -150,15 +150,15 @@
     78.0
    ],
    "pocket_mm": [
-    123.477192,
-    78.894465
+    123.474993,
+    78.892266
    ],
    "clearance_mm": [
-    0.477192,
-    0.894465
+    0.474993,
+    0.892266
    ],
    "contain": 1.0,
-   "svg_d_sha256": "e00638187369c56d463c171768719265ed6ff97518eed43a5101fde5beb5eb7a"
+   "svg_d_sha256": "ffd6d9a0494e738aa6fe3ac3ede09d67f2e45eba6aba0f04fbbe0fee9e3c79d0"
   },
   "pi_down": {
    "image": "samples/pi_down.jpg",
@@ -183,21 +183,21 @@
     "shape": "off",
     "corner_radius_mm": 3.0
    },
-   "beziers": 93,
+   "beziers": 107,
    "obj_mm": [
     86.875,
     58.75
    ],
    "pocket_mm": [
     87.267481,
-    59.3029
+    59.309168
    ],
    "clearance_mm": [
     0.392481,
-    0.5529
+    0.559168
    ],
-   "contain": 0.998566,
-   "svg_d_sha256": "fa3803532e5ed7de70e828c99059d3fb74d2ac07cf9301c1881add7a920848cf"
+   "contain": 0.999009,
+   "svg_d_sha256": "c2fe2739090bf835052e04c7735baebf296942b37ad35508aba61d5ac913fb33"
   },
   "zoerax": {
    "image": "samples/zoerax.jpg",
@@ -222,7 +222,7 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 65,
+   "beziers": 67,
    "obj_mm": [
     77.125,
     142.25
@@ -236,7 +236,7 @@
     0.476326
    ],
    "contain": 1.0,
-   "svg_d_sha256": "cfd927b3042ee0053863485b7581e941c34664ef875fefd5afd84454e113ca08"
+   "svg_d_sha256": "1ec381e8379b0098b3276d5b574916d6b28b23b8e40f63977e21c9b17b84ca3f"
   },
   "one_blade": {
    "image": "samples/one_blade.jpg",

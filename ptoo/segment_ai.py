@@ -79,6 +79,10 @@ AI_BOX_PAD_MM = 3.0          # folga da caixa automática em volta da máscara (
 AI_BOX_ITERATIONS = 4        # a caixa é refeita da máscara do modelo até isto (trena: 3)
 AI_BOX_STABLE_MM = 1.0       # caixa que mudou menos que isto em cada lado = estável
 AI_BAND_MM = 1.5             # até onde a segmentação clássica pode crescer a borda do modelo
+AI_EDGE_MM = 1.5             # F9.4: até onde a borda avança, pela normal, ao meio-contraste
+AI_EDGE_MIN_CONTRAST = 25.0  # F9.4: peça − papel (distância Lab) abaixo disto: fica a do modelo
+AI_EDGE_SMOOTH_MM = 0.5      # F9.4: mediana do deslocamento ao longo da borda (±); 0,25 e 0,125
+                             # não salvaram a ponta do dente (medidor: 0,37 mm)
 AI_LOW_SCORE = 0.85          # confiança prevista pelo modelo abaixo disto → aviso
 AI_PAPER_DIFF = 15.0         # F9.2: distância de cor (Lab de 8 bits) ao papel que conta como peça
 AI_RESCUE_MM = 8.0           # F9.2: a região fora do papel passa a caixa por mais que isto → resgate
@@ -268,6 +272,65 @@ def grow_with_classic(ai_mask, classic_mask, ppmm, band_mm=AI_BAND_MM):
     return clean_mask(cv2.bitwise_or(ai_mask, near))
 
 
+def refine_edge(mask, dist, ppmm, band_mm=AI_EDGE_MM, min_contrast=AI_EDGE_MIN_CONTRAST):
+    """F9.4: leva a borda da máscara ao MEIO-CONTRASTE entre peça e papel, pela normal de cada
+    ponto, e só para FORA. `dist` = distância de cor ao papel (`paper_distance`). Em cada ponto,
+    o perfil de `dist` vai de −`band_mm` a +`band_mm`; a peça é a mediana da metade de dentro
+    mais funda (de −band a −band/2), o papel a da metade de fora mais longe; a borda é o
+    cruzamento do meio dos dois mais perto do ponto. Onde peça e papel diferem menos que
+    `min_contrast` (creme no branco) ou o cruzamento fica para dentro, vale a borda do modelo.
+    Sombra suave fica de fora: ela é mais clara que a peça e puxa pouco o meio. O deslocamento
+    é suavizado por mediana ao longo da borda (±0,5 mm)."""
+    if band_mm <= 0 or mask is None or not mask.any():
+        return mask
+    cs, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    c = max(cs, key=cv2.contourArea)[:, 0, :].astype(np.float32)
+    n = len(c)
+    if n < 20:
+        return mask
+    k = max(2, int(round(0.5 * ppmm)))
+    t = np.roll(c, -k, 0) - np.roll(c, k, 0)
+    t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-6)
+    nrm = np.stack([t[:, 1], -t[:, 0]], 1)
+    h, w = mask.shape
+    probe = np.round(c + nrm * 2.0).astype(int)
+    inside = mask[np.clip(probe[:, 1], 0, h - 1), np.clip(probe[:, 0], 0, w - 1)] > 0
+    if inside.mean() > 0.5:                      # a normal tem de apontar para fora
+        nrm = -nrm
+    step = 0.25
+    B = band_mm * ppmm
+    s = np.arange(-B, B + 1e-6, step, dtype=np.float32)
+    X = c[:, 0:1] + nrm[:, 0:1] * s[None, :]
+    Y = c[:, 1:2] + nrm[:, 1:2] * s[None, :]
+    prof = cv2.remap(np.asarray(dist, np.float32), X.astype(np.float32), Y.astype(np.float32),
+                     cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    din = np.median(prof[:, s <= -B / 2], 1)
+    dout = np.median(prof[:, s >= B / 2], 1)
+    half = (din + dout) / 2
+    above = prof >= half[:, None]
+    zero = int(np.argmin(np.abs(s)))
+    shift = np.zeros(n, np.float32)
+    for i in np.nonzero(din - dout >= min_contrast)[0]:
+        cross = np.nonzero(above[i, :-1] != above[i, 1:])[0]
+        if len(cross) == 0:
+            continue
+        j = cross[np.argmin(np.abs(cross - zero))]
+        a0, a1 = prof[i, j] - half[i], prof[i, j + 1] - half[i]
+        shift[i] = s[j] + (a0 / (a0 - a1) if a0 != a1 else 0.5) * step
+    r = max(1, int(round(AI_EDGE_SMOOTH_MM * ppmm)))
+    idx = (np.arange(n)[:, None] + np.arange(-r, r + 1)[None, :]) % n
+    # o contorno passa pelo CENTRO dos pixels da borda e o `fillPoly` pinta o pixel que a
+    # linha toca: o polígono vai meio pixel para dentro, e um pixel novo só entra quando a
+    # borda passa do centro dele (borda nítida de cena sintética: nada cresce)
+    shift = np.median(shift[idx], 1) - 0.5
+    if not (shift >= 0.5).any():
+        return mask
+    grown = np.zeros_like(mask)
+    pts = c + nrm * np.maximum(shift, 0.0)[:, None]
+    cv2.fillPoly(grown, [np.round(pts * 8).astype(np.int32)], 255, lineType=cv2.LINE_8, shift=3)
+    return cv2.bitwise_or(mask, grown)
+
+
 def _bbox(mask, pad_px):
     ys, xs = np.nonzero(mask)
     return (float(xs.min() - pad_px), float(ys.min() - pad_px),
@@ -378,11 +441,12 @@ def _rescue_box(raw, paper_mask, box, pad, ppmm):
 
 
 def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_MM,
-               paper_mask=None, strong_mask=None):
+               paper_mask=None, strong_mask=None, paper_dist=None, edge_mm=AI_EDGE_MM):
     """Máscara (0/255) da peça indicada por `points` [(x_mm, y_mm, rótulo)] ou, sem
     pontos, pela caixa automática a partir de `classic_mask`, resgatada por `paper_mask`
     (a região que difere do papel, F9.2) quando o modelo para dentro da peça e com os
-    apêndices que o modelo confirma entre os candidatos de `strong_mask` (F9.3).
+    apêndices que o modelo confirma entre os candidatos de `strong_mask` (F9.3). Com
+    `paper_dist` (`paper_distance`), a borda avança até `edge_mm` ao meio-contraste (F9.4).
     Devolve (máscara, relatório)."""
     ppmm = 1.0 / mmpp
     rescued = []
@@ -413,6 +477,8 @@ def segment_ai(emb, model, mmpp, points=(), classic_mask=None, band_mm=AI_BAND_M
     if raw is None or not raw.any():
         raise GridDetectionError("AI segmentation found no part — click on the part")
     mask = grow_with_classic(raw, classic_mask, ppmm, band_mm)
+    if paper_dist is not None and edge_mm > 0:   # F9.4: a borda ao meio-contraste
+        mask = refine_edge(mask, paper_dist, ppmm, edge_mm)
     appendages = 0
     if prompt == "box" and strong_mask is not None:
         mask, appendages = _probe_appendages(emb, model, mask, strong_mask, ppmm)

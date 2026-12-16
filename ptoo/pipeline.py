@@ -71,7 +71,8 @@ class Params:
     segmentação clássica cresce a borda do modelo); `trace_smooth_mm` só no 'trace'.
     `ai_points` = cliques da IA [(x_mm, y_mm, rótulo 1 = peça / 0 = não é peça)] no
     referencial da SEGMENTAÇÃO (canvas retificado, antes de nível e giro; Y p/ cima);
-    vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda.
+    vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda;
+    `ai_edge_mm` = até onde ela avança ao meio-contraste peça × papel (F9.4).
 
     `part_*_mm` = medidas TOTAIS da peça (paquímetro ou desenho; 0 = não medida, F8.2): as
     métricas (pocket − medida) e o aviso de pocket menor que a peça; com câmera, comprimento e
@@ -98,6 +99,7 @@ class Params:
     # segmentação — IA
     ai_points: tuple = ()
     ai_band_mm: float = AI.AI_BAND_MM
+    ai_edge_mm: float = AI.AI_EDGE_MM
     # máscara
     level: str | None = None
     symmetry: str = "none"
@@ -137,7 +139,8 @@ class Params:
         if any(lab not in (0, 1) for _x, _y, lab in pts):
             raise ValueError("ai_points labels must be 1 (part) or 0 (not part)")
         object.__setattr__(self, "ai_points", pts)
-        for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "mask_smooth_mm", "smooth_mm",
+        for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "ai_edge_mm", "mask_smooth_mm",
+                     "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
                      "corner_radius_mm", "part_length_mm", "part_width_mm", "part_height_mm",
                      "widest_z_mm"):
@@ -328,13 +331,14 @@ def _stage_segment(rect, mmpp, p, embed=None):
     except GridDetectionError:
         classic = None
     paper = strong = None
+    dist = AI.paper_distance(flat)              # F9.4 (borda) e, sem cliques, F9.2/F9.3
     if not p.ai_points:                         # F9.2 (resgate) e F9.3 (apêndices)
-        dist = AI.paper_distance(flat)
         paper = AI.paper_difference(flat, ppmm, dist=dist)
         strong = AI.strong_difference(flat, ppmm, dist=dist)
     mask, report = AI.segment_ai(embed(), AI.get_model(), mmpp, points=p.ai_points,
                                  classic_mask=classic, band_mm=p.ai_band_mm,
-                                 paper_mask=paper, strong_mask=strong)
+                                 paper_mask=paper, strong_mask=strong,
+                                 paper_dist=dist, edge_mm=p.ai_edge_mm)
     return {"mask": mask, "flat": flat, "ai": report}
 
 
@@ -529,13 +533,16 @@ def _stage_outline(st, mmpp, edits, clearance_mm=0.0):
 
 def _stage_fit(sil, p, edits):
     """Cúbicas PRONTAS p/ emissão: ajuste ancorado; segmentos fixos costurados e, POR
-    ÚLTIMO, os pins soltos encaixados como nós exatos."""
+    ÚLTIMO, os pins soltos encaixados como nós exatos. A silhueta já cresceu a folga, então o
+    raio medido da peça (`corner_radius_mm`) vira o do pocket somando a folga: o canto fica
+    concêntrico ao da peça e a folga não encolhe nele."""
+    r_pocket = p.corner_radius_mm + p.clearance_mm if p.corner_radius_mm > 0 else 0.0
     cub, report = fit_closed_beziers_anchored(
         sil, smooth_mm=p.smooth_mm, min_dist_mm=p.min_dist_mm, pocket_eps=p.pocket_eps_mm,
         symmetry=p.symmetry,
         symmetry_turn_deg=edits.rot_deg,     # a máscara foi espelhada ANTES do giro manual
         line_tol_mm=p.line_tol_mm, arc_tol_mm=p.arc_tol_mm, shape=p.shape,
-        corner_radius_mm=p.corner_radius_mm, return_report=True)
+        corner_radius_mm=r_pocket, return_report=True)
     if cub and edits.segments:
         cub = splice_fixed_cubics(cub, edits.segments_for_constraints())
     if cub and edits.pins:                       # pin solto = nó exato (F7.3)
@@ -663,7 +670,7 @@ class Pipeline:
             seg_slice = ((p.method, p.trace_smooth_mm) if p.method == "trace"
                          else (p.method, p.shadow, round(p.val_frac, 9)))
             if p.method == "ai":
-                seg_slice += (p.ai_points, round(p.ai_band_mm, 9))
+                seg_slice += (p.ai_points, round(p.ai_band_mm, 9), round(p.ai_edge_mm, 9))
             k_seg = (k_rect, seg_slice)
             embed = lambda: self._stage("embed", k_rect, lambda: _stage_embed(r["rect"]))
             s = self._stage("segment", k_seg,

@@ -31,6 +31,11 @@ GROUPS = [
          "help": "How far the photo segmentation may push the AI edge outward (it never "
                  "cuts into it). The model edge sits slightly inside rounded edges; "
                  "0 = the model edge only."},
+        {"key": "ai_edge_mm", "label": "Edge to contrast", "kind": "number", "method": ["ai"],
+         "unit": "mm", "min": 0, "max": 3, "step": 0.25,
+         "help": "How far the AI edge may move outward to where the color is halfway between "
+                 "the part and the paper (never inward; where they barely differ, the model "
+                 "edge stays). 0 = off."},
         {"key": "shadow", "label": "Shadow", "kind": "choice", "method": ["photo", "ai"],
          "choices": [["off", "Keep"], ["remove", "Remove"], ["texture", "Remove (texture)"]],
          "help": "How to treat the cast shadow next to the part."},
@@ -65,7 +70,8 @@ GROUPS = [
          "help": "Build the pocket as an exact rounded rectangle when the part is one."},
         {"key": "corner_radius_mm", "label": "Corner radius", "kind": "number", "unit": "mm",
          "min": 0, "max": 30, "step": 0.5,
-         "help": "Measured corner radius of the part (0 = detect)."},
+         "help": "Measured corner radius of the part (radius gauge); the pocket adds the "
+                 "clearance (0 = detect)."},
     ]},
     {"id": "pocket", "label": "Pocket", "fields": [
         {"key": "min_dist_mm", "label": "Anchor spacing", "kind": "number", "unit": "mm",

@@ -15,8 +15,8 @@
     },
     "multitester": {
       "image": "samples/multitester.jpg",
-      "params": {"part_length_mm": 89.65, "part_width_mm": 69.77, "part_height_mm": 27.6},
-      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper; case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
+      "params": {"part_length_mm": 89.65, "part_width_mm": 69.77, "part_height_mm": 27.6, "shape": "rect", "corner_radius_mm": 6.0},
+      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper, 6 mm on the 4 corners by radius gauge (2026-12-16); case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
       "refs": [
         {"label": "corner top-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -28.3]},
         {"label": "corner top-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -28.3]},
@@ -126,6 +126,29 @@
         {"label": "M3 hole far-right", "kind": "point", "at": [149.36, -34.79]},
         {"label": "M3 hole conn-left", "kind": "point", "at": [86.38, -112.28]},
         {"label": "M3 hole conn-right", "kind": "point", "at": [148.99, -112.31]}
+      ],
+      "expect": "pass"
+    },
+    "radius_finder": {
+      "image": "samples/radius_finder.jpg",
+      "source": "3D-printed radius gauge (2026-12-16): concave notches of 1 to 8 mm on one side and 9 to 12 mm on the other, convex ends of 3 and 5 mm, sharp teeth between the notches. Tooth tips read on the rectified photo (before level) on the half-contrast edge between the gray part and the paper, smoothed 0.4 mm (not the AI mask), 0.3 mm inside it; 'tooth a|b' sits between the notches of radius a and b",
+      "refs": [
+        {"label": "end r3 tip", "kind": "point", "at": [119.26, -116.24]},
+        {"label": "end r5 tip", "kind": "point", "at": [114.66, -23.44]},
+        {"label": "tooth r3|1", "kind": "point", "at": [126.18, -109.12]},
+        {"label": "tooth 1|2", "kind": "point", "at": [126.81, -102.80]},
+        {"label": "tooth 2|3", "kind": "point", "at": [126.64, -95.74]},
+        {"label": "tooth 3|4", "kind": "point", "at": [126.48, -88.83]},
+        {"label": "tooth 4|5", "kind": "point", "at": [126.26, -81.91]},
+        {"label": "tooth 5|6", "kind": "point", "at": [126.38, -73.18]},
+        {"label": "tooth 6|7", "kind": "point", "at": [125.81, -59.55]},
+        {"label": "tooth 7|8", "kind": "point", "at": [126.14, -46.31]},
+        {"label": "tooth 8|r5", "kind": "point", "at": [125.08, -31.58]},
+        {"label": "tooth r3|9", "kind": "point", "at": [102.59, -101.91]},
+        {"label": "tooth 9|10", "kind": "point", "at": [102.12, -87.92]},
+        {"label": "tooth 10|11", "kind": "point", "at": [101.68, -72.47]},
+        {"label": "tooth 11|12", "kind": "point", "at": [101.23, -55.42]},
+        {"label": "tooth 12|r5", "kind": "point", "at": [100.53, -37.04]}
       ],
       "expect": "pass"
     }

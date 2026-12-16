@@ -6,12 +6,14 @@
  "params": {
   "method": "ai",
   "dict_name": "DICT_4X4_50",
+  "base_span_mm": 0.0,
   "shadow": "remove",
   "val_frac": 0.3,
   "humble": "auto",
   "trace_smooth_mm": 0.5,
   "ai_points": [],
   "ai_band_mm": 1.5,
+  "ai_edge_mm": 1.5,
   "level": null,
   "symmetry": "none",
   "mask_smooth_mm": 2.0,
@@ -19,13 +21,16 @@
   "smooth_mm": 2.5,
   "min_dist_mm": 10.0,
   "pocket_eps_mm": 0.0,
+  "clearance_mm": 0.2,
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
-  "shape": "off",
-  "corner_radius_mm": 0.0,
+  "shape": "rect",
+  "corner_radius_mm": 6.0,
   "part_length_mm": 89.65,
   "part_width_mm": 69.77,
-  "part_height_mm": 27.6
+  "part_height_mm": 27.6,
+  "parallax": "auto",
+  "widest_z_mm": 0.0
  },
  "edits": {
   "rot_deg": 0.0,
@@ -35,28 +40,31 @@
  },
  "svg": "multitester.svg",
  "metrics": {
-  "beziers": 19,
+  "beziers": 8,
   "obj_mm": [
-   72.0,
-   92.125
+   70.5,
+   89.75
   ],
   "contain": 1.0,
   "pocket_mm": [
-   72.15701415458658,
-   92.19407110683164
+   71.44472684326809,
+   90.69079065430674
   ],
   "clearance_mm": [
-   0.15701415458657664,
-   0.06907110683164319
+   0.9447268432680858,
+   0.9407906543067384
   ],
-  "max_cut_mm": 0.0883883461356163,
-  "max_cut_at_mm": [
-   84.53893476500251,
-   -116.84991707324387
-  ],
+  "max_cut_mm": 0.0,
+  "max_cut_at_mm": null,
   "vs_measured_mm": [
-   2.429948425292963,
-   2.140980224609379
-  ]
+   0.8754211425781193,
+   1.4549069213867227
+  ],
+  "measured_need_mm": 0.4,
+  "shape": {
+   "shape": "rect",
+   "r": 6.2,
+   "infl": 0.2404013855135929
+  }
  }
 }

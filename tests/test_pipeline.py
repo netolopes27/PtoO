@@ -196,7 +196,7 @@ class TestStageCache(unittest.TestCase):
         r2 = self.pl.run(p)
         self.assertEqual(self.reran(before), set())
         self.assertEqual(r1.metrics["shape"]["shape"], "rect")
-        self.assertAlmostEqual(r1.metrics["shape"]["r"], 3.0, delta=0.15)
+        self.assertAlmostEqual(r1.metrics["shape"]["r"], 3.0 + p.clearance_mm, delta=0.15)
         self.assertEqual(r2.metrics["shape"], r1.metrics["shape"])
         self.assertEqual(r2.cubics, r1.cubics)
 
@@ -375,7 +375,7 @@ class TestEndToEndThermpro(unittest.TestCase):
         base = self.sil
         j = min(range(len(base)), key=lambda i: base[i][1])   # ponto mais baixo
         pin = (base[j][0], base[j][1] + 0.7)
-        out = pipe(THERMPRO_JPG).run(Params(), Edits(pins=[pin])).silhouette
+        out = pipe(THERMPRO_JPG).run(Params(method="photo"), Edits(pins=[pin])).silhouette
         self.assertEqual(len(out), len(base))
         self.assertLess(min(math.hypot(x - pin[0], y - pin[1]) for (x, y) in out), 1e-6)
         far = (j + len(base) // 2) % len(base)
@@ -722,6 +722,14 @@ class TestClearance(unittest.TestCase):
             for got in m["clearance_mm"]:                       # pocket − peça, por eixo
                 self.assertAlmostEqual(got, 2 * c, delta=0.15)
             self.assertEqual(m["max_cut_mm"], 0.0)
+
+    def test_the_corner_radius_of_the_part_grows_by_the_clearance(self):
+        # o raio medido é o da PEÇA (medidor de raios); o canto do pocket é concêntrico a
+        # ele, `clearance_mm` mais largo — senão a folga encolhe no canto
+        for c in (0.2, 0.6):
+            m = self.pl.run(Params(method="photo", shape="rect", corner_radius_mm=4.0,
+                                   clearance_mm=c)).metrics
+            self.assertAlmostEqual(m["shape"]["r"], 4.0 + c, places=6)
 
     def test_changing_it_refits_without_segmenting_again(self):
         self.pl.run(Params(method="photo"))

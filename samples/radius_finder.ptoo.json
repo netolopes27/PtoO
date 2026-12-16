@@ -1,0 +1,62 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "radius_finder",
+ "image": "radius_finder.jpg",
+ "params": {
+  "method": "ai",
+  "dict_name": "DICT_4X4_50",
+  "base_span_mm": 0.0,
+  "shadow": "remove",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "ai_points": [],
+  "ai_band_mm": 1.5,
+  "ai_edge_mm": 1.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 2.0,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2.5,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.0,
+  "clearance_mm": 0.2,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "part_length_mm": 0.0,
+  "part_width_mm": 0.0,
+  "part_height_mm": 0.0,
+  "parallax": "auto",
+  "widest_z_mm": 0.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "metrics": {
+  "beziers": 58,
+  "obj_mm": [
+   25.125,
+   93.125
+  ],
+  "contain": 0.99996351263831,
+  "pocket_mm": [
+   25.49115377702998,
+   93.49403310931329
+  ],
+  "clearance_mm": [
+   0.36615377702997876,
+   0.3690331093132926
+  ],
+  "max_cut_mm": 0.1767766922712326,
+  "max_cut_at_mm": [
+   102.3515670354663,
+   -72.3266504285213
+  ]
+ }
+}

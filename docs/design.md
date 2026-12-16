@@ -145,8 +145,48 @@ uma `Net` por nº de pontos, contra um crash nativo do 5.1).
   segmentação; a sessão converte da tela por `Result.display_affine`).
 - **Borda:** o modelo decide a região; a clássica só **cresce** a borda até `ai_band_mm`. Na IA,
   `humble` `auto` = desligado.
+- **Meio-contraste** (F9.4, `segment_ai.refine_edge`, `ai_edge_mm` 1,5): a máscara do modelo
+  (256² sobre a foto de 1024 px, ~0,23 mm/px) fica 0,3–0,5 mm dentro da borda real e arredonda
+  pontas finas. Cada ponto da borda vai, pela normal, ao meio caminho entre a peça e o papel na
+  distância de cor ao papel (`paper_distance`): a peça é a mediana do perfil de −1,5 a −0,75
+  mm, o papel a de +0,75 a +1,5, e o cruzamento do meio mais perto do ponto é a borda; o
+  deslocamento é suavizado por mediana (±0,5 mm). Só **cresce**, e só onde peça e papel
+  diferem ≥ 25 (peça creme no branco fica com a borda do modelo); a sombra suave, mais clara
+  que a peça, puxa pouco o meio. Medido (2026-12-16): medidor de raios de 13 pontas de dente
+  fora (até 0,67 mm) para 5 (até 0,29) e passa no banco; HD medida − norma +1,04/+0,30 →
+  +0,82/+0,10; multímetro +0,65/+0,88 → +0,88/+1,45 (a parede lateral vista em perspectiva
+  entra, e a escala única da paralaxe deixa folga: o limite da F8.4); as outras peças crescem
+  0,1–0,8 mm. Uma 2ª passada do modelo num recorte foi tentada e saiu (o medidor seguia
+  falhando, o multímetro ganhava 5,7 mm).
 - **Reserva:** sem o modelo (sem rede na 1ª vez), `Session.run` roda a foto clássica e avisa
   `ai_fallback` (app, CLI e MCP iguais).
+
+### Ajuste
+
+O fit põe âncoras na silhueta suavizada (`smooth_mm`) a ≥ `min_dist_mm` e, entre duas
+âncoras, **uma cúbica contida** que estufa para fora até conter o piso (a silhueta com folga,
+suavizada). Retas e arcos detectados viram primitivas. Detalhes no cabeçalho de `fit/`.
+
+- **Divisão** (2026-12-16, `fit/contained._contained_split`): quando nenhuma cúbica contém o
+  trecho — entalhe, dente, entalhe, como no medidor de raios —, a de menor penetração cortava
+  a peça (1,07 mm no dente entre os entalhes de 1 e 2 mm). Se a cúbica penetra o piso mais que
+  `MAX_CUT_WARN_MM`, o trecho é dividido no ponto do contorno mais perto de onde ela penetra,
+  com o nó empurrado para a borda do piso e a tangente da marcha (G1). A divisão só fica se
+  baixar a penetração em ≥ 0,1 mm. Com limiar 0,1 o `pi_down` ia de 93 a 194 nós; com 0,3 vai a
+  104 (contém 0,9986 → 0,9990) e as outras receitas do golden não mudam. Medidor: corte
+  1,07 → 0,34 mm, 53 → 57 nós; o resto é o recuo do low-pass na ponta viva (a alavanca é o
+  `smooth_mm`). Pôr a silhueta crua no piso também foi tentado e saiu: tirava só mais 0,06 mm
+  e, nos cantos vivos, forçava raios de 0,4 mm (regra de impressão) e folga a mais.
+  A cúbica que **estufa** mais de 0,6 mm para longe do contorno do trecho também é dividida
+  (no ponto do contorno mais perto de onde ela mais se afasta), se a divisão não penetrar o
+  piso e baixar o estufamento em ≥ 0,1 mm: no Pi com a borda da F9.4, a tangente da âncora
+  vinda do canto do conector de áudio fazia uma cúbica sair 1,09 mm (pocket 59,74 de largura
+  em vez de 58,78). No golden: +2 a +4 nós em thermpro, thermpro_traced, `pi_down` e zoerax,
+  mesmas medidas.
+- **Raio de canto** (`corner_radius_mm`): é o raio **da peça**, medido com o medidor de raios.
+  A silhueta do fit já cresceu a folga, então o pocket usa raio + folga — o canto fica
+  concêntrico ao da peça e a folga não encolhe nele. Vale para `shape=rect` (multímetro: 4
+  cantos de 6,2 mm, 8 Béziers) e para o prior dos arcos no fit genérico.
 
 ### Métricas
 
@@ -282,7 +322,11 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
   atualizada no commit. Nos dois Pi, os pontos dos conectores levam `z_board_mm`, a altura
   acima da placa pelo desenho oficial (para a F8.3). O HD de 2,5" (`HD_2.5`) é a peça da
   norma SFF-8201: o retângulo nominal posto pelos 4 furos M3 achados na foto; o caso roda com
-  `shape=rect` e as medidas da norma. `tests/aibench.py [peça …] [--view]` imprime a tabela e
+  `shape=rect` e as medidas da norma. O multímetro roda com `shape=rect` e raio 6 mm (medidor
+  de raios). O **medidor de raios** (`radius_finder`: entalhes de 1 a 12 mm, pontas convexas de
+  3 e 5 mm, dentes vivos) tem as pontas dos dentes lidas na borda de meio-contraste da foto
+  (antes do nível, suavizada 0,4 mm), não na máscara da IA; passa desde a F9.4 (pior ponta
+  0,29 mm). `tests/aibench.py [peça …] [--view]` imprime a tabela e
   grava imagens em `scratch/aibench/out/`.
 - **JS:** `node --test tests/js/` via `test_js` (pula sem node).
 

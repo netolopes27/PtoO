@@ -223,6 +223,60 @@ class TestMasks(unittest.TestCase):
         self.assertTrue(np.array_equal(A.grow_with_classic(ai, classic, 8.0, 0), ai))
 
 
+def _edge_scene(part_gray=40, shadow_gray=None, r_px=40, size=200, blur_px=1.5):
+    """Disco de cinza `part_gray` (raio `r_px`, centro no meio) sobre papel 245, borda borrada
+    como a de uma foto; `shadow_gray` põe um anel de sombra suave de 12 px em volta."""
+    img = np.full((size, size, 3), 245, np.uint8)
+    c = (size // 2, size // 2)
+    if shadow_gray is not None:
+        cv2.circle(img, c, r_px + 12, (shadow_gray,) * 3, -1)
+    cv2.circle(img, c, r_px, (part_gray,) * 3, -1)
+    return cv2.GaussianBlur(img, (0, 0), blur_px), c
+
+
+def _radius_px(mask):
+    return float(np.sqrt(np.count_nonzero(mask) / np.pi))
+
+
+class TestEdgeRefine(unittest.TestCase):
+    """F9.4: a máscara do SAM fica 0,3–0,5 mm dentro da borda real e arredonda pontas finas (o
+    medidor de raios: 7 pontas de dente fora do pocket, até 0,70 mm). `refine_edge` leva cada
+    ponto da borda, pela normal, ao meio caminho entre a cor da peça (logo dentro) e a do papel
+    (logo fora), medidas como distância de cor ao papel. Só CRESCE a máscara, e só onde peça e
+    papel diferem (peça creme no branco fica com a borda do modelo)."""
+
+    PPMM = 8.0
+
+    def refine(self, img, mask, **kw):
+        return A.refine_edge(mask, A.paper_distance(img), self.PPMM, **kw)
+
+    def test_an_inset_edge_moves_out_to_the_half_contrast(self):
+        img, c = _edge_scene()
+        got = self.refine(img, _disc(img.shape[:2], c, 36))        # 0,5 mm para dentro
+        self.assertAlmostEqual(_radius_px(got), 40.0, delta=0.6)
+
+    def test_a_soft_shadow_around_the_part_is_left_out(self):
+        img, c = _edge_scene(shadow_gray=205)                      # sombra: 40 de distância
+        got = self.refine(img, _disc(img.shape[:2], c, 36))
+        self.assertAlmostEqual(_radius_px(got), 40.0, delta=0.6)
+
+    def test_without_contrast_the_model_edge_stays(self):
+        img, c = _edge_scene(part_gray=232)                        # creme no branco
+        mask = _disc(img.shape[:2], c, 36)
+        self.assertTrue(np.array_equal(self.refine(img, mask), mask))
+
+    def test_it_never_cuts_into_the_mask(self):
+        img, c = _edge_scene()
+        mask = _disc(img.shape[:2], c, 44)                         # já passou da borda
+        got = self.refine(img, mask)
+        self.assertTrue(np.array_equal(got, mask))
+
+    def test_zero_band_is_the_model_edge(self):
+        img, c = _edge_scene()
+        mask = _disc(img.shape[:2], c, 36)
+        self.assertTrue(np.array_equal(self.refine(img, mask, band_mm=0), mask))
+
+
 class TestSegmentAi(unittest.TestCase):
     def setUp(self):
         self.truth = np.zeros((400, 600), np.uint8)
@@ -435,6 +489,8 @@ class TestAiParams(unittest.TestCase):
                 Params(method="ai", ai_points=bad)
         with self.assertRaises(ValueError):
             Params(ai_band_mm=-1)
+        with self.assertRaises(ValueError):
+            Params(ai_edge_mm=-1)
 
 
 class TestAiPipeline(AiPipelineCase):
@@ -449,16 +505,22 @@ class TestAiPipeline(AiPipelineCase):
 
     def test_ai_mask_is_the_model_grown_by_the_classic_and_embeds_once(self):
         pl = Pipeline(self.image)
-        r = pl.run(Params(method="ai", shadow="remove"))
+        r = pl.run(Params(method="ai", shadow="remove", ai_edge_mm=0.0))
         seg = pl._memo["segment"][1]["mask"]
         self.assertTrue(np.array_equal(seg, A.grow_with_classic(self.truth, self.classic, 8.0)))
         self.assertEqual(r.ai_report["prompt"], "box")
-        pl.run(Params(method="ai", shadow="remove", min_dist_mm=4.0))
-        pl.run(Params(method="ai", shadow="remove", ai_band_mm=0.0))
+        pl.run(Params(method="ai", shadow="remove", ai_edge_mm=0.0, min_dist_mm=4.0))
+        pl.run(Params(method="ai", shadow="remove", ai_edge_mm=0.0, ai_band_mm=0.0))
         self.assertEqual(self.model.embeds, 1)
         self.assertEqual(pl.runs["embed"], 1)
         self.assertEqual(pl.runs["segment"], 2)
         self.assertTrue(np.array_equal(pl._memo["segment"][1]["mask"], self.truth))
+        # F9.4: com o padrão, a borda ainda avança ao meio-contraste — só para fora
+        pl.run(Params(method="ai", shadow="remove"))
+        edged = pl._memo["segment"][1]["mask"] > 0
+        self.assertEqual(pl.runs["segment"], 3)
+        self.assertEqual(pl.runs["embed"], 1)
+        self.assertTrue(np.all(edged[seg > 0]))
 
     def test_photo_and_trace_never_touch_the_model(self):
         with mock.patch.object(A, "get_model", side_effect=AssertionError("model used")):

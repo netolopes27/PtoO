@@ -42,7 +42,10 @@ pontas dos conectores lidas na foto.
 [design](design.md#câmera-e-base-impressa-f83)): pose da câmera pela base + EXIF, escala da
 base impressa (`base_span_mm`), folga do pocket (`clearance_mm`, 0,2 mm por lado) e o estágio
 `parallax` (z pela medida total da peça, ou `widest_z_mm`). No multímetro o pocket foi de
-medida +2,9/+2,6 para +0,5/+0,8 mm (z = 11,9 mm); banco 9 de 9.
+medida +2,9/+2,6 para +0,5/+0,8 mm (z = 11,9 mm). A F9.4 (borda da IA ao meio-contraste, ver
+o [design](design.md#segmentação-por-ia)) fechou: banco 10 de 10, com o medidor de raios.
+Ela deixou o multímetro mais folgado (+0,88/+1,45): a parede lateral vista em perspectiva entra
+na borda e a escala única da paralaxe não a tira — mais um caso para a F8.4.
 
 O que falta é a peça de **alturas misturadas**: o Pi (placa a ~3 mm, USB a ~19 mm) não cabe numa
 escala só — a correção pela seção mais alta cortaria a placa. Caminho provável: corrigir por

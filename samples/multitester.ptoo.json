@@ -1,8 +1,8 @@
 {
  "format": "ptoo-project",
  "version": 1,
- "name": "pi_up",
- "image": "pi_up.jpg",
+ "name": "multitester",
+ "image": "multitester.jpg",
  "params": {
   "method": "ai",
   "dict_name": "DICT_4X4_50",
@@ -14,18 +14,18 @@
   "ai_band_mm": 1.5,
   "level": null,
   "symmetry": "none",
-  "mask_smooth_mm": 1.5,
+  "mask_smooth_mm": 2.0,
   "mask_smooth_keep_bumps": true,
-  "smooth_mm": 2.0,
+  "smooth_mm": 2.5,
   "min_dist_mm": 10.0,
   "pocket_eps_mm": 0.0,
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
   "corner_radius_mm": 0.0,
-  "part_length_mm": 85.0,
-  "part_width_mm": 56.0,
-  "part_height_mm": 0.0
+  "part_length_mm": 89.65,
+  "part_width_mm": 69.77,
+  "part_height_mm": 27.6
  },
  "edits": {
   "rot_deg": 0.0,
@@ -33,29 +33,30 @@
   "pins": [],
   "segments": []
  },
+ "svg": "multitester.svg",
  "metrics": {
-  "beziers": 49,
+  "beziers": 19,
   "obj_mm": [
-   90.0,
-   58.875
+   72.0,
+   92.125
   ],
   "contain": 1.0,
   "pocket_mm": [
-   90.0022416270211,
-   58.97336575775338
+   72.15701415458658,
+   92.19407110683164
   ],
   "clearance_mm": [
-   0.0022416270211067513,
-   0.09836575775337764
+   0.15701415458657664,
+   0.06907110683164319
   ],
-  "max_cut_mm": 0.22534695267677307,
+  "max_cut_mm": 0.0883883461356163,
   "max_cut_at_mm": [
-   80.09375,
-   -88.12585198070994
+   84.53893476500251,
+   -116.84991707324387
   ],
   "vs_measured_mm": [
-   4.989463806152344,
-   2.9609222412109375
+   2.429948425292963,
+   2.140980224609379
   ]
  }
 }

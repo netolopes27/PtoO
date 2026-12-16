@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # =============================================================================
-# test_defaults_real.py — os defaults de Params contra as 9 amostras reais
+# test_defaults_real.py — os defaults de Params contra as 8 amostras reais
 # -----------------------------------------------------------------------------
 # Cada amostra roda com os defaults + o que é da peça (limiar de brilho, eixo de
 # simetria, raio de canto), que nenhum default sabe. Medido contra a própria
 # segmentação; as medidas reais estão no banco (bench/parts.json, test_aibench).
-#   - a IA (o default, com o nível automático; com o modelo local): contém 1,0000 nas 9,
+#   - a IA (o default, com o nível automático; com o modelo local): contém 1,0000 nas 8,
 #     corte ≤ 0,36 mm (pi_down), folga ≥ −0,19 mm (one_blade: o nível gira a lâmina 1,5° e
 #     a ponta da caixa envolvente muda — o corte segue 0,18 e o contém sobe; sem o nível,
 #     −0,07);
-#   - a foto (a reserva sem o modelo), nas 8 amostras do golden: contém ≥ 0,9991 (pi_up),
-#     folga ≥ −0,327 mm (multímetro). O HD de 2,5" é peça só da IA: a foto dá folga de
+#   - a foto (a reserva sem o modelo), nas 5 amostras do golden: contém ≥ 0,9991 (trena),
+#     folga ≥ −0,098 mm (trena). O HD de 2,5" é peça só da IA: a foto dá folga de
 #     −0,37 mm e corta a norma (SFF-8201) em 4,2 mm — o banco é que o segura.
 # Mudar um default não pode piorar isso.
 # =============================================================================
@@ -52,7 +52,7 @@ class TestPhotoOnSamples(unittest.TestCase):
         cls.metrics = run_samples(golden_only=True, method="photo")
 
     def test_every_sample_is_held(self):
-        self.assertEqual(len(self.metrics), 8)
+        self.assertEqual(len(self.metrics), 5)
         for name, m in self.metrics.items():
             with self.subTest(sample=name):
                 self.assertGreaterEqual(m["contain"], PHOTO_MIN_CONTAIN)
@@ -67,7 +67,7 @@ class TestAiOnSamples(unittest.TestCase):
             cls.metrics = run_samples()
 
     def test_every_sample_is_held_with_shallow_cuts(self):
-        self.assertEqual(len(self.metrics), 9)
+        self.assertEqual(len(self.metrics), 8)
         for name, m in self.metrics.items():
             with self.subTest(sample=name):
                 self.assertGreaterEqual(m["contain"], AI_MIN_CONTAIN)

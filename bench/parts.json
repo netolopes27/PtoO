@@ -13,36 +13,21 @@
       "size": {"w": [122.0, 124.5], "h": [77.3, 79.5]},
       "expect": "pass"
     },
-    "multi_tester_down": {
-      "image": "samples/multi_tester_down.jpg",
-      "source": "case corners and edge midpoints read on the rectified photo (2026-12-14)",
+    "multitester": {
+      "image": "samples/multitester.jpg",
+      "params": {"part_length_mm": 89.65, "part_width_mm": 69.77, "part_height_mm": 27.6},
+      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper; case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge",
       "refs": [
-        {"label": "corner top-left", "kind": "point", "at": [85.0, -30.0]},
-        {"label": "corner top-right", "kind": "point", "at": [151.5, -30.0]},
-        {"label": "corner bottom-left", "kind": "point", "at": [85.0, -117.5]},
-        {"label": "corner bottom-right", "kind": "point", "at": [151.5, -117.5]},
-        {"label": "edge left", "kind": "point", "at": [83.5, -73.0]},
-        {"label": "edge right", "kind": "point", "at": [153.0, -73.0]},
-        {"label": "edge top", "kind": "point", "at": [118.0, -28.3]},
-        {"label": "edge bottom", "kind": "point", "at": [118.0, -119.2]}
+        {"label": "corner top-left", "kind": "point", "at": [84.3, -28.3]},
+        {"label": "corner top-right", "kind": "point", "at": [151.1, -28.3]},
+        {"label": "corner bottom-left", "kind": "point", "at": [84.3, -115.3]},
+        {"label": "corner bottom-right", "kind": "point", "at": [151.1, -115.0]},
+        {"label": "edge left", "kind": "point", "at": [82.8, -70.0]},
+        {"label": "edge right", "kind": "point", "at": [152.6, -70.0]},
+        {"label": "edge top", "kind": "point", "at": [117.7, -26.8]},
+        {"label": "edge bottom", "kind": "point", "at": [117.7, -116.6]}
       ],
-      "size": {"w": [71.8, 74.5], "h": [93.0, 95.5]},
       "expect": "pass"
-    },
-    "multi_tester_up": {
-      "image": "samples/multi_tester_up.jpg",
-      "source": "case corners and edge midpoints read on the rectified photo (2026-12-14)",
-      "refs": [
-        {"label": "corner top-left", "kind": "point", "at": [81.5, -35.5]},
-        {"label": "corner top-right", "kind": "point", "at": [147.0, -35.5]},
-        {"label": "corner bottom-left", "kind": "point", "at": [80.0, -122.0]},
-        {"label": "corner bottom-right", "kind": "point", "at": [147.0, -122.0]},
-        {"label": "edge left", "kind": "point", "at": [78.8, -80.0]},
-        {"label": "edge right", "kind": "point", "at": [148.8, -80.0]},
-        {"label": "edge top", "kind": "point", "at": [114.0, -33.0]},
-        {"label": "edge bottom", "kind": "point", "at": [114.0, -124.3]}
-      ],
-      "size": {"w": [72.0, 75.5], "h": [93.0, 95.5]}
     },
     "one_blade": {
       "image": "samples/one_blade.jpg",
@@ -72,19 +57,19 @@
       ],
       "expect": "pass"
     },
-    "pi_up": {
-      "image": "samples/pi_up.jpg",
+    "pi": {
+      "image": "samples/pi.jpg",
       "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5, "part_length_mm": 85.0, "part_width_mm": 56.0},
-      "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14); connector heights above the board (z_board_mm) from the same drawing",
+      "source": "Raspberry Pi 2 B, components up, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~1.3 deg off nadir). Board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes (circle fit to the gold rings on the rectified photo; rigid fit, residuals <= 0.22 mm; spacing 57.77 x 48.85 against 58 x 49; tol 0.7); connector tips read on the rectified photo, ~1 mm inside the edge; connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
-        {"label": "board", "kind": "rrect", "center": [124.34, -75.9], "size": [85.0, 56.0], "angle_deg": 0.49, "r": 3.0, "tol": 0.7},
-        {"label": "Ethernet tip", "kind": "point", "at": [79.8, -57.0], "z_board_mm": 13.5},
-        {"label": "USB top tip", "kind": "point", "at": [80.6, -76.5], "z_board_mm": 16.0},
-        {"label": "USB bottom tip", "kind": "point", "at": [80.6, -94.0], "z_board_mm": 16.0},
-        {"label": "audio jack", "kind": "point", "at": [113.5, -45.8], "z_board_mm": 6.0},
-        {"label": "HDMI", "kind": "point", "at": [134.0, -46.6], "z_board_mm": 6.5},
-        {"label": "micro USB", "kind": "point", "at": [157.5, -47.0]},
-        {"label": "microSD card", "kind": "point", "at": [168.0, -76.0]}
+        {"label": "board", "kind": "rrect", "center": [117.53, -69.75], "size": [85.0, 56.0], "angle_deg": -1.10, "r": 3.0, "tol": 0.7},
+        {"label": "USB top tip", "kind": "point", "at": [160.4, -49.8], "z_board_mm": 16.0},
+        {"label": "USB bottom tip", "kind": "point", "at": [160.1, -68.5], "z_board_mm": 16.0},
+        {"label": "Ethernet tip", "kind": "point", "at": [160.0, -88.0], "z_board_mm": 13.5},
+        {"label": "audio jack", "kind": "point", "at": [128.0, -99.1], "z_board_mm": 6.0},
+        {"label": "HDMI", "kind": "point", "at": [105.9, -98.2], "z_board_mm": 6.5},
+        {"label": "micro USB", "kind": "point", "at": [84.8, -96.7]},
+        {"label": "microSD card", "kind": "point", "at": [73.3, -68.5]}
       ],
       "expect": "pass"
     },
@@ -133,8 +118,8 @@
     },
     "HD_2.5": {
       "image": "samples/HD_2.5.jpg",
-      "params": {"shape": "rect", "part_length_mm": 100.2, "part_width_mm": 69.85},
-      "source": "SFF-8201 Rev 3.3 (2.5-inch form factor), table 3-1: 69.85 x 100.20 mm nominal (max 70.10 x 100.45), no corner radius given (r 1.5 read on the photo, the radius the rounded-rectangle fit finds); bottom M3 holes 61.72 apart across (A29, 4.07 from the sides) and 76.60 along (A50/A51: 14.00 and 90.60 from the connector end). Board placed by the 4 bottom holes found on the photo (they face up, at the drive height, so parallax spreads them 1.2-1.7 %; hence tol 0.7); hole centers by the hole snap (round blob) on the rectified photo (2026-12-15)",
+      "params": {"shape": "rect", "part_length_mm": 100.2, "part_width_mm": 69.85, "part_height_mm": 9.4},
+      "source": "SFF-8201 Rev 3.3 (2.5-inch form factor), table 3-1: 69.85 x 100.20 mm nominal (max 70.10 x 100.45), no corner radius given (r 1.5 read on the photo; thickness 9.4 by caliper, the 9.5 mm class, the radius the rounded-rectangle fit finds); bottom M3 holes 61.72 apart across (A29, 4.07 from the sides) and 76.60 along (A50/A51: 14.00 and 90.60 from the connector end). Board placed by the 4 bottom holes found on the photo (they face up, at the drive height, so parallax spreads them 1.2-1.7 %; hence tol 0.7); hole centers by the hole snap (round blob) on the rectified photo (2026-12-15)",
       "refs": [
         {"label": "drive (SFF-8201)", "kind": "rrect", "center": [117.84, -75.64], "size": [69.85, 100.2], "angle_deg": -0.24, "r": 1.5, "tol": 0.7},
         {"label": "M3 hole far-left", "kind": "point", "at": [86.67, -34.38]},

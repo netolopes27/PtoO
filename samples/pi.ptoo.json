@@ -1,0 +1,62 @@
+{
+ "format": "ptoo-project",
+ "version": 1,
+ "name": "pi",
+ "image": "pi.jpg",
+ "params": {
+  "method": "ai",
+  "dict_name": "DICT_4X4_50",
+  "shadow": "remove",
+  "val_frac": 0.3,
+  "humble": "auto",
+  "trace_smooth_mm": 0.5,
+  "ai_points": [],
+  "ai_band_mm": 1.5,
+  "level": null,
+  "symmetry": "none",
+  "mask_smooth_mm": 1.5,
+  "mask_smooth_keep_bumps": true,
+  "smooth_mm": 2,
+  "min_dist_mm": 10.0,
+  "pocket_eps_mm": 0.0,
+  "line_tol_mm": 0.3,
+  "arc_tol_mm": 0.3,
+  "shape": "off",
+  "corner_radius_mm": 0.0,
+  "part_length_mm": 85,
+  "part_width_mm": 56,
+  "part_height_mm": 0.0
+ },
+ "edits": {
+  "rot_deg": 0.0,
+  "center": null,
+  "pins": [],
+  "segments": []
+ },
+ "svg": "pi.svg",
+ "metrics": {
+  "beziers": 44,
+  "obj_mm": [
+   88.875,
+   58.125
+  ],
+  "contain": 0.9999901788111123,
+  "pocket_mm": [
+   88.90843805974018,
+   58.84521153380081
+  ],
+  "clearance_mm": [
+   0.03343805974017755,
+   0.720211533800807
+  ],
+  "max_cut_mm": 0.3125,
+  "max_cut_at_mm": [
+   73.07387476068524,
+   -74.90376281157447
+  ],
+  "vs_measured_mm": [
+   3.8601913452148438,
+   2.697418212890625
+  ]
+ }
+}

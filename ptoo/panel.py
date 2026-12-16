@@ -92,6 +92,11 @@ GROUPS = [
          "min": 0, "max": 200, "step": 0.1,
          "help": "Height of the part above the paper (0 = not measured); kept with the "
                  "project for the parallax check."},
+        {"key": "base_span_mm", "label": "Printed base check", "kind": "number", "unit": "mm",
+         "min": 0, "max": 135, "step": 0.01,
+         "help": "Caliper distance over the first 5 markers of the top row of the printed "
+                 "base, outer edge to outer edge (nominal 120.4 mm). Corrects a printer that "
+                 "shrank or stretched the base (0 = trust the print)."},
     ]},
     {"id": "advanced", "label": "Advanced", "advanced": True, "fields": [
         {"key": "line_tol_mm", "label": "Straight-run tolerance", "kind": "number",

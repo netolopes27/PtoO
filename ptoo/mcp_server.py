@@ -205,6 +205,10 @@ def summary(state, nodes=False, hinted=None):
             if ai.get(k):
                 blk[k] = list(ai[k]) if k == "rescued" else ai[k]
         doc["ai"] = blk
+    cam = state.get("camera")
+    if cam:                                   # F8.3: de onde veio a foto (a paralaxe)
+        doc["camera"] = {"height_mm": round(cam["height_mm"]), "tilt_deg": _r(cam["tilt_deg"], 1),
+                         "focal": cam["focal_from"]}
     warnings = []
     for n in state["notices"]:
         w = {"code": n["code"], "message": n["message"]}

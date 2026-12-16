@@ -78,6 +78,53 @@ class TestUnicodeImageIO(unittest.TestCase):
             imageio.load_image(os.path.join(tempfile.gettempdir(), "ptoo_missing_ã.jpg"))
 
 
+def _jpeg_with_camera_exif(img, f35=23, frame=(4000, 1800), big_endian=False):
+    """JPEG com um APP1/Exif mínimo: IFD0 → sub-IFD Exif com FocalLengthIn35mmFilm (0xA405),
+    PixelXDimension (0xA002, LONG) e PixelYDimension (0xA003, SHORT)."""
+    e = ">" if big_endian else "<"
+    ok, buf = cv2.imencode(".jpg", img)
+    head = (b"MM\x00*" if big_endian else b"II*\x00") + struct.pack(e + "I", 8)
+    ifd0 = struct.pack(e + "H", 1) + struct.pack(e + "HHII", 0x8769, 4, 1, 26) \
+        + struct.pack(e + "I", 0)                       # 8 + 2 + 12 + 4 = 26
+    sub = (struct.pack(e + "H", 3)
+           + struct.pack(e + "HHI", 0xA405, 3, 1) + struct.pack(e + "HH", f35, 0)
+           + struct.pack(e + "HHII", 0xA002, 4, 1, frame[0])
+           + struct.pack(e + "HHI", 0xA003, 3, 1) + struct.pack(e + "HH", frame[1], 0)
+           + struct.pack(e + "I", 0))
+    exif = b"Exif\x00\x00" + head + ifd0 + sub
+    app1 = b"\xff\xe1" + struct.pack(">H", len(exif) + 2) + exif
+    jpg = buf.tobytes()
+    return jpg[:2] + app1 + jpg[2:]
+
+
+class TestCameraExif(unittest.TestCase):
+    """F8.3: a focal do EXIF (equivalente 35 mm) e o tamanho do quadro da câmera — com eles a
+    pose pela base dá a altura da câmera. O quadro serve para saber se a foto foi recortada."""
+
+    def test_reads_focal_and_frame_in_both_byte_orders(self):
+        img = np.zeros((30, 40, 3), np.uint8)
+        for be in (False, True):
+            data = _jpeg_with_camera_exif(img, big_endian=be)
+            self.assertEqual(imageio.read_camera(data),
+                             {"focal_35mm": 23.0, "frame_px": [4000, 1800]})
+
+    def test_none_without_exif_or_with_garbage(self):
+        ok, buf = cv2.imencode(".jpg", np.zeros((8, 8, 3), np.uint8))
+        self.assertIsNone(imageio.read_camera(buf.tobytes()))
+        self.assertIsNone(imageio.read_camera(b"\xff\xd8\xff\xe1\x00\x10Exif\x00\x00II*\x00\xff"))
+        self.assertIsNone(imageio.read_camera(b""))
+
+    def test_load_photo_returns_the_image_and_the_camera(self):
+        img = np.full((30, 40, 3), 90, np.uint8)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "câmera.jpg")
+            with open(path, "wb") as fh:
+                fh.write(_jpeg_with_camera_exif(img, f35=26, frame=(40, 30)))
+            got, cam = imageio.load_photo(path)
+            self.assertEqual(got.shape, (30, 40, 3))
+            self.assertEqual(cam, {"focal_35mm": 26.0, "frame_px": [40, 30]})
+
+
 class TestEncode(unittest.TestCase):
     def test_png_bytes_and_b64_roundtrip(self):
         # Novo na v2: a API serve imagens como bytes PNG (design.md §Sessão); o b64 é o mesmo

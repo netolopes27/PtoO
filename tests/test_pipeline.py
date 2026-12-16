@@ -52,8 +52,9 @@ def synthetic_rect_scene():
     return img
 
 
-def fake_rectify(rect):
-    return mock.patch.object(PL, "rectify", return_value=(rect, 0.125, 0.125, 1.0))
+def fake_rectify(rect, camera=None):
+    return mock.patch.object(PL, "rectify_photo", return_value={
+        "rect": rect, "mmpp": 0.125, "confidence": 1.0, "camera": camera})
 
 
 # =============================================================================
@@ -653,6 +654,34 @@ class TestMeasurements(unittest.TestCase):
         before = dict(self.pl.runs)
         self.run_(part_length_mm=30.0, part_height_mm=5.0)
         self.assertEqual(self.pl.runs, before)
+
+
+class TestCameraAndBase(unittest.TestCase):
+    """F8.3: a pose da câmera vem da retificação (com a focal do EXIF que o Pipeline recebe)
+    e chega ao Result; o vão medido da base impressa entra na chave da retificação."""
+
+    CAM = {"height_mm": 410.0, "nadir_mm": [116.0, -73.0], "tilt_deg": 1.3,
+           "focal_px": 2658.0, "focal_from": "exif"}
+
+    def test_base_span_default_and_validation(self):
+        self.assertEqual(Params().base_span_mm, 0.0)
+        Params(base_span_mm=119.78)
+        for bad in (-1, 100.0, 140.0):
+            with self.assertRaisesRegex(ValueError, "base_span_mm"):
+                Params(base_span_mm=bad)
+
+    def test_camera_reaches_the_result_and_the_span_reaches_rectify(self):
+        rect = synthetic_rect_scene()
+        exif = {"focal_35mm": 23.0, "frame_px": [4000, 1800]}
+        with fake_rectify(rect, camera=self.CAM) as fake:
+            pl = Pipeline(rect, camera=exif)
+            r = pl.run(Params(method="photo"))
+            self.assertEqual(r.camera, self.CAM)
+            self.assertEqual(fake.call_args.kwargs["camera"], exif)
+            self.assertEqual(fake.call_args.kwargs["base_span_mm"], 0.0)
+            pl.run(Params(method="photo", base_span_mm=119.78))
+            self.assertEqual(fake.call_args.kwargs["base_span_mm"], 119.78)
+            self.assertEqual(pl.runs["rectify"], 2)          # outra escala, outra retificação
 
 
 if __name__ == "__main__":

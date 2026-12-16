@@ -61,48 +61,86 @@ def aruco_correspondences(corners, ids, layout):
     return np.array(img_pts, np.float32), np.array(mm_pts, np.float32)
 
 
-def estimate_tilt_deg(H_mm2img, image_shape):
-    """Inclinação (graus) entre o eixo da câmera e a NORMAL do papel, a partir da
-    homografia mm→pixel `H_mm2img` — o INVERSO da imagem→mm que a retificação já
-    resolveu (nada de um segundo RANSAC aqui) — decomposta com uma intrínseca
-    APROXIMADA (foco ~1,2·lado maior — chute razoável p/ celular). Mede o quão longe
-    do nadir a foto está; o valor é aproximado (não temos calibração da lente),
-    serve de aviso de paralaxe. Devolve `nan` se não der p/ estimar."""
-    if H_mm2img is None:
-        return float("nan")
+# F8.3: a focal em px vem da focal equivalente 35 mm do EXIF. Convenção: sensor 4:3 (o de
+# quase todo celular), cujo lado maior ocupa os 36 × 24 mm do quadro cheio pela diagonal
+# (43,27 mm) — no Galaxy M54 dá 2658 px em 4000, contra 2635 pelos 5,06 mm / 1,92 µm do
+# sensor. Sem EXIF, ou com a foto recortada, o chute de sempre: 1,2 × o lado maior.
+FULL_FRAME_DIAG_MM = math.hypot(36.0, 24.0)
+FOCAL_GUESS = 1.2
+BASE_SPAN_MARKERS = 5        # o vão do paquímetro: 5 marcadores da fileira de cima
+BASE_SPAN_TOL = 0.10         # mais que ±10 % do nominal é engano de medida, não impressora
+
+
+def base_span_nominal(layout):
+    """O vão nominal (mm) que o usuário mede na base impressa: da borda de fora do 1º ao 5º
+    marcador da fileira de cima (120,4 mm na base padrão) — cabe num paquímetro de 150 mm."""
+    y_top = min(m.y for m in layout["markers"])
+    row = sorted((m for m in layout["markers"] if m.y == y_top), key=lambda m: m.x)
+    first, last = row[0], row[BASE_SPAN_MARKERS - 1]
+    return last.x + last.size - first.x
+
+
+def base_scale(layout, base_span_mm):
+    """Escala da folha impressa (real / nominal) pelo vão medido; 0 = confiar na impressão."""
+    if not base_span_mm:
+        return 1.0
+    nominal = base_span_nominal(layout)
+    s = base_span_mm / nominal
+    if abs(s - 1.0) > BASE_SPAN_TOL:
+        raise ValueError(f"base_span_mm = {base_span_mm:g} is too far from the nominal "
+                         f"{nominal:g} mm: measure the outer edges of the first "
+                         f"{BASE_SPAN_MARKERS} markers of the top row")
+    return s
+
+
+def focal_px(image_shape, camera):
+    """(focal em px, origem): 'exif' quando o arquivo tem o tamanho do quadro da câmera (em
+    pé ou deitado), 'guess' sem EXIF ou com a foto recortada."""
     h, w = image_shape[:2]
-    f = 1.2 * max(h, w)
+    if camera and sorted(camera["frame_px"]) == sorted((w, h)):
+        return camera["focal_35mm"] * max(w, h) * 1.25 / FULL_FRAME_DIAG_MM, "exif"
+    return FOCAL_GUESS * max(w, h), "guess"
+
+
+def camera_pose(img_pts, mm_pts, image_shape, camera=None):
+    """Pose da câmera pelos cantos dos marcadores (mm REAIS da folha, Y para baixo): o centro
+    óptico a `height_mm` do papel, sobre `nadir_mm` (mm da folha), inclinado `tilt_deg` do
+    nadir. Perto do nadir a base sozinha não separa focal de altura — a focal vem do EXIF
+    (`focal_from`); com o chute, a altura é só um palpite. None se o PnP falhar."""
+    h, w = image_shape[:2]
+    f, src = focal_px(image_shape, camera)
     K = np.array([[f, 0, w / 2.0], [0, f, h / 2.0], [0, 0, 1]], np.float64)
-    B = np.linalg.inv(K) @ np.asarray(H_mm2img, np.float64)
-    n0 = np.linalg.norm(B[:, 0])
-    if n0 < 1e-12:                             # homografia degenerada
-        return float("nan")
-    lam = 1.0 / n0
-    r0 = B[:, 0] * lam
-    r1 = B[:, 1] * lam
-    r2 = np.cross(r0, r1)
-    U, _s, Vt = np.linalg.svd(np.column_stack([r0, r1, r2]))
-    R = U @ Vt
-    return float(math.degrees(math.acos(min(1.0, abs(R[2, 2])))))
+    obj = np.column_stack([mm_pts, np.zeros(len(mm_pts))]).astype(np.float64)
+    # ITERATIVE (Levenberg–Marquardt): o IPPE errava 0,6–0,9° de inclinação e 3,6 mm de
+    # nadir nas cenas sintéticas (reprojeção 1,5–1,9 px contra 0,6)
+    ok, rv, tv = cv2.solvePnP(obj, np.asarray(img_pts, np.float64), K, None)
+    if not ok:
+        return None
+    Rm, _ = cv2.Rodrigues(rv)
+    C = (-Rm.T @ tv).ravel()
+    return {"height_mm": float(abs(C[2])), "nadir_mm": [float(C[0]), float(C[1])],
+            "tilt_deg": float(math.degrees(math.acos(min(1.0, abs(Rm[2, 2]))))),
+            "focal_px": float(f), "focal_from": src}
 
 
-
-def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None):
+def rectify_photo(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None,
+                  camera=None, base_span_mm=0.0):
     """Estágio 1: detecta a moldura ArUco da base, resolve a homografia imagem→mm
     e RETIFICA recortando o MIOLO BRANCO (onde está o objeto) para um canvas
     métrico de escala UNIFORME `ppmm` px/mm. Os marcadores e o anel-guia ficam de
     FORA do recorte → o segmentador vê só objeto sobre branco.
 
-    A dimensão real do objeto sai daqui (px do canvas × 1/ppmm). `layout` é o layout
-    do alvo (default = o padrão de target.py, que casa com a base.svg
-    impressa nos defaults). Também estima a INCLINAÇÃO da foto vs o nadir e AVISA se
-    passar de TILT_WARN_DEG (a paralaxe pela altura do objeto cresce com o ângulo).
+    `base_span_mm` = o vão medido da base impressa (`base_span_nominal`; 0 = confiar na
+    impressão): as posições dos marcadores viram s × o nominal, e o canvas cobre o miolo
+    REAL (o referencial escala por s em torno da origem dele). `camera` = o EXIF
+    (`imageio.read_camera`) para a pose (F8.3), que também dá o aviso de inclinação.
 
-    Devolve `(rectified, mm_per_px, mm_per_px, confidence)` (escala uniforme, X = Y);
-    levanta `GridDetectionError` se faltarem marcadores p/ uma homografia confiável.
-    """
+    Devolve {"rect", "mmpp", "confidence", "camera"}: `camera` = a pose com `nadir_mm` no
+    referencial da segmentação (mm, Y para cima), ou None. Levanta `GridDetectionError` se
+    faltarem marcadores p/ uma homografia confiável."""
     if layout is None:
         layout = CT.target_layout(dict_name=dict_name)
+    s = base_scale(layout, base_span_mm)
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     corners, ids = detect_markers(gray, layout["dict"])
     img_pts, mm_pts = aruco_correspondences(corners, ids, layout)
@@ -111,33 +149,39 @@ def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=Non
         raise GridDetectionError(
             f"only {n} ArUco markers detected (minimum {MIN_MARKERS}) — check the printed "
             f"base (base.svg), focus and lighting")
-    H, _m = cv2.findHomography(img_pts, mm_pts, cv2.RANSAC, 3.0)   # imagem → mm
+    mm_pts = mm_pts * np.float32(s)
+    H, _m = cv2.findHomography(img_pts, mm_pts, cv2.RANSAC, 3.0)   # imagem → mm reais
     if H is None:
         raise GridDetectionError("ArUco homography failed (degenerate markers)")
 
-    # Aviso de inclinação (aproximado): longe do nadir = mais paralaxe pela altura.
-    # Reusa o H imagem→mm já resolvido (invertido) em vez de um segundo RANSAC.
-    try:
-        tilt = estimate_tilt_deg(np.linalg.inv(H), gray.shape)
-    except np.linalg.LinAlgError:
-        tilt = float("nan")
-    if not math.isnan(tilt) and tilt > TILT_WARN_DEG:
-        diag.warn("photo_tilted",
-                  f"Photo is ~{tilt:.0f}° off nadir (> {TILT_WARN_DEG:.0f}°): the part's "
-                  f"height may inflate the outline — shoot from straight above.",
-                  tilt_deg=round(tilt, 2), limit_deg=TILT_WARN_DEG)
+    x0, y0, x1, y1 = (v * s for v in layout["inner_rect"])
+    pose = camera_pose(img_pts, mm_pts, gray.shape, camera)
+    if pose is not None:
+        cx, cy = pose["nadir_mm"]
+        pose["nadir_mm"] = [cx - x0, -(cy - y0)]          # → referencial da segmentação
+        tilt = pose["tilt_deg"]
+        if tilt > TILT_WARN_DEG:
+            diag.warn("photo_tilted",
+                      f"Photo is ~{tilt:.0f}° off nadir (> {TILT_WARN_DEG:.0f}°): the part's "
+                      f"height may inflate the outline — shoot from straight above.",
+                      tilt_deg=round(tilt, 2), limit_deg=TILT_WARN_DEG)
 
     # Canvas = miolo branco do alvo a `ppmm` px/mm. Compõe mm→px(canvas) ∘ imagem→mm.
-    x0, y0, x1, y1 = layout["inner_rect"]
     S = np.array([[ppmm, 0, -x0 * ppmm], [0, ppmm, -y0 * ppmm], [0, 0, 1]], np.float64)
     Hc = S @ H
     out_w = int(round((x1 - x0) * ppmm))
     out_h = int(round((y1 - y0) * ppmm))
     rect = cv2.warpPerspective(img, Hc, (out_w, out_h), flags=cv2.INTER_LINEAR,
                                borderValue=(255, 255, 255))
-    mmpp = 1.0 / ppmm
-    conf = n / len(layout["markers"])
     if debug_dir:
         os.makedirs(debug_dir, exist_ok=True)
         write_image(os.path.join(debug_dir, "01_rectified.png"), rect)
-    return rect, mmpp, mmpp, conf
+    return {"rect": rect, "mmpp": 1.0 / ppmm, "confidence": n / len(layout["markers"]),
+            "camera": pose}
+
+
+def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None):
+    """`rectify_photo` sem câmera nem escala da base: `(rectified, mm_per_px, mm_per_px,
+    confidence)` (escala uniforme, X = Y)."""
+    r = rectify_photo(img, dict_name, ppmm, layout, debug_dir)
+    return r["rect"], r["mmpp"], r["mmpp"], r["confidence"]

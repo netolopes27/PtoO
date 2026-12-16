@@ -72,6 +72,20 @@ class TestOpenAndRun(SessionCase):
         self.assertError("bad_image", Session().open_bytes, b"not an image", "x.png")
         self.assertTrue(self.s.default_svg_path().endswith("peça.svg"))
 
+    def test_open_hands_the_exif_camera_to_the_pipeline(self):
+        # F8.3: a focal do EXIF chega à retificação (a pose); a cena PNG não tem EXIF
+        self.assertIsNone(self.s._pipeline.camera)
+        self.assertIsNone(self.st["camera"])
+        cam = {"focal_35mm": 23.0, "frame_px": [400, 400]}
+        with mock.patch("ptoo.imageio.read_camera", return_value=cam), \
+                mock.patch("ptoo.session.read_camera", return_value=cam):
+            s = Session()
+            s.open(self.img)
+            self.assertEqual(s._pipeline.camera["focal_35mm"], 23.0)
+            with open(self.img, "rb") as fh:
+                s.open_bytes(fh.read(), name="upload.png")
+            self.assertEqual(s._pipeline.camera["frame_px"], [400, 400])
+
     def test_state_has_what_the_app_draws(self):
         self.assertEqual(self.st["rectified_size_px"], [400, 400])
         self.assertGreater(len(self.st["silhouette"]), 8)

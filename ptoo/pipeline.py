@@ -40,7 +40,8 @@ from ptoo.geom import flatten_beziers, size
 from ptoo.maskops import (humble_rewrite, level_rect_and_mask,
                           regularize_silhouette, symmetrize_mask)
 from ptoo import segment_ai as AI
-from ptoo.rectify import DICT_NAME, GridDetectionError, rectify
+from ptoo import target as CT
+from ptoo.rectify import DICT_NAME, GridDetectionError, base_scale, rectify_photo
 from ptoo.segment_photo import SEG_VAL_FRAC, normalize_illumination, segment_tool
 from ptoo.segment_trace import TRACE_SMOOTH_MM, segment_trace
 from ptoo.svg import _svg_from_cubics, render_overlay
@@ -68,9 +69,13 @@ class Params:
     vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda.
 
     `part_*_mm` = medidas da peça (paquímetro ou desenho; 0 = não medida, F8.2): não mudam o
-    contorno, só as métricas (pocket − medida) e o aviso de pocket menor que a peça."""
+    contorno, só as métricas (pocket − medida) e o aviso de pocket menor que a peça.
+
+    `base_span_mm` = o vão da base impressa medido no paquímetro (F8.3; 0 = confiar na
+    impressão): corrige a escala da folha que a impressora encolheu ou esticou."""
     method: str = "ai"
     dict_name: str = DICT_NAME
+    base_span_mm: float = 0.0
     # segmentação — foto (e a borda da IA)
     shadow: str = "remove"
     val_frac: float = SEG_VAL_FRAC
@@ -121,6 +126,10 @@ class Params:
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                 raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
+        v = self.base_span_mm
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
+            raise ValueError(f"base_span_mm must be a number >= 0 (got {v!r})")
+        base_scale(CT.target_layout(dict_name=self.dict_name), v)   # ValueError se absurdo
 
     @property
     def effective_level(self):
@@ -220,6 +229,8 @@ class Result:
     notices: list = field(default_factory=list)
     display_affine: object = None   # 2×3 px→px: canvas da segmentação → o exibido (nível+giro)
     ai_report: dict | None = None   # método ai: {score, prompt, steps}
+    camera: dict | None = None      # F8.3: pose da câmera (rectify.camera_pose), nadir no
+                                    # referencial da segmentação
 
     def segment_to_display_mm(self, pt):
         """Ponto em mm do referencial da segmentação → o que se vê (após nível e giro)."""
@@ -271,9 +282,8 @@ def _compose(B, A):
 # -----------------------------------------------------------------------------
 # Estágios — funções puras de (entradas, fatia de parâmetros) → saída
 # -----------------------------------------------------------------------------
-def _stage_rectify(image, dict_name):
-    rect, mmpp_x, _mmpp_y, conf = rectify(image, dict_name=dict_name)
-    return {"rect": rect, "mmpp": mmpp_x, "confidence": conf}
+def _stage_rectify(image, dict_name, camera, base_span_mm):
+    return rectify_photo(image, dict_name=dict_name, camera=camera, base_span_mm=base_span_mm)
 
 
 def _stage_embed(rect):
@@ -514,8 +524,9 @@ class Pipeline:
 
     STAGES = ("rectify", "embed", "segment", "mask", "orient", "outline", "fit")
 
-    def __init__(self, image):
+    def __init__(self, image, camera=None):
         self.image = image
+        self.camera = camera            # EXIF (imageio.read_camera) para a pose; None = sem
         self._memo = {}
         self.runs = {s: 0 for s in self.STAGES}     # quantas vezes cada estágio rodou
 
@@ -538,8 +549,9 @@ class Pipeline:
         p = params or Params()
         e = edits or Edits()
         with diag.collect() as notes:
-            k_rect = (p.dict_name,)
-            r = self._stage("rectify", k_rect, lambda: _stage_rectify(self.image, p.dict_name))
+            k_rect = (p.dict_name, round(p.base_span_mm, 9))
+            r = self._stage("rectify", k_rect, lambda: _stage_rectify(
+                self.image, p.dict_name, self.camera, p.base_span_mm))
             mmpp = r["mmpp"]
             seg_slice = ((p.method, p.trace_smooth_mm) if p.method == "trace"
                          else (p.method, p.shadow, round(p.val_frac, 9)))
@@ -588,4 +600,4 @@ class Pipeline:
                       humble_report=st["humble_report"], level_deg=st["level_deg"],
                       metrics=metrics, notices=list(notes),
                       display_affine=_compose(st["rot_M"], st["level_M"]),
-                      ai_report=s.get("ai"))
+                      ai_report=s.get("ai"), camera=r.get("camera"))

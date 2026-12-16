@@ -13,6 +13,7 @@
 
 import base64
 import os
+import struct
 
 import cv2
 import numpy as np
@@ -29,6 +30,60 @@ def load_image(path):
     if img is None:
         raise FileNotFoundError(f"cannot read image: {path}")
     return img
+
+
+def load_photo(path):
+    """`load_image` + a câmera do EXIF (`read_camera`), lendo o arquivo uma vez só."""
+    try:
+        buf = np.fromfile(path, np.uint8)
+    except OSError as e:
+        raise FileNotFoundError(f"cannot read image: {path} ({e})") from e
+    img = cv2.imdecode(buf, cv2.IMREAD_COLOR) if buf.size else None
+    if img is None:
+        raise FileNotFoundError(f"cannot read image: {path}")
+    return img, read_camera(buf.tobytes())
+
+
+# Tags EXIF da câmera (F8.3): a focal equivalente 35 mm e o quadro que a câmera gravou.
+_EXIF_IFD = 0x8769
+_F35, _FRAME_W, _FRAME_H = 0xA405, 0xA002, 0xA003
+
+
+def read_camera(data):
+    """A câmera pelo EXIF de um JPEG: `{"focal_35mm": f, "frame_px": [w, h]}`, ou None se
+    faltar algo. O quadro é o que a câmera gravou: diferente do arquivo = foto recortada
+    (aí a focal não vale para o arquivo). Só stdlib: um APP1 'Exif', IFD0 → sub-IFD Exif."""
+    try:
+        i = bytes(data).find(b"Exif\x00\x00")
+        if i < 0:
+            return None
+        t = bytes(data)[i + 6:]
+        e = {b"II": "<", b"MM": ">"}[t[:2]]
+
+        def entries(off):
+            n = struct.unpack_from(e + "H", t, off)[0]
+            for k in range(n):
+                tag, typ, cnt = struct.unpack_from(e + "HHI", t, off + 2 + 12 * k)
+                yield tag, typ, cnt, off + 2 + 12 * k + 8
+
+        def value(typ, pos):
+            if typ == 3:                                    # SHORT
+                return struct.unpack_from(e + "H", t, pos)[0]
+            if typ == 4:                                    # LONG
+                return struct.unpack_from(e + "I", t, pos)[0]
+            return None
+
+        sub = next((value(typ, pos) for tag, typ, _c, pos in
+                    entries(struct.unpack_from(e + "I", t, 4)[0]) if tag == _EXIF_IFD), None)
+        if sub is None:
+            return None
+        got = {tag: value(typ, pos) for tag, typ, _c, pos in entries(sub)}
+        f35, w, h = got.get(_F35), got.get(_FRAME_W), got.get(_FRAME_H)
+        if not (f35 and w and h):
+            return None
+        return {"focal_35mm": float(f35), "frame_px": [int(w), int(h)]}
+    except (KeyError, struct.error, ValueError):
+        return None
 
 
 def decode_image(data):

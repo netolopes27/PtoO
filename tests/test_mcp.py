@@ -405,6 +405,12 @@ class TestTools(ToolCase):
         st["ai"] = {**st["ai"], "rescued": ["top", "bottom"], "appendages": 1}
         self.assertEqual(M.summary(st)["ai"]["rescued"], ["top", "bottom"])
         self.assertEqual(M.summary(st)["ai"]["appendages"], 1)
+        # F8.3: a pose da câmera, curta (altura, inclinação e de onde veio a focal)
+        self.assertNotIn("camera", M.summary(st))
+        st["camera"] = {"height_mm": 410.04, "nadir_mm": [116.0, -73.0], "tilt_deg": 1.27,
+                        "focal_px": 2658.0, "focal_from": "exif"}
+        self.assertEqual(M.summary(st)["camera"],
+                         {"height_mm": 410, "tilt_deg": 1.3, "focal": "exif"})
         err, (msg,), _ = call(self.s, "ptoo_run", ai_points=[[1, 2, 7]])
         self.assertTrue((err, msg.startswith("bad_params")))
 

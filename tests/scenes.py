@@ -36,3 +36,43 @@ def aruco_scene(layout, ppmm_img=6.0, warp=0.0, obj_mm=(40.0, 30.0)):
         Hm = cv2.getPerspectiveTransform(src, dst)
         img = cv2.warpPerspective(img, Hm, (iw, ih), borderValue=(255, 255, 255))
     return img
+
+
+def page_image(layout, ppmm, print_scale=1.0, obj_mm=(40.0, 30.0)):
+    """A folha da base vista de frente a `ppmm` px/mm (mm REAIS): os marcadores impressos em
+    `print_scale` × o nominal (a impressora que encolhe ou estica a folha) e o objeto escuro
+    com o tamanho real `obj_mm`, centrado no miolo nominal × `print_scale`."""
+    W, H = layout["page"]
+    iw, ih = int(round(W * ppmm)), int(round(H * ppmm))
+    img = np.full((ih, iw, 3), 255, np.uint8)
+    dic = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, layout["dict"]))
+    for mk in layout["markers"]:
+        side = int(round(mk.size * print_scale * ppmm))
+        tile = cv2.cvtColor(cv2.aruco.generateImageMarker(dic, mk.id, side), cv2.COLOR_GRAY2BGR)
+        x, y = int(round(mk.x * print_scale * ppmm)), int(round(mk.y * print_scale * ppmm))
+        img[y:y + side, x:x + side] = tile[:ih - y, :iw - x]
+    x0, y0, x1, y1 = layout["inner_rect"]
+    cx, cy = (x0 + x1) / 2.0 * print_scale, (y0 + y1) / 2.0 * print_scale
+    ow, oh = obj_mm
+    cv2.rectangle(img, (int(round((cx - ow / 2) * ppmm)), int(round((cy - oh / 2) * ppmm))),
+                  (int(round((cx + ow / 2) * ppmm)) - 1, int(round((cy + oh / 2) * ppmm)) - 1),
+                  (30, 60, 200), -1)
+    return img
+
+
+def camera_scene(layout, f_px, height_mm, nadir_mm, tilt_deg=0.0, size=(2400, 1800),
+                 print_scale=1.0, ppmm_page=8.0):
+    """A foto que uma câmera pinhole tiraria da folha: focal `f_px`, centro óptico a
+    `height_mm` acima do papel, sobre o ponto `nadir_mm` (mm da folha, Y para baixo), eixo
+    inclinado `tilt_deg` em torno do eixo X da folha, ponto principal no centro da imagem."""
+    page = page_image(layout, ppmm_page, print_scale)
+    w, h = size
+    K = np.array([[f_px, 0, w / 2.0], [0, f_px, h / 2.0], [0, 0, 1]])
+    a = np.radians(tilt_deg)
+    R = np.array([[1, 0, 0], [0, np.cos(a), -np.sin(a)], [0, np.sin(a), np.cos(a)]])
+    C = np.array([nadir_mm[0], nadir_mm[1], -height_mm])      # Z do mundo entra no papel
+    t = -R @ C
+    H_mm = K @ np.column_stack([R[:, 0], R[:, 1], t])           # mm da folha → px da foto
+    S = np.diag([1.0 / ppmm_page, 1.0 / ppmm_page, 1.0])        # px da folha → mm
+    return cv2.warpPerspective(page, H_mm @ S, (w, h), flags=cv2.INTER_AREA,
+                               borderValue=(120, 120, 120))

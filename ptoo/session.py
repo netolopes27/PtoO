@@ -41,7 +41,7 @@ from ptoo import holes as H
 from ptoo import project as PR
 from ptoo.contour import CONTAIN_COVERAGE
 from ptoo.geom import bbox, flatten_beziers
-from ptoo.imageio import decode_image, encode_png, load_image
+from ptoo.imageio import decode_image, encode_png, load_photo, read_camera
 from ptoo.pipeline import (Edits, Params, Pipeline, compute_metrics, cut_warning,
                            measure_warnings)
 from ptoo.rectify import GridDetectionError
@@ -132,11 +132,11 @@ class Session:
     def open(self, path, name=None):
         """Abre uma imagem (foto ou scan do traço) sobre a base de calibração."""
         try:
-            img = load_image(path)
+            img, camera = load_photo(path)
         except FileNotFoundError:
             raise SessionError("image_not_found", f"cannot read image: {path}") from None
         return self._set_image(img, os.path.abspath(path),
-                               name or os.path.splitext(os.path.basename(path))[0])
+                               name or os.path.splitext(os.path.basename(path))[0], camera)
 
     def open_bytes(self, data, name="outline"):
         """Abre uma imagem recebida em bytes (upload do app): não há caminho em disco,
@@ -146,13 +146,13 @@ class Session:
         except ValueError:
             raise SessionError("bad_image", f"{name}: not a readable image") from None
         return self._set_image(img, None, os.path.splitext(os.path.basename(name))[0]
-                               or "outline")
+                               or "outline", read_camera(data))
 
-    def _set_image(self, img, path, name):
+    def _set_image(self, img, path, name, camera=None):
         self.image_path = path
         self.name = name
         self.project_path = None
-        self._pipeline = Pipeline(img)
+        self._pipeline = Pipeline(img, camera=camera)
         self._result = None
         self._holes = ()
         self._clear_edit_state()
@@ -348,6 +348,9 @@ class Session:
                "symmetry": {"axis": axis, "c": c, "active": active},
                "project": self.project_path,
                "ai": r.ai_report,
+               "camera": (None if r.camera is None else
+                          {**r.camera, "nadir_mm": list(r.segment_to_display_mm(
+                              r.camera["nadir_mm"]))}),
                "ai_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
                              for q in r.params.ai_points] if r.params.method == "ai" else []}
         if self._curve:

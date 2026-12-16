@@ -40,7 +40,7 @@ if ROOT not in sys.path:
 
 from ptoo.contour import MAX_CUT_WARN_MM, max_cut           # noqa: E402
 from ptoo.geom import flatten_beziers                       # noqa: E402
-from ptoo.imageio import load_image, write_image            # noqa: E402
+from ptoo.imageio import load_photo, write_image            # noqa: E402
 from ptoo.pipeline import Params, Pipeline                  # noqa: E402
 
 BENCH = os.path.join(ROOT, "bench", "parts.json")
@@ -171,7 +171,7 @@ def pocket_in_segment_frame(result):
 
 
 def run_case(case):
-    r = Pipeline(load_image(case.image)).run(params_for(case))
+    r = Pipeline(*load_photo(case.image)).run(params_for(case))
     pocket = pocket_in_segment_frame(r)
     return r, pocket, score(case, pocket)
 

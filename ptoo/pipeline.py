@@ -48,6 +48,9 @@ from ptoo.svg import _svg_from_cubics, render_overlay
 
 CLEARANCE_MM = 0.2          # folga por lado: o mínimo usual da impressão 3D (usuário)
 CLEARANCE_MAX_MM = 3.0
+PARALLAXES = ("auto", "off")
+PARALLAX_MIN_SCALE = 0.90    # encolher mais que 10 % = a medida não é a da peça (ou sombra)
+PARALLAX_Z_TOL_MM = 1.5      # z da medida acima da altura da peça + isto = discordam
 METHODS = ("ai", "photo", "trace")
 SHADOWS = ("off", "remove", "texture")
 LEVELS = ("off", "auto")
@@ -70,8 +73,12 @@ class Params:
     referencial da SEGMENTAÇÃO (canvas retificado, antes de nível e giro; Y p/ cima);
     vazio = caixa automática. `ai_band_mm` = até onde a clássica cresce a borda.
 
-    `part_*_mm` = medidas da peça (paquímetro ou desenho; 0 = não medida, F8.2): não mudam o
-    contorno, só as métricas (pocket − medida) e o aviso de pocket menor que a peça.
+    `part_*_mm` = medidas TOTAIS da peça (paquímetro ou desenho; 0 = não medida, F8.2): as
+    métricas (pocket − medida) e o aviso de pocket menor que a peça; com câmera, comprimento e
+    largura dão também a paralaxe (F8.3), e a altura limita o z que elas podem pedir.
+
+    `parallax` / `widest_z_mm` (F8.3): `auto` corrige a borda levantada quando há câmera e
+    medida (ou a altura da seção mais larga, `widest_z_mm`); `off` deixa a foto como está.
 
     `base_span_mm` = o vão da base impressa medido no paquímetro (F8.3; 0 = confiar na
     impressão): corrige a escala da folha que a impressora encolheu ou esticou.
@@ -109,11 +116,14 @@ class Params:
     part_length_mm: float = 0.0
     part_width_mm: float = 0.0
     part_height_mm: float = 0.0
+    # paralaxe (F8.3): `auto` = corrige quando há câmera e (medida ou altura da seção larga)
+    parallax: str = "auto"
+    widest_z_mm: float = 0.0
 
     def __post_init__(self):
         for name, allowed in (("method", METHODS), ("shadow", SHADOWS),
                               ("symmetry", SYMMETRIES), ("humble", HUMBLES),
-                              ("shape", SHAPES)):
+                              ("shape", SHAPES), ("parallax", PARALLAXES)):
             if getattr(self, name) not in allowed:
                 raise ValueError(f"{name} must be one of {', '.join(allowed)} "
                                  f"(got {getattr(self, name)!r})")
@@ -129,7 +139,8 @@ class Params:
         object.__setattr__(self, "ai_points", pts)
         for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "mask_smooth_mm", "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
-                     "corner_radius_mm", "part_length_mm", "part_width_mm", "part_height_mm"):
+                     "corner_radius_mm", "part_length_mm", "part_width_mm", "part_height_mm",
+                     "widest_z_mm"):
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                 raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
@@ -242,6 +253,7 @@ class Result:
     ai_report: dict | None = None   # método ai: {score, prompt, steps}
     camera: dict | None = None      # F8.3: pose da câmera (rectify.camera_pose), nadir no
                                     # referencial da segmentação
+    parallax: dict | None = None    # F8.3: {scale, z_mm, source, height_mm, focal} aplicada
 
     def segment_to_display_mm(self, pt):
         """Ponto em mm do referencial da segmentação → o que se vê (após nível e giro)."""
@@ -324,6 +336,79 @@ def _stage_segment(rect, mmpp, p, embed=None):
                                  classic_mask=classic, band_mm=p.ai_band_mm,
                                  paper_mask=paper, strong_mask=strong)
     return {"mask": mask, "flat": flat, "ai": report}
+
+
+def parallax_key(p, camera):
+    """O que decide o estágio `parallax`; None = não se aplica (sem câmera, desligado, traço a
+    caneta — o traço está no papel — ou nada que dê o z)."""
+    if camera is None or p.parallax == "off" or p.method == "trace":
+        return None
+    measured = (round(p.part_length_mm, 9), round(p.part_width_mm, 9))
+    if not any(measured) and not p.widest_z_mm:
+        return None
+    return (measured, round(p.part_height_mm, 9), round(p.widest_z_mm, 9))
+
+
+def parallax_scale(seen_extent, camera, p):
+    """F8.3: o encolhimento s = (H − z)/H da silhueta para o nadir. Com a peça medida, s leva a
+    silhueta à medida — o lado que encolhe MENOS, para o pocket nunca cortar a peça — e o z
+    sai dele; sem medida, o z é `widest_z_mm` (altura da seção mais larga). Devolve o relatório
+    ou None (nada a corrigir, ou a medida discorda — avisado)."""
+    H = camera["height_mm"]
+    long_, short = seen_extent
+    ratios = [m / v for m, v in ((p.part_length_mm, long_), (p.part_width_mm, short))
+              if m and v > 0]
+    if ratios:
+        s = max(ratios)
+        if s >= 1.0:
+            return None                 # a foto não é maior que a peça: nada a encolher
+        z = H * (1.0 - s)
+        too_tall = p.part_height_mm and z > p.part_height_mm + PARALLAX_Z_TOL_MM
+        if too_tall or s < PARALLAX_MIN_SCALE:
+            why = (f"the part is only {p.part_height_mm:g} mm tall" if too_tall
+                   else f"that is more than {1 - PARALLAX_MIN_SCALE:.0%}")
+            diag.warn("parallax_disagrees",
+                      f"Parallax not applied: matching the measured part would shrink the "
+                      f"photo {1 - s:.1%} (an edge {z:.1f} mm above the paper), but {why}. "
+                      f"Check the measurements (overall length and width of the part) or "
+                      f"the segmentation.",
+                      scale=round(s, 4), z_mm=round(z, 1), height_mm=p.part_height_mm)
+            return None
+        source = "measured"
+    else:
+        z = p.widest_z_mm
+        if z >= H:
+            raise ValueError(f"widest_z_mm ({z:g} mm) must be below the camera "
+                             f"({H:.0f} mm above the paper)")
+        s = (H - z) / H
+        source = "height"
+    return {"scale": s, "z_mm": z, "source": source, "height_mm": H,
+            "focal": camera.get("focal_from")}
+
+
+def _stage_parallax(flat, mask, mmpp, camera, p):
+    """F8.3: a borda da peça a z mm do papel aparece H/(H − z) maior, empurrada para fora do
+    nadir; a máscara (e a foto que o humilde consulta) encolhem para o nadir por s = (H − z)/H.
+    A foto exibida (`rect`) não muda: o pocket aparece dentro da borda fotografada."""
+    sil = extract_outline(mask, mmpp, mmpp)
+    rep = parallax_scale(extent(sil), camera, p) if sil else None
+    if rep is None:
+        return {"mask": mask, "flat": flat, "report": None}
+    s = rep["scale"]
+    nx, ny = camera["nadir_mm"]
+    cx, cy = nx / mmpp, -ny / mmpp                  # mm (Y p/ cima) → px do canvas
+    M = np.float32([[s, 0, (1 - s) * cx], [0, s, (1 - s) * cy]])
+    h, w = mask.shape[:2]
+    shrunk = cv2.warpAffine(mask, M, (w, h), flags=cv2.INTER_LINEAR)
+    mask = np.where(shrunk >= 128, 255, 0).astype(np.uint8)
+    flat = cv2.warpAffine(flat, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    focal = " (camera focal length guessed: no EXIF)" if rep["focal"] == "guess" else ""
+    diag.warn("parallax_applied",
+              f"Parallax: outline shrunk {1 - s:.2%} toward the point under the camera — "
+              f"widest section {rep['z_mm']:.1f} mm above the paper, camera "
+              f"{rep['height_mm']:.0f} mm{focal}.",
+              **{k: (round(v, 5) if isinstance(v, float) else v) for k, v in rep.items()})
+    return {"mask": mask, "flat": flat, "report": rep}
 
 
 def _stage_mask(rect, flat, mask, mmpp, p):
@@ -544,7 +629,7 @@ class Pipeline:
     """Uma imagem de entrada + memo de uma entrada por estágio. Não é thread-safe: a
     sessão serializa as chamadas a um mesmo Pipeline."""
 
-    STAGES = ("rectify", "embed", "segment", "mask", "orient", "outline", "fit")
+    STAGES = ("rectify", "embed", "segment", "parallax", "mask", "orient", "outline", "fit")
 
     def __init__(self, image, camera=None):
         self.image = image
@@ -583,10 +668,17 @@ class Pipeline:
             embed = lambda: self._stage("embed", k_rect, lambda: _stage_embed(r["rect"]))
             s = self._stage("segment", k_seg,
                             lambda: _stage_segment(r["rect"], mmpp, p, embed))
-            k_mask = (k_seg, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
+            cam = r.get("camera")
+            k_par = (k_seg, parallax_key(p, cam))
+            if k_par[1] is None:
+                px = {"mask": s["mask"], "flat": s["flat"], "report": None}
+            else:
+                px = self._stage("parallax", k_par,
+                                 lambda: _stage_parallax(s["flat"], s["mask"], mmpp, cam, p))
+            k_mask = (k_par, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
                       p.mask_smooth_keep_bumps, p.humble)
             ms = self._stage("mask", k_mask,
-                             lambda: _stage_mask(r["rect"], s["flat"], s["mask"], mmpp, p))
+                             lambda: _stage_mask(r["rect"], px["flat"], px["mask"], mmpp, p))
             k_orient = (k_mask, e.key("rot"))
             st = self._stage("orient", k_orient, lambda: _stage_orient(ms, mmpp, e))
             k_outline = (k_orient, e.key("shape"), round(p.clearance_mm, 9))
@@ -623,4 +715,4 @@ class Pipeline:
                       humble_report=st["humble_report"], level_deg=st["level_deg"],
                       metrics=metrics, notices=list(notes),
                       display_affine=_compose(st["rot_M"], st["level_M"]),
-                      ai_report=s.get("ai"), camera=r.get("camera"))
+                      ai_report=s.get("ai"), camera=cam, parallax=px["report"])

@@ -23,8 +23,8 @@
   "arc_tol_mm": 0.3,
   "shape": "off",
   "corner_radius_mm": 0.0,
-  "part_length_mm": 85,
-  "part_width_mm": 56,
+  "part_length_mm": 0.0,
+  "part_width_mm": 0.0,
   "part_height_mm": 0.0
  },
  "edits": {

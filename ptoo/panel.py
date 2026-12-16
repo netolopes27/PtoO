@@ -86,16 +86,27 @@ GROUPS = [
     {"id": "measurements", "label": "Measurements", "fields": [
         {"key": "part_length_mm", "label": "Measured length", "kind": "number", "unit": "mm",
          "min": 0, "max": 400, "step": 0.1,
-         "help": "Longest side of the part, from a caliper or a drawing (0 = not measured); "
-                 "the pocket is checked against it."},
+         "help": "Overall longest side of the part, from a caliper or a drawing (0 = not "
+                 "measured): the pocket is checked against it, and with a camera the photo "
+                 "is corrected for parallax to match it."},
         {"key": "part_width_mm", "label": "Measured width", "kind": "number", "unit": "mm",
          "min": 0, "max": 400, "step": 0.1,
-         "help": "Shortest side of the part, from a caliper or a drawing (0 = not measured); "
-                 "the pocket is checked against it."},
+         "help": "Overall shortest side of the part, from a caliper or a drawing (0 = not "
+                 "measured): the pocket is checked against it, and with a camera the photo "
+                 "is corrected for parallax to match it."},
         {"key": "part_height_mm", "label": "Measured height", "kind": "number", "unit": "mm",
          "min": 0, "max": 200, "step": 0.1,
-         "help": "Height of the part above the paper (0 = not measured); kept with the "
-                 "project for the parallax check."},
+         "help": "Height of the part above the paper (0 = not measured): a parallax "
+                 "correction that needs an edge higher than this is refused."},
+        {"key": "widest_z_mm", "label": "Widest section height", "kind": "number",
+         "method": ["photo", "ai"], "unit": "mm", "min": 0, "max": 200, "step": 0.5,
+         "help": "Without a measured length or width: height above the paper of the part's "
+                 "widest section (0 = unknown). The camera sees it magnified; the outline "
+                 "shrinks to match."},
+        {"key": "parallax", "label": "Parallax", "kind": "choice", "method": ["photo", "ai"],
+         "choices": [["auto", "Correct"], ["off", "Off"]],
+         "help": "Correct the magnification of raised edges (needs the camera from the "
+                 "photo's EXIF and a measurement or the widest section height)."},
         {"key": "base_span_mm", "label": "Printed base check", "kind": "number", "unit": "mm",
          "min": 0, "max": 135, "step": 0.01,
          "help": "Caliper distance over the first 5 markers of the top row of the printed "

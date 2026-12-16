@@ -9,7 +9,7 @@ Só o trabalho por fazer e as decisões em aberto. O que vale hoje está em
 
 A IA é o método (decisão do usuário, 2026-12-14); quem opera no dia a dia é o agente pelo MCP,
 então atrito do agente com as ferramentas é defeito. O critério de qualquer mudança é **acertar
-as medidas reais** no banco (`bench/parts.json`, hoje 10 de 10 sem cliques; o HD com
+as medidas reais** no banco (`bench/parts.json`, hoje 9 de 9 sem cliques; o HD com
 `shape=rect`), não medir melhor
 contra a própria segmentação.
 
@@ -18,8 +18,8 @@ borda a 10 mm de altura aparece 1,6–2,3 mm para fora (mais no lado longe do po
 câmera) — uma peça simétrica sai com raios diferentes. Para peça **fabricada** (simétrica,
 raios iguais), a borda da foto é pista; a verdade é o desenho ou a medida.
 
-**Peça de referência: a placa do Raspberry Pi 3 B** (`samples/pi_up.jpg`, `pi_down.jpg`), pelo
-desenho mecânico oficial (RP-008335-DS-1, `pip.raspberrypi.com`). É a única amostra com todas as
+**Peça de referência: a placa do Raspberry Pi 2 B** (`samples/pi.jpg`, `pi_down.jpg`), pelo
+desenho mecânico oficial do Pi 3 B, a mesma placa (RP-008335-DS-1, `pip.raspberrypi.com`). É a única amostra com todas as
 medidas documentadas, inclusive as alturas, que a paralaxe pede. Do desenho (mm; x ao longo dos
 85, y ao longo dos 56, origem no canto dos furos):
 
@@ -38,28 +38,19 @@ pontas dos conectores lidas na foto.
 
 ## Próximo passo
 
-**F8.3 — paralaxe.** Pose da câmera (altura e ponto sob ela) pela base + EXIF, no resumo e no
-aviso; estágio `parallax` entre `segment` e `mask` (antes da simetria: o inflado é
-assimétrico): encolhe a silhueta para o ponto sob a câmera por (H − z)/H; com a largura medida,
-resolve `z`. Medida contra o Pi: placa (85 × 56), pontas e alturas dos conectores
-(`z_board_mm` no banco). O HD de 2,5" (SFF-8201) dá a escala direto: os 4 furos M3 ficam na
-face de cima (o HD está de costas) e saem 1,2–1,7 % (ao longo, 77,5–77,9 contra 76,6) e
-1,4–1,6 % (na largura, 62,6–62,7 contra 61,72) mais espaçados na foto — a ampliação da paralaxe
-na altura do HD (centros pelo `snap` dos furos); o pocket (IA + `shape=rect`) passa a norma em
-+0,10 a +0,92 mm por lado (com o nível; +0,14 sem). Falta a espessura do HD (7 ou 9,5 mm)
-para fechar a conta. **Pedido ao usuário:** uma foto nova do Pi, **inteira** — as duas de
-`samples/` foram recortadas (EXIF 12000 × 5400; arquivos 5608 × 3960 e 5064 × 3552) e a focal do
-EXIF só vale na foto sem recorte.
+**F8.4 — medir a paralaxe contra o desenho do Pi.** A F8.3 fechou (ver o
+[design](design.md#câmera-e-base-impressa-f83)): pose da câmera pela base + EXIF, escala da
+base impressa (`base_span_mm`), folga do pocket (`clearance_mm`, 0,2 mm por lado) e o estágio
+`parallax` (z pela medida total da peça, ou `widest_z_mm`). No multímetro o pocket foi de
+medida +2,9/+2,6 para +0,5/+0,8 mm (z = 11,9 mm); banco 9 de 9.
 
-A F8.2 (medidas da peça, pocket − medida) fechou: ver o [design](design.md#métricas). Com a
-placa do desenho como medida, o pocket dos projetos do Pi passa a placa por 5,0 × 3,0 mm
-(`pi_up`) e 5,7 × 2,8 mm (`pi_down`), os dois pela IA com nível — o que sai da placa (USB, Ethernet, microSD) mais a
-paralaxe, que a F8.3 tem de separar.
+O que falta é a peça de **alturas misturadas**: o Pi (placa a ~3 mm, USB a ~19 mm) não cabe numa
+escala só — a correção pela seção mais alta cortaria a placa. Caminho provável: corrigir por
+trecho da borda, com o z de cada um (as pontas no banco já têm `z_board_mm`), ou aceitar a
+escala da seção mais baixa. Medições e contas em `scratch/f83/`.
 
 ## Depois
 
-- [ ] **F8.4** Medir a F8.3 contra o desenho do Pi (placa, pontas e alturas dos conectores);
-  decidir o padrão.
 - [ ] **F8.5** Raios iguais: agrupar arcos de raio parecido num raio único (ou o medido).
 - [ ] **F8.6** Pesquisa: IA para endireitar a foto (profundidade monocular ou SAM tampo/parede),
   só depois da F8.3.
@@ -68,11 +59,11 @@ paralaxe, que a F8.3 tem de separar.
 
 ## Decisões em aberto
 
-- **Fotos recortadas** (trena, zoerax, one_blade e as duas do Pi): a focal do EXIF não vale. Avisar e usar o
-  chute (`f ≈ 1,2·lado`), ou estimar a focal pela homografia quando há inclinação?
-- **Altura da seção mais larga:** número (`widest_z_mm`) ou escolha (rente / meio / topo)? Com a
-  largura medida, a foto pode resolver. (A F8.2 guardou só `part_height_mm`.)
+- **Fotos recortadas** (trena, zoerax, one_blade, `pi_down`, HD): a focal do EXIF não vale, e perto
+  do nadir a homografia não a estima. Com a medida, o s da paralaxe não depende da focal (só o z
+  informado); com `widest_z_mm`, depende do chute (`f ≈ 1,2·lado`) — hoje a mensagem avisa.
+  Basta, ou recusar o `widest_z_mm` sem EXIF?
 - **Simetria:** média das metades (hoje) ou a metade mais perto do ponto sob a câmera (a menos
   inflada)? Decidir medindo depois da F8.3.
-- **`samples/`:** os projetos guardam as 14 receitas do golden (várias na foto clássica).
+- **`samples/`:** os projetos guardam as 10 receitas do golden (várias na foto clássica).
   Passar a guardar o melhor resultado da IA quando a F8.2 fechar (o Pi primeiro)?

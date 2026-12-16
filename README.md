@@ -36,7 +36,10 @@ Shoot from straight above, with even light and the whole sheet in frame, and **d
 the photo. Perspective makes edges that stand above the paper look **bigger** (more on the side
 away from the camera), so the taller the part, the more this matters. For the most accurate
 outline, trace around the part with a pen and scan the sheet (method `trace`): a scan has no
-shadow and no parallax.
+shadow and no parallax. With a photo, PtoO reads the camera from the EXIF and the printed base;
+give the overall length and width of the part (or the height of its widest section,
+`widest_z_mm`) and it shrinks the outline back to the real size. The pocket then keeps a
+clearance of 0.2 mm per side (`clearance_mm`).
 
 ## 3. Get the outline
 
@@ -98,7 +101,7 @@ Writes `photo.svg`, `_overlay_photo.png` (look at it before trusting the SVG) an
 `photo.ptoo.json`, and prints one line of metrics:
 
 ```
-POCKET 24 beziers | obj 67.62x70.88 | pocket 67.72x70.92 (clearance +0.10/+0.04) | contains 0.9999 | max cut 0.06 mm | firm 95%
+POCKET 24 beziers | obj 67.62x70.88 | pocket 68.10x71.29 (clearance +0.48/+0.42) | contains 1.0000 | max cut 0.00 mm | firm 95%
 ```
 
 Every parameter is a flag (`--help` lists them with their defaults); `--json` prints the full
@@ -166,8 +169,12 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | `pocket_eps_mm` | 0 | how much the pocket may cut into the part |
 | `line_tol_mm`, `arc_tol_mm` | 0.3 | straight-run / arc detection (0 = off) |
 | `dict_name` | `DICT_4X4_50` | must match the printed base |
-| `part_length_mm`, `part_width_mm` | 0 | measured size of the part (caliper or drawing; 0 = not measured): the pocket is checked against it (`vs_measured_mm` = pocket − measurement, long and short side) |
-| `part_height_mm` | 0 | measured height above the paper, kept with the project for the parallax check |
+| `part_length_mm`, `part_width_mm` | 0 | measured overall size of the part (caliper or drawing; 0 = not measured): the pocket is checked against it plus the clearance (`vs_measured_mm` = pocket − measurement, long and short side, ≈ 2 × clearance), and with the camera from the photo's EXIF the outline is corrected for parallax to match it. Measure the whole part, not a sub-part (a board without its connectors) |
+| `part_height_mm` | 0 | measured height above the paper: a parallax correction that needs an edge higher than this is refused |
+| `widest_z_mm` | 0 | without a measured length/width: height above the paper of the part's widest section; the camera sees it magnified and the outline shrinks to match (0 = unknown) |
+| `parallax` | `auto` | `auto` corrects raised edges when there is a camera and a measurement or `widest_z_mm`; `off` keeps the photo as seen |
+| `clearance_mm` | 0.2 | gap between the part and the pocket wall, per side (> 0): the part goes in and out. 0.2 mm is the usual minimum for 3D printing |
+| `base_span_mm` | 0 | caliper distance over the first 5 markers of the top row of the printed base, outer edge to outer edge (nominal 120.4 mm): corrects a printer that shrank or stretched the base (0 = trust the print) |
 
 | Symptom | What to do |
 |---|---|
@@ -181,7 +188,8 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | "calibration base not found" (exit 3) | base printed at 100%, every marker in the photo, right dictionary |
 
 Warnings carry a stable code (`pocket_undercontained`, `pocket_cuts_part`,
-`outline_at_image_edge`, `photo_tilted`, `pocket_smaller_than_measured`, `ai_fallback`, `ai_low_confidence`,
+`outline_at_image_edge`, `photo_tilted`, `pocket_smaller_than_measured`, `parallax_applied`,
+`parallax_disagrees`, `ai_fallback`, `ai_low_confidence`,
 `mask_smooth_removed_bump`, …) and a message saying where and what.
 
 ## Development

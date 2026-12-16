@@ -351,6 +351,7 @@ class Session:
                "camera": (None if r.camera is None else
                           {**r.camera, "nadir_mm": list(r.segment_to_display_mm(
                               r.camera["nadir_mm"]))}),
+               "parallax": r.parallax,
                "ai_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
                              for q in r.params.ai_points] if r.params.method == "ai" else []}
         if self._curve:

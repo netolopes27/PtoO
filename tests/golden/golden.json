@@ -181,9 +181,7 @@
     "line_tol_mm": 0.3,
     "arc_tol_mm": 0.3,
     "shape": "off",
-    "corner_radius_mm": 3.0,
-    "part_length_mm": 85.0,
-    "part_width_mm": 56.0
+    "corner_radius_mm": 3.0
    },
    "beziers": 93,
    "obj_mm": [

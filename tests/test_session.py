@@ -76,6 +76,7 @@ class TestOpenAndRun(SessionCase):
         # F8.3: a focal do EXIF chega à retificação (a pose); a cena PNG não tem EXIF
         self.assertIsNone(self.s._pipeline.camera)
         self.assertIsNone(self.st["camera"])
+        self.assertIsNone(self.st["parallax"])
         cam = {"focal_35mm": 23.0, "frame_px": [400, 400]}
         with mock.patch("ptoo.imageio.read_camera", return_value=cam), \
                 mock.patch("ptoo.session.read_camera", return_value=cam):

@@ -416,6 +416,12 @@ class TestTools(ToolCase):
                         "focal_px": 2658.0, "focal_from": "exif"}
         self.assertEqual(M.summary(st)["camera"],
                          {"height_mm": 410, "tilt_deg": 1.3, "focal": "exif"})
+        # e a paralaxe corrigida: a altura usada, quanto encolheu e de onde veio o z
+        self.assertNotIn("parallax", M.summary(st))
+        st["parallax"] = {"scale": 0.97389, "z_mm": 11.905, "source": "measured",
+                          "height_mm": 456.0, "focal": "exif"}
+        self.assertEqual(M.summary(st)["parallax"],
+                         {"z_mm": 11.9, "shrink_pct": 2.61, "from": "measured"})
         err, (msg,), _ = call(self.s, "ptoo_run", ai_points=[[1, 2, 7]])
         self.assertTrue((err, msg.startswith("bad_params")))
 

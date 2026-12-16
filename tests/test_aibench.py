@@ -96,6 +96,38 @@ class TestSegmentFrame(unittest.TestCase):
         self.assertTrue(all(100.0 <= x <= 103.0 and y == 0.0 for x, y in poly))
 
 
+class TestParallaxRefs(unittest.TestCase):
+    """F8.3: com a paralaxe corrigida, o pocket está no mundo físico; a referência lida na foto
+    a z mm do papel vai para lá pela mesma conta (nadir, H)."""
+
+    def case(self):
+        return B.Case(name="x", image="x.jpg", params={}, refs=[
+            B.Ref(label="top", kind="point", at=(110.0, -50.0), z_mm=40.0),
+            B.Ref(label="paper", kind="point", at=(110.0, -50.0)),
+            B.Ref(label="box", kind="rrect", center=(110.0, -50.0), size=(20.0, 10.0), r=2.0,
+                  z_mm=40.0)])
+
+    def result(self, parallax):
+        return mock.Mock(parallax=parallax, camera={"nadir_mm": [100.0, -50.0]})
+
+    def test_refs_shrink_toward_the_nadir_by_their_height(self):
+        c = B.with_parallax(self.case(), self.result({"height_mm": 400.0}))
+        top, paper, box = c.refs
+        self.assertAlmostEqual(top.at[0], 109.0)            # 10 mm do nadir × 0,9
+        self.assertEqual(paper.at, (110.0, -50.0))          # no papel não muda
+        self.assertAlmostEqual(box.center[0], 109.0)
+        self.assertAlmostEqual(box.size[0], 18.0)
+        self.assertAlmostEqual(box.r, 1.8)
+
+    def test_without_correction_the_case_is_unchanged(self):
+        c = self.case()
+        self.assertIs(B.with_parallax(c, self.result(None)), c)
+
+    def test_negative_height_is_refused(self):
+        with self.assertRaises(ValueError):
+            B.Ref(label="x", kind="point", at=(0, 0), z_mm=-1.0)
+
+
 class TestBenchData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

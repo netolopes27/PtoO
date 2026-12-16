@@ -16,16 +16,16 @@
     "multitester": {
       "image": "samples/multitester.jpg",
       "params": {"part_length_mm": 89.65, "part_width_mm": 69.77, "part_height_mm": 27.6},
-      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper; case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge",
+      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper; case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
       "refs": [
-        {"label": "corner top-left", "kind": "point", "at": [84.3, -28.3]},
-        {"label": "corner top-right", "kind": "point", "at": [151.1, -28.3]},
-        {"label": "corner bottom-left", "kind": "point", "at": [84.3, -115.3]},
-        {"label": "corner bottom-right", "kind": "point", "at": [151.1, -115.0]},
-        {"label": "edge left", "kind": "point", "at": [82.8, -70.0]},
-        {"label": "edge right", "kind": "point", "at": [152.6, -70.0]},
-        {"label": "edge top", "kind": "point", "at": [117.7, -26.8]},
-        {"label": "edge bottom", "kind": "point", "at": [117.7, -116.6]}
+        {"label": "corner top-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -28.3]},
+        {"label": "corner top-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -28.3]},
+        {"label": "corner bottom-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -115.3]},
+        {"label": "corner bottom-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -115.0]},
+        {"label": "edge left", "kind": "point", "z_mm": 12.0, "at": [82.8, -70.0]},
+        {"label": "edge right", "kind": "point", "z_mm": 12.0, "at": [152.6, -70.0]},
+        {"label": "edge top", "kind": "point", "z_mm": 12.0, "at": [117.7, -26.8]},
+        {"label": "edge bottom", "kind": "point", "z_mm": 12.0, "at": [117.7, -116.6]}
       ],
       "expect": "pass"
     },
@@ -43,7 +43,7 @@
     },
     "pi_down": {
       "image": "samples/pi_down.jpg",
-      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5, "part_length_mm": 85.0, "part_width_mm": 56.0},
+      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5},
       "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B: 85 x 56 mm, r 3, holes 58 x 49 at 3.5 mm from the edges), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14); connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
         {"label": "board", "kind": "rrect", "center": [116.72, -78.07], "size": [85.0, 56.0], "angle_deg": -0.375, "r": 3.0, "tol": 0.7},
@@ -59,7 +59,7 @@
     },
     "pi": {
       "image": "samples/pi.jpg",
-      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5, "part_length_mm": 85.0, "part_width_mm": 56.0},
+      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5},
       "source": "Raspberry Pi 2 B, components up, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~1.3 deg off nadir). Board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes (circle fit to the gold rings on the rectified photo; rigid fit, residuals <= 0.22 mm; spacing 57.77 x 48.85 against 58 x 49; tol 0.7); connector tips read on the rectified photo, ~1 mm inside the edge; connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
         {"label": "board", "kind": "rrect", "center": [117.53, -69.75], "size": [85.0, 56.0], "angle_deg": -1.10, "r": 3.0, "tol": 0.7},

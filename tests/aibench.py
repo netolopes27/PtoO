@@ -25,6 +25,7 @@
 # Sai com 0 quando toda peça dá o esperado. test_aibench.py roda o mesmo com o modelo.
 # =============================================================================
 
+import dataclasses
 import json
 import math
 import os
@@ -60,10 +61,13 @@ class Ref:
     r: float = 0.0
     tol: float = TOL_MM
     z_board_mm: float = None        # altura acima da placa (desenho), para a paralaxe (F8.3)
+    z_mm: float = 0.0               # altura acima do papel do que foi lido na foto (F8.3)
 
     def __post_init__(self):
         if self.z_board_mm is not None and self.z_board_mm < 0:
             raise ValueError(f"{self.label}: z_board_mm must be >= 0")
+        if self.z_mm < 0:
+            raise ValueError(f"{self.label}: z_mm must be >= 0")
         if self.kind not in KINDS:
             raise ValueError(f"unknown reference kind {self.kind!r} (use {', '.join(KINDS)})")
         if self.kind == "point" and self.at is None:
@@ -132,6 +136,32 @@ def _ref_miss(pocket, ref):
     return float(max_cut(pocket, region)[0])
 
 
+def with_parallax(case, result):
+    """F8.3: as referências foram lidas na FOTO, onde o que está a z mm do papel aparece
+    H/(H − z) maior a partir do nadir. Quando o pipeline corrigiu a paralaxe, o pocket está no
+    mundo físico; as referências vão para lá também, cada uma pelo seu `z_mm` (0 = no papel,
+    não muda). Sem correção, foto contra foto: o caso volta como está."""
+    px = result.parallax
+    if px is None:
+        return case
+    H = px["height_mm"]
+    nx, ny = result.camera["nadir_mm"]
+
+    def shrink(p, k):
+        return (nx + (p[0] - nx) * k, ny + (p[1] - ny) * k)
+
+    refs = []
+    for ref in case.refs:
+        k = (H - ref.z_mm) / H
+        if ref.kind == "point":
+            refs.append(dataclasses.replace(ref, at=shrink(ref.at, k)))
+        else:
+            refs.append(dataclasses.replace(ref, center=shrink(ref.center, k),
+                                            size=(ref.size[0] * k, ref.size[1] * k),
+                                            r=ref.r * k))
+    return dataclasses.replace(case, refs=refs)
+
+
 def _range_miss(v, rng):
     lo, hi = rng
     return max(0.0, lo - v, v - hi)
@@ -173,12 +203,13 @@ def pocket_in_segment_frame(result):
 def run_case(case):
     r = Pipeline(*load_photo(case.image)).run(params_for(case))
     pocket = pocket_in_segment_frame(r)
-    return r, pocket, score(case, pocket)
+    return r, pocket, score(with_parallax(case, r), pocket)
 
 
 def view(case, result, pocket, s, out_dir=OUT_DIR):
     """Foto retificada (sem nível nem giro) com o pocket (ciano) e as referências
     (verde = dentro, vermelho = fora). Devolve o caminho gravado."""
+    case = with_parallax(case, result)
     img = result.rectified.copy()
     A = result.display_affine
     if A is not None:                                  # o exibido → o da segmentação

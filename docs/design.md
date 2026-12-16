@@ -74,12 +74,13 @@ Um `Pipeline` por imagem; cada estágio é **memoizado** pela fatia de parâmetr
 chave do anterior (mudar `min_dist_mm` refaz só `fit` + `metrics` — é o que dá a prévia ao vivo):
 
 ```
-rectify(img, dict)            ← 1× por imagem
+rectify(img, dict, base_span)  ← 1× por imagem; a pose da câmera sai daqui
   → embed                     ← só na IA: o codificador do modelo, 1× por foto
   → segment(method)           ← ai | photo | trace
+  → parallax(medidas | widest_z)  ← só com câmera; encolhe a máscara para o nadir
   → mask(level, symmetry, mask_smooth, humble)
   → orient(edits.rot)         ← giro manual: foto + máscaras giram juntas
-  → outline(edits.pins/segs)  ← polígono + pins + segmentos fixos
+  → outline(edits.pins/segs, clearance)  ← polígono crescido da folga + pins + segmentos
   → fit(min_dist, smooth, pocket_eps, line/arc tol, shape)
   → metrics                   ← contain, corte máximo, folga, Béziers
 ```
@@ -92,6 +93,42 @@ O pipeline só faz **pocket** (o modo "fiel" saiu). A simetria da máscara vem a
 por isso o espelho das Béziers usa o eixo girado junto (girar não muda o formato do pocket).
 O cache guarda também os avisos de cada estágio. O detalhe de cada algoritmo está no cabeçalho
 do módulo.
+
+### Câmera e base impressa (F8.3)
+
+- **Pose:** `rectify_photo` resolve a pose pelos cantos dos 32 marcadores (`solvePnP`
+  iterativo; o IPPE errava ~0,9° nas cenas sintéticas): altura do centro óptico sobre o papel,
+  o ponto sob ela (nadir, no referencial da segmentação) e a inclinação, que dá o aviso
+  `photo_tilted`. Perto do nadir a base não separa focal de altura, então a focal vem do EXIF
+  (`imageio.read_camera`: focal equivalente 35 mm e o quadro da câmera; convenção de sensor
+  4:3, `f = f35 · lado maior · 1,25 / 43,27`). Arquivo com outro tamanho que o quadro =
+  recortado → chute `1,2 · lado maior` (`focal_from: "guess"`). Medido: o EXIF bate com a
+  altura tirada do passo do GPIO contra os furos do Pi (H ≈ 418 mm; 420–510 pela placa).
+- **Escala da base:** a impressora encolhe ou estica a folha (a do usuário: −0,5 %).
+  `base_span_mm` = o vão medido do 1º ao 5º marcador da fileira de cima, bordas de fora
+  (nominal 120,4 mm; cabe num paquímetro de 150): as posições dos marcadores viram s × o
+  nominal e o referencial da segmentação escala por s em torno da origem. 0 = confiar na
+  impressão; mais de ±10 % do nominal é recusado.
+- **Distorção da lente:** um k1 pelos cantos baixa a reprojeção de 2,3 para 1,7 px nas fotos
+  do M54, mas a moldura só vê a borda: a escala no centro fica com ~0,5–1 % de incerteza. Não
+  corrigida (ainda).
+- **Paralaxe** (estágio `parallax`, entre `segment` e `mask`): a borda a z mm do papel sai
+  H/(H − z) maior, empurrada para fora do nadir; a máscara (e a foto que o humilde consulta)
+  encolhem para o nadir por s = (H − z)/H. A foto exibida não muda: o pocket fica dentro da
+  borda fotografada. O z vem, em ordem: **da medida** — s leva a silhueta crua à medida
+  (`part_length_mm`/`part_width_mm`, as dimensões **totais** da peça), pelo lado que encolhe
+  **menos**, para o pocket nunca cortar a peça; com a folga, o pocket fica medida + 2 × folga
+  — ou de **`widest_z_mm`**, a altura da seção mais larga. Recusa (aviso `parallax_disagrees`,
+  sem correção) quando a medida pede uma borda acima de `part_height_mm` + 1,5 mm ou um
+  encolhimento de mais de 10 % (a medida não é da peça, ou a segmentação pegou sombra); medida
+  maior que a foto não cresce nada. Desligada sem câmera, no traço a caneta (está no papel) e
+  com `parallax: "off"`; sem nada que dê o z, o estágio nem roda (as medidas sozinhas não
+  refazem estágio). Medido (2026-12-16): no multímetro o pocket passou de medida +2,86/+2,61
+  para +0,51/+0,80 mm (z = 11,9 mm a H = 456 mm, focal do EXIF), corte 0; no HD, de
+  +1,79/+0,81 para +1,04/+0,30 (z = 2,9 mm, focal chutada). Nos Pi a medida 85 × 56 é da
+  placa, não da peça (os conectores passam da borda em alturas diferentes): saiu dos projetos
+  — uma escala só para alturas misturadas cortaria o que está mais baixo. `Result.parallax` =
+  `{scale, z_mm, source, height_mm, focal}`; o resumo do MCP mostra `parallax`.
 
 ### Segmentação por IA
 
@@ -123,8 +160,20 @@ uma `Net` por nº de pontos, contra um crash nativo do 5.1).
   não medida), no retângulo mínimo do pocket (`contour.extent`: lado maior × menor, como um
   paquímetro mede, qualquer que seja o giro). Abaixo de −`MAX_CUT_WARN_MM` num lado, aviso
   `pocket_smaller_than_measured` (também na curva editada) e `ok` falso no MCP. É a única
-  métrica contra a peça real; as medidas não mudam o contorno nem refazem estágio nenhum.
-  `part_height_mm` só fica guardada (para a F8.3).
+  métrica contra a peça real. Com câmera, as medidas também dão a paralaxe (acima). A conta é
+  contra medida + 2 × folga (`measured_need_mm`): o aviso sai quando o pocket fica mais de
+  0,3 mm abaixo disso — a peça entra mas sem folga também é aviso, com mensagem própria.
+  `part_height_mm` não dá o z: no multímetro (27,6 mm de altura) a borda que a foto vê está a
+  ~12 mm do papel, não no topo — corrigir pela altura total encolheria o pocket ~4 mm e
+  cortaria a caixa; ela só limita o z que a medida pode pedir.
+- **Folga** (`clearance_mm`, padrão 0,2 mm **por lado**, sempre positiva, até 3; decisão do
+  usuário 2026-12-16): impressora 3D, impressora de papel e paquímetro têm tolerância, e a
+  peça tem de entrar e sair. A silhueta que alimenta o fit cresce a folga no `outline`
+  (`contour.offset_outline`: raster a 32 px/mm, curva de nível da distância; cantos convexos
+  arredondados com raio da folga, sem laços nos côncavos); a referência do `contém` e do corte
+  é a peça sem folga, então `clearance_mm` das métricas ≈ 2 × folga e o corte ≈ 0. Mudar a
+  folga refaz `outline` + `fit`, não a segmentação. Medido no golden: pocket +0,36 a +0,51 mm
+  por eixo; contém igual ou melhor (trena 0,9950 → 0,9986; pi_down 0,9998 → 0,9986).
 - **obj_mm / pocket_mm / clearance_mm**, **beziers**, **firm_frac**, **flags** (trechos
   incertos), **shape**.
 
@@ -220,11 +269,12 @@ parâmetros removidos (`faithful`, `simplify_mm`) são ignorados ao ler.
 
 - **Unidade por módulo** e **integração** (pipeline, sessão, CLI, servidor, projeto, IA com
   modelo falso, MCP — inclusive `python -m ptoo mcp` num subprocesso).
-- **Golden** (`tests/golden/golden.json`, `test_golden`): 14 receitas nas amostras, métricas e
+- **Golden** (`tests/golden/golden.json`, `test_golden`): 10 receitas nas amostras, métricas e
   SHA-256 do `d` do SVG **exatos**. Mudança deliberada de algoritmo regrava com
   `python -m tests.test_golden --write`, com a medição no commit. `test_samples` confere os
   projetos de `samples/` contra ele — ou, num projeto da IA (o golden roda sem o modelo; hoje
-  o HD de 2,5" e os dois Pi), contra os parâmetros do caso dela no banco.
+  o HD de 2,5", os dois Pi e o multímetro; `pi` e `multitester` são fotos inteiras, com o EXIF
+  valendo), contra os parâmetros do caso dela no banco.
 - **Com o modelo de verdade** (pulam sem ele): `test_defaults_real` (foto e IA seguram as
   amostras) e `test_aibench` — o **banco da IA** (`bench/parts.json` + `tests/aibench.py`): a IA
   sem cliques contra pontos, regiões e faixas de medida reais de cada peça (tolerância padrão

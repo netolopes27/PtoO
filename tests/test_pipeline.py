@@ -661,6 +661,7 @@ class TestMeasurements(unittest.TestCase):
         self.assertLess(max(abs(d - 0.4) for d in r.metrics["vs_measured_mm"]), 0.3)
 
     def test_measurements_rerun_no_stage(self):
+        # sem câmera não há paralaxe: as medidas só mudam as métricas
         self.run_()
         before = dict(self.pl.runs)
         self.run_(part_length_mm=30.0, part_height_mm=5.0)
@@ -728,6 +729,104 @@ class TestClearance(unittest.TestCase):
         self.pl.run(Params(method="photo", clearance_mm=0.5))
         self.assertEqual(self.pl.runs["mask"], before["mask"])
         self.assertEqual(self.pl.runs["outline"], before["outline"] + 1)
+
+
+class TestParallax(unittest.TestCase):
+    """F8.3: a foto empurra para fora do ponto sob a câmera (nadir) toda borda acima do papel,
+    por H/(H − z). O estágio `parallax` (entre `segment` e `mask`) encolhe a silhueta para o
+    nadir por s = (H − z)/H. O `z` vem da medida da peça (o s que leva a silhueta à medida —
+    o lado que encolhe menos, para nunca cortar) ou de `widest_z_mm` (a altura da seção mais
+    larga). Decisão do usuário, 2026-12-16."""
+
+    H = 400.0
+
+    def cam(self, nadir=(25.0, -25.0), focal="exif"):
+        return {"height_mm": self.H, "nadir_mm": list(nadir), "tilt_deg": 0.5,
+                "focal_px": 2658.0, "focal_from": focal}
+
+    def run_(self, camera, method="photo", **kw):
+        rect = synthetic_rect_scene()                 # peça de 20 × 30 mm, centro (25, −25)
+        with fake_rectify(rect, camera=camera):
+            pl = Pipeline(rect)
+            return pl, pl.run(Params(method=method, **kw))
+
+    def codes(self, r, code):
+        return [n for n in r.notices if n.code == code]
+
+    def test_without_information_nothing_changes(self):
+        _, plain = self.run_(None)
+        for cam, kw in ((self.cam(), {}), (None, {"widest_z_mm": 12.0}),
+                        (self.cam(), {"widest_z_mm": 12.0, "parallax": "off"})):
+            _, r = self.run_(cam, **kw)
+            self.assertEqual(r.cubics, plain.cubics)
+            self.assertIsNone(r.parallax)
+
+    def test_widest_section_height_shrinks_toward_the_nadir(self):
+        _, r = self.run_(self.cam(), widest_z_mm=12.0)
+        s = (self.H - 12.0) / self.H
+        w, h = r.metrics["obj_mm"]
+        self.assertAlmostEqual(w, 20.0 * s, delta=0.15)
+        self.assertAlmostEqual(h, 30.0 * s, delta=0.15)
+        self.assertEqual(r.parallax["source"], "height")
+        self.assertAlmostEqual(r.parallax["scale"], s, places=6)
+        (n,) = self.codes(r, "parallax_applied")
+        self.assertIn("12", n.message)
+
+    def test_the_part_moves_toward_the_nadir(self):
+        _, r = self.run_(self.cam(nadir=(0.0, -25.0)), widest_z_mm=12.0)
+        x0, _y0, x1, _y1 = G.bbox(r.silhouette)
+        self.assertAlmostEqual((x0 + x1) / 2, 25.0 * (self.H - 12.0) / self.H, delta=0.1)
+
+    def test_measured_part_gives_the_height(self):
+        _, r = self.run_(self.cam(), part_length_mm=29.1, part_width_mm=19.4)
+        self.assertEqual(r.parallax["source"], "measured")
+        self.assertAlmostEqual(r.parallax["scale"], 0.97, delta=0.005)
+        self.assertAlmostEqual(r.parallax["z_mm"], 12.0, delta=2.0)
+        dl, dw = r.metrics["vs_measured_mm"]                 # medida + 2 × folga
+        self.assertAlmostEqual(dl, 0.4, delta=0.2)
+        self.assertAlmostEqual(dw, 0.4, delta=0.2)
+        self.assertEqual(self.codes(r, "pocket_smaller_than_measured"), [])
+
+    def test_the_side_that_shrinks_less_wins(self):
+        # comprimento pede 3 %, largura 1 %: encolhe 1 % (o pocket nunca corta a peça)
+        _, r = self.run_(self.cam(), part_length_mm=29.1, part_width_mm=19.8)
+        self.assertAlmostEqual(r.parallax["scale"], 0.99, delta=0.005)
+
+    def test_a_measurement_bigger_than_the_photo_does_not_grow_it(self):
+        _, plain = self.run_(None)
+        _, r = self.run_(self.cam(), part_length_mm=31.0, part_width_mm=21.0)
+        self.assertIsNone(r.parallax)
+        self.assertEqual(r.cubics, plain.cubics)
+
+    def test_a_measurement_taller_than_the_part_is_refused(self):
+        # encolher 3 % a 400 mm = z de 12 mm, mas a peça só tem 5 de altura
+        _, plain = self.run_(None)
+        _, r = self.run_(self.cam(), part_length_mm=29.1, part_width_mm=19.4,
+                         part_height_mm=5.0)
+        self.assertIsNone(r.parallax)
+        self.assertEqual(r.cubics, plain.cubics)
+        (n,) = self.codes(r, "parallax_disagrees")
+        self.assertEqual(n.data["height_mm"], 5.0)
+
+    def test_pen_trace_has_no_parallax(self):
+        # o traço a caneta está no papel (z = 0)
+        self.assertIsNone(PL.parallax_key(Params(method="trace", widest_z_mm=12.0), self.cam()))
+        self.assertIsNotNone(PL.parallax_key(Params(widest_z_mm=12.0), self.cam()))
+
+    def test_changing_the_height_does_not_segment_again(self):
+        pl, _ = self.run_(self.cam(), widest_z_mm=12.0)
+        with fake_rectify(synthetic_rect_scene(), camera=self.cam()):
+            before = dict(pl.runs)
+            pl.run(Params(method="photo", widest_z_mm=8.0))
+        self.assertEqual(pl.runs["segment"], before["segment"])
+        self.assertEqual(pl.runs["parallax"], before["parallax"] + 1)
+
+    def test_params(self):
+        self.assertEqual((Params().parallax, Params().widest_z_mm), ("auto", 0.0))
+        with self.assertRaises(ValueError):
+            Params(parallax="on")
+        with self.assertRaises(ValueError):
+            Params(widest_z_mm=-1)
 
 
 if __name__ == "__main__":

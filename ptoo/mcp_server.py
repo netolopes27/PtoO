@@ -63,6 +63,9 @@ HINTS = {
     "pocket_smaller_than_measured": "the segmentation missed a piece: ptoo_view what=photo on "
                                     "that side, then ptoo_run ai_points on the missing piece or "
                                     "ptoo_edit move the nodes out; or recheck the measurement",
+    "parallax_disagrees": "ask whether the measurements are the overall length/width of the "
+                          "whole part (connectors, tabs included); check a shadow on "
+                          "what=photo; or give widest_z_mm instead",
     "pocket_undercontained": "lower min_dist_mm, then smooth_mm; or ptoo_edit move the node out",
     "outline_at_image_edge": "the part touches the edge of the white center and is cut there: "
                              "ask for a new photo with the part centered",
@@ -89,10 +92,13 @@ PtoO: photo (or pen-trace scan) of a part on the printed ArUco base -> SVG pocke
 (gridfinity cut-out).
 
 Before the hard work on a new part, ask the user: manufactured? symmetric (which axis)? equal \
-corner radii? caliper width/length/height (or a drawing)? Put them in params part_length_mm, \
-part_width_mm, part_height_mm: vs_measured_mm = pocket - measurement (long, short side). The \
-photo is a clue, not the truth: parallax pushes raised edges outward, so a symmetric part can \
-look asymmetric (then set symmetry).
+corner radii? overall caliper length/width/height (or a drawing)? Put them in params \
+part_length_mm, part_width_mm, part_height_mm: vs_measured_mm = pocket - measurement (long, \
+short side); the pocket keeps clearance_mm (default 0.2) per side, so expect about 2 x \
+clearance. The photo is a clue, not the truth: parallax magnifies raised edges away from the \
+point under the camera. With the camera from the EXIF, a measured length/width shrinks the \
+outline to match it (summary `parallax`); without one, widest_z_mm (height of the widest \
+section) does. Measure the whole part, not a sub-part (a board without its connectors).
 
 Loop: ptoo_open -> ptoo_view -> ptoo_run (params, rot_deg, ai_points) / ptoo_edit (nodes) -> \
 ptoo_view -> ptoo_save. Nothing is written before ptoo_save. A new image runs the AI with no \
@@ -210,6 +216,10 @@ def summary(state, nodes=False, hinted=None):
     if cam:                                   # F8.3: de onde veio a foto (a paralaxe)
         doc["camera"] = {"height_mm": round(cam["height_mm"]), "tilt_deg": _r(cam["tilt_deg"], 1),
                          "focal": cam["focal_from"]}
+    px = state.get("parallax")
+    if px:                                    # F8.3: a correção aplicada
+        doc["parallax"] = {"z_mm": _r(px["z_mm"], 1), "shrink_pct": _r(100 * (1 - px["scale"]), 2),
+                           "from": px["source"]}
     warnings = []
     for n in state["notices"]:
         w = {"code": n["code"], "message": n["message"]}

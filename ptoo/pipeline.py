@@ -39,6 +39,7 @@ from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
 from ptoo.geom import flatten_beziers, size
 from ptoo.maskops import (humble_rewrite, level_rect_and_mask,
                           regularize_silhouette, symmetrize_mask)
+from ptoo import parallax as PX
 from ptoo import segment_ai as AI
 from ptoo import target as CT
 from ptoo.rectify import DICT_NAME, GridDetectionError, base_scale, rectify_photo
@@ -80,6 +81,9 @@ class Params:
 
     `parallax` / `widest_z_mm` (F8.3): `auto` corrige a borda levantada quando há câmera e
     medida (ou a altura da seção mais larga, `widest_z_mm`); `off` deixa a foto como está.
+    `height_points` (F8.4) = [(x_mm, y_mm, z_mm)] no referencial da SEGMENTAÇÃO: a altura
+    acima do papel da face da borda clicada; só essa face recua por essa altura (alturas
+    misturadas: os conectores do Pi), o resto pela altura base.
 
     `base_span_mm` = o vão da base impressa medido no paquímetro (F8.3; 0 = confiar na
     impressão): corrige a escala da folha que a impressora encolheu ou esticou.
@@ -121,6 +125,7 @@ class Params:
     # paralaxe (F8.3): `auto` = corrige quando há câmera e (medida ou altura da seção larga)
     parallax: str = "auto"
     widest_z_mm: float = 0.0
+    height_points: tuple = ()
 
     def __post_init__(self):
         for name, allowed in (("method", METHODS), ("shadow", SHADOWS),
@@ -139,6 +144,14 @@ class Params:
         if any(lab not in (0, 1) for _x, _y, lab in pts):
             raise ValueError("ai_points labels must be 1 (part) or 0 (not part)")
         object.__setattr__(self, "ai_points", pts)
+        try:
+            hp = tuple((float(x), float(y), float(z)) for x, y, z in self.height_points)
+        except (TypeError, ValueError):
+            raise ValueError("height_points must be a list of [x_mm, y_mm, z_mm]") from None
+        if any(not z > 0 for _x, _y, z in hp):
+            raise ValueError("height_points heights (z_mm) must be > 0: the height of the "
+                             "clicked part above the paper")
+        object.__setattr__(self, "height_points", hp)
         for name in ("val_frac", "trace_smooth_mm", "ai_band_mm", "ai_edge_mm", "mask_smooth_mm",
                      "smooth_mm",
                      "min_dist_mm", "pocket_eps_mm", "line_tol_mm", "arc_tol_mm",
@@ -165,6 +178,7 @@ class Params:
     def to_json(self):
         d = dataclasses.asdict(self)
         d["ai_points"] = [list(p) for p in self.ai_points]
+        d["height_points"] = [list(p) for p in self.height_points]
         return d
 
     @classmethod
@@ -348,9 +362,26 @@ def parallax_key(p, camera):
     if camera is None or p.parallax == "off" or p.method == "trace":
         return None
     measured = (round(p.part_length_mm, 9), round(p.part_width_mm, 9))
-    if not any(measured) and not p.widest_z_mm:
+    if not any(measured) and not p.widest_z_mm and not p.height_points:
         return None
-    return (measured, round(p.part_height_mm, 9), round(p.widest_z_mm, 9))
+    return (measured, round(p.part_height_mm, 9), round(p.widest_z_mm, 9), p.height_points)
+
+
+def _measured_z_disagrees(z, s, p):
+    """A altura que a medida pede passa da altura da peça (+ tolerância) ou encolhe mais que
+    o limite: avisa `parallax_disagrees` e devolve True."""
+    too_tall = p.part_height_mm and z > p.part_height_mm + PARALLAX_Z_TOL_MM
+    if not (too_tall or s < PARALLAX_MIN_SCALE):
+        return False
+    why = (f"the part is only {p.part_height_mm:g} mm tall" if too_tall
+           else f"that is more than {1 - PARALLAX_MIN_SCALE:.0%}")
+    diag.warn("parallax_disagrees",
+              f"Parallax not applied: matching the measured part would shrink the "
+              f"photo {1 - s:.1%} (an edge {z:.1f} mm above the paper), but {why}. "
+              f"Check the measurements (overall length and width of the part) or "
+              f"the segmentation.",
+              scale=round(s, 4), z_mm=round(z, 1), height_mm=p.part_height_mm)
+    return True
 
 
 def parallax_scale(seen_extent, camera, p):
@@ -367,16 +398,7 @@ def parallax_scale(seen_extent, camera, p):
         if s >= 1.0:
             return None                 # a foto não é maior que a peça: nada a encolher
         z = H * (1.0 - s)
-        too_tall = p.part_height_mm and z > p.part_height_mm + PARALLAX_Z_TOL_MM
-        if too_tall or s < PARALLAX_MIN_SCALE:
-            why = (f"the part is only {p.part_height_mm:g} mm tall" if too_tall
-                   else f"that is more than {1 - PARALLAX_MIN_SCALE:.0%}")
-            diag.warn("parallax_disagrees",
-                      f"Parallax not applied: matching the measured part would shrink the "
-                      f"photo {1 - s:.1%} (an edge {z:.1f} mm above the paper), but {why}. "
-                      f"Check the measurements (overall length and width of the part) or "
-                      f"the segmentation.",
-                      scale=round(s, 4), z_mm=round(z, 1), height_mm=p.part_height_mm)
+        if _measured_z_disagrees(z, s, p):
             return None
         source = "measured"
     else:
@@ -390,10 +412,87 @@ def parallax_scale(seen_extent, camera, p):
             "focal": camera.get("focal_from")}
 
 
-def _stage_parallax(flat, mask, mmpp, camera, p):
+def _stage_heights(flat, mask, mmpp, camera, p, embed=None):
+    """F8.4: com pontos de altura, cada face clicada da borda recua pela altura dela
+    (`parallax.shrink_edges`); o resto pela altura base — a que leva a silhueta já corrigida à
+    medida, `widest_z_mm` ou 0. No método 'ai', a região que o modelo recorta do clique limita
+    a face."""
+    H = camera["height_mm"]
+    nx, ny = camera["nadir_mm"]
+    ppmm = 1.0 / mmpp
+    nadir = (nx * ppmm, -ny * ppmm)
+    points_px = [(x * ppmm, -y * ppmm, z) for x, y, z in p.height_points]
+    predict = None
+    if p.method == "ai" and embed is not None:
+        try:
+            emb, model = embed(), AI.get_model()
+        except AI.ModelUnavailableError:
+            pass
+        else:
+            def predict(pt):
+                logits, score = model.predict(emb, [pt], [1])
+                return AI.clean_mask(logits > 0), score
+    regions = PX.height_regions(mask, [q[:2] for q in points_px], ppmm, predict)
+    factor = 1.0
+    if p.part_length_mm or p.part_width_mm:
+        factor = PX.fit_heights_to_measure(mask, points_px, nadir, H, ppmm,
+                                           (p.part_length_mm, p.part_width_mm), regions)
+        if factor < 1.0:
+            points_px = [(x, y, z * factor) for x, y, z in points_px]
+            diag.warn("height_points_reduced",
+                      f"Height points cut to {factor:.0%} of the heights given: with them the "
+                      f"part would come out smaller than the measured length/width, and the "
+                      f"measurement wins (the photo scale can be ~1% off, about as much as the "
+                      f"parallax). Check the heights or the measurement.",
+                      factor=round(factor, 3))
+        z_max = H * (1.0 - PARALLAX_MIN_SCALE)
+        z0 = PX.solve_base_z(mask, points_px, nadir, H, ppmm,
+                             (p.part_length_mm, p.part_width_mm), z_max + 0.1, regions)
+        source = "measured"
+        if z0 > 0 and _measured_z_disagrees(z0, (H - z0) / H, p):
+            z0 = 0.0
+    elif p.widest_z_mm:
+        z0, source = p.widest_z_mm, "height"
+        if z0 >= H:
+            raise ValueError(f"widest_z_mm ({z0:g} mm) must be below the camera "
+                             f"({H:.0f} mm above the paper)")
+    else:
+        z0, source = 0.0, "points"
+    out, lens = PX.shrink_edges(mask, points_px, nadir, H, z0, ppmm, regions)
+    s0 = (H - z0) / H
+    if z0 > 0:
+        M = np.float32([[s0, 0, (1 - s0) * nadir[0]], [0, s0, (1 - s0) * nadir[1]]])
+        h, w = mask.shape[:2]
+        flat = cv2.warpAffine(flat, M, (w, h), flags=cv2.INTER_LINEAR,
+                              borderMode=cv2.BORDER_REPLICATE)
+    pts = [{"at": [round(x, 2), round(y, 2)], "z_mm": z, "z_applied_mm": round(z * factor, 2),
+            "edge_mm": round(L, 2)} for (x, y, z), L in zip(p.height_points, lens)]
+    for q in pts:
+        if q["edge_mm"] == 0:
+            diag.warn("height_point_off_edge",
+                      f"The height point at ({q['at'][0]:.1f}, {q['at'][1]:.1f}) is more than "
+                      f"{PX.HEIGHT_PICK_MM:g} mm from the edge (or off the part the AI cuts "
+                      f"from the click): click on the edge of the raised part.",
+                      at=q["at"], z_mm=q["z_mm"])
+    rep = {"scale": s0, "z_mm": z0, "source": source, "height_mm": H,
+           "focal": camera.get("focal_from"), "points": pts}
+    focal = " (camera focal length guessed: no EXIF)" if rep["focal"] == "guess" else ""
+    used = sum(1 for q in pts if q["edge_mm"] > 0)
+    diag.warn("parallax_applied",
+              f"Parallax: {used} height point(s) pulled their face of the edge toward the "
+              f"point under the camera; the rest of the edge {z0:.1f} mm above the paper, "
+              f"camera {H:.0f} mm{focal}.",
+              scale=round(s0, 5), z_mm=round(z0, 2), source=source, points=pts)
+    return {"mask": out, "flat": flat, "report": rep}
+
+
+def _stage_parallax(flat, mask, mmpp, camera, p, embed=None):
     """F8.3: a borda da peça a z mm do papel aparece H/(H − z) maior, empurrada para fora do
     nadir; a máscara (e a foto que o humilde consulta) encolhem para o nadir por s = (H − z)/H.
-    A foto exibida (`rect`) não muda: o pocket aparece dentro da borda fotografada."""
+    A foto exibida (`rect`) não muda: o pocket aparece dentro da borda fotografada. Com pontos
+    de altura, `_stage_heights` (F8.4)."""
+    if p.height_points:
+        return _stage_heights(flat, mask, mmpp, camera, p, embed)
     sil = extract_outline(mask, mmpp, mmpp)
     rep = parallax_scale(extent(sil), camera, p) if sil else None
     if rep is None:
@@ -681,7 +780,8 @@ class Pipeline:
                 px = {"mask": s["mask"], "flat": s["flat"], "report": None}
             else:
                 px = self._stage("parallax", k_par,
-                                 lambda: _stage_parallax(s["flat"], s["mask"], mmpp, cam, p))
+                                 lambda: _stage_parallax(s["flat"], s["mask"], mmpp, cam, p,
+                                                         embed))
             k_mask = (k_par, p.effective_level, p.symmetry, round(p.mask_smooth_mm, 9),
                       p.mask_smooth_keep_bumps, p.humble)
             ms = self._stage("mask", k_mask,

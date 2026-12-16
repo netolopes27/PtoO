@@ -353,7 +353,9 @@ class Session:
                               r.camera["nadir_mm"]))}),
                "parallax": r.parallax,
                "ai_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
-                             for q in r.params.ai_points] if r.params.method == "ai" else []}
+                             for q in r.params.ai_points] if r.params.method == "ai" else [],
+               "height_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
+                                 for q in r.params.height_points]}
         if self._curve:
             doc["curve"] = self._curve.to_json()       # o editor.js re-traça a partir dela
         return doc
@@ -642,6 +644,27 @@ class Session:
                 sx, sy = self._result.display_to_segment_mm((x, y))
                 seg.append((round(sx, 4), round(sy, 4), int(lab)))
             p = base.replace(method="ai", ai_points=tuple(seg))
+        except (TypeError, ValueError, IndexError) as exc:
+            raise SessionError("bad_params", str(exc)) from None
+        return self.run(p)
+
+    def set_height_points(self, points, params=None):
+        """Pontos de altura (F8.4) como o usuário os vê ([[x_mm, y_mm, z_mm]], após nível e
+        giro): leva cada um ao referencial da segmentação e refaz (o método não muda).
+        `params` (dict parcial) = o painel."""
+        self._need_result()
+        try:
+            base = (self._result.params if params is None else
+                    params if isinstance(params, Params) else Params.from_json(params))
+            if not isinstance(points, (list, tuple)):
+                raise ValueError("height points must be a list of [x_mm, y_mm, z_mm]")
+            seg = []
+            for p in points:
+                if len(p) != 3:
+                    raise ValueError("a height point is [x_mm, y_mm, z_mm]")
+                sx, sy = self._result.display_to_segment_mm((float(p[0]), float(p[1])))
+                seg.append((round(sx, 4), round(sy, 4), float(p[2])))
+            p = base.replace(height_points=tuple(seg))
         except (TypeError, ValueError, IndexError) as exc:
             raise SessionError("bad_params", str(exc)) from None
         return self.run(p)

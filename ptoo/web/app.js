@@ -191,6 +191,7 @@ function readParams() {
   for (const [key, w] of app.widgets) out[key] = w.get();
   // os cliques da IA não são campo do painel: vêm da ferramenta sobre a foto (F6.3)
   out.ai_points = (app.state && app.state.params.ai_points) || [];
+  out.height_points = (app.state && app.state.params.height_points) || [];
   return out;
 }
 
@@ -511,6 +512,20 @@ function setAiPoints(points) {
   busyCall(() => api("/api/ai_points", { points, params: readParams() }));
 }
 
+function setHeightPoints(points) {
+  // pontos de altura como se veem na tela (mm); a sessão os leva ao referencial da segmentação
+  if (!confirmFreeEditLoss("Changing the height points")) return;
+  busyCall(() => api("/api/height_points", { points, params: readParams() }));
+}
+
+function askHeight() {
+  const v = window.prompt("Height of this edge above the paper (mm), e.g. from a caliper:");
+  if (v === null) return null;
+  const z = Number(String(v).replace(",", "."));
+  if (!Number.isFinite(z) || z <= 0) { notify("The height must be a number above 0 mm.", "error", 6000); return null; }
+  return z;
+}
+
 function setupEditor() {
   app.editor = createEditor({
     svg: $("curve"), view: $("view"), api, notify, pathFromCubics,
@@ -518,6 +533,8 @@ function setupEditor() {
     render: (st) => render(st),
     getScale: () => app.view.s,
     aiPoints: setAiPoints,
+    heightPoints: setHeightPoints,
+    askHeight,
     holeDiameter: () => Number($("hole-d").value),
     status: (text) => { $("edit-status").textContent = text; },
     toolChanged: (name) => {
@@ -525,7 +542,7 @@ function setupEditor() {
         b.classList.toggle("active", b.dataset.tool === name);
       }
       $("view").classList.remove("tool-select", "tool-insert", "tool-measure", "tool-ai",
-                                 "tool-hole");
+                                 "tool-hole", "tool-height");
       $("view").classList.add(`tool-${name}`);
     },
   });

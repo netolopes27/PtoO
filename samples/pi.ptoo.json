@@ -26,11 +26,12 @@
   "arc_tol_mm": 0.3,
   "shape": "off",
   "corner_radius_mm": 0.0,
-  "part_length_mm": 0.0,
-  "part_width_mm": 0.0,
+  "part_length_mm": 89.05,
+  "part_width_mm": 58.42,
   "part_height_mm": 0.0,
   "parallax": "auto",
-  "widest_z_mm": 0.0
+  "widest_z_mm": 0.0,
+  "height_points": []
  },
  "edits": {
   "rot_deg": 0.0,
@@ -58,6 +59,11 @@
   "max_cut_at_mm": [
    73.26944898083296,
    -64.69786010733138
-  ]
+  ],
+  "vs_measured_mm": [
+   0.5616790771484403,
+   0.3339825439453108
+  ],
+  "measured_need_mm": 0.4
  }
 }

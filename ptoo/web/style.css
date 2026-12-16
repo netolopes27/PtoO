@@ -93,7 +93,7 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
   border-radius: 3px; background: rgba(0,0,0,.65); color: var(--text);
   font-variant-numeric: tabular-nums; pointer-events: none; }
 #view.tool-select, #view.tool-insert, #view.tool-measure, #view.tool-ai,
-#view.tool-hole { cursor: crosshair; }
+#view.tool-hole, #view.tool-height { cursor: crosshair; }
 #curve .hole { fill: rgba(0, 128, 255, 0.25); stroke: #0080ff; stroke-width: 2;
                vector-effect: non-scaling-stroke; }
 #curve .hole-cross { stroke: #0080ff; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -121,3 +121,6 @@ select, input[type=number], input[type=text] { background: #1a1c1f; color: var(-
 #curve .ai-pt { stroke: #000; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 #curve .ai-pt.pos { fill: #2ee66b; }
 #curve .ai-pt.neg { fill: var(--bad); }
+#curve .height-pt { fill: #ff9600; stroke: #000; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+#curve .height-label { fill: #ff9600; paint-order: stroke; stroke: #000; stroke-width: 3px;
+                       vector-effect: non-scaling-stroke; font-weight: 600; }

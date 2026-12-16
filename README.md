@@ -38,8 +38,11 @@ away from the camera), so the taller the part, the more this matters. For the mo
 outline, trace around the part with a pen and scan the sheet (method `trace`): a scan has no
 shadow and no parallax. With a photo, PtoO reads the camera from the EXIF and the printed base;
 give the overall length and width of the part (or the height of its widest section,
-`widest_z_mm`) and it shrinks the outline back to the real size. The pocket then keeps a
-clearance of 0.2 mm per side (`clearance_mm`).
+`widest_z_mm`) and it shrinks the outline back to the real size. A part with mixed heights (a
+board with tall connectors) does not fit one correction: with the **Heights** tool, click on the
+edge of each raised part (its outer face) and give its height above the paper; only that face is
+pulled back by its own parallax. The pocket then keeps a clearance of 0.2 mm per side
+(`clearance_mm`).
 
 ## 3. Get the outline
 
@@ -74,6 +77,7 @@ What you see is exactly what **Save SVG** writes. Editing tools:
 | **Insert** (P) | Click on the outline to add a node. |
 | **Measure** (M) | Drag between two points; snaps to nodes (Ctrl for free points). |
 | **Holes** (H) + **Ø** | Screw holes: click a hole on the photo to add one of diameter Ø (the cut, e.g. 3.4 mm for an M3 screw to pass); it snaps to the circle the photo shows. Drag a hole to move it, click it to remove it. |
+| **Heights** (Z) | Mixed heights: click ON the edge of a raised part (its outer face, e.g. a USB connector) and give its height above the paper; that face, up to where the edge turns (and, with the AI, to the end of the part the click is on), is pulled back toward the point under the camera by its own parallax. Click a diamond to remove it. Needs the camera pose from the EXIF. |
 | **Pin** (K, or double-click a node) | Pins the selected nodes. |
 | **Line** (L) | Straight line between the two selected nodes. |
 | **Align \|** / **Align —** | Puts the selected nodes on a vertical / horizontal line. |
@@ -113,7 +117,7 @@ parameter, `3` calibration base not found, `4` no outline detected.
 ### AI agents (MCP)
 
 `python -m ptoo mcp` serves PtoO over stdio as seven tools: `ptoo_open`, `ptoo_run` (parameters,
-rotation, AI clicks, release pins), `ptoo_view` (the outline over the photo, with a mm grid and
+rotation, AI clicks, height points, release pins), `ptoo_view` (the outline over the photo, with a mm grid and
 numbered nodes), `ptoo_edit` (nodes and screw holes), `ptoo_status`, `ptoo_save` and `ptoo_batch` (a folder).
 Nothing is written until the agent saves.
 
@@ -185,12 +189,13 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | jagged outline | raise `smooth_mm` or `mask_smooth_mm` |
 | part still tilted (round part, or tilt over 7°) | `level` on, or fine-tune with Rotate |
 | a stretch the fit never gets right | edit the nodes and fix the ends with Line/pins: the stretch stays literal |
+| tall connectors or a raised lever leave the pocket loose on that side | **Heights** on that face with its height (MCP: `height_points`) |
 | hard shadow, tall part | pen trace (`method trace`) |
 | "calibration base not found" (exit 3) | base printed at 100%, every marker in the photo, right dictionary |
 
 Warnings carry a stable code (`pocket_undercontained`, `pocket_cuts_part`,
 `outline_at_image_edge`, `photo_tilted`, `pocket_smaller_than_measured`, `parallax_applied`,
-`parallax_disagrees`, `ai_fallback`, `ai_low_confidence`,
+`parallax_disagrees`, `height_point_off_edge`, `height_points_reduced`, `ai_fallback`, `ai_low_confidence`,
 `mask_smooth_removed_bump`, …) and a message saying where and what.
 
 ## Development

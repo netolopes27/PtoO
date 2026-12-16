@@ -201,6 +201,16 @@ class TestApiFlow(ServerCase):
             status, doc = self.jreq("POST", "/api/ai_points", {"points": [[1, 2, 9]]})
             self.assertEqual((status, doc["error"]["code"]), (400, "bad_params"))
 
+    def test_height_points_go_through_the_session(self):
+        self.jreq("POST", "/api/open", {"path": self.img})
+        self.jreq("POST", "/api/run", {"params": FAST})
+        status, st = self.jreq("POST", "/api/height_points",
+                               {"points": [[35.0, -25.0, 7.5]], "params": FAST})
+        self.assertEqual(status, 200)
+        self.assertEqual(st["params"]["height_points"], [[35.0, -25.0, 7.5]])
+        status, doc = self.jreq("POST", "/api/height_points", {"points": [[1, 2, -1]]})
+        self.assertEqual((status, doc["error"]["code"]), (400, "bad_params"))
+
     def test_concurrent_runs_are_serialized(self):
         self.jreq("POST", "/api/open", {"path": self.img})
         results = []
@@ -217,11 +227,11 @@ class TestApiFlow(ServerCase):
 
 class TestUiSpec(unittest.TestCase):
     def test_every_field_is_a_params_field_once(self):
-        # menos os cliques da IA, que vêm da ferramenta sobre a foto (F6.3)
+        # menos os cliques da IA e os pontos de altura: vêm das ferramentas sobre a foto
         keys = [f["key"] for g in panel.GROUPS for f in g["fields"]]
         params = {f.name for f in dataclasses.fields(Params)}
         self.assertEqual(len(keys), len(set(keys)))
-        self.assertEqual(set(keys), params - {"ai_points"})
+        self.assertEqual(set(keys), params - {"ai_points", "height_points"})
 
     def test_field_methods_are_lists_of_pipeline_methods(self):
         for g in panel.GROUPS:

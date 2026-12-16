@@ -291,7 +291,7 @@ class TestTools(ToolCase):
     def test_run_schema_describes_every_param(self):
         props = next(t for t in M.TOOLS if t["name"] == "ptoo_run")["inputSchema"][
             "properties"]["params"]["properties"]
-        self.assertEqual(set(props), set(Params().to_json()) - {"ai_points"})
+        self.assertEqual(set(props), set(Params().to_json()) - {"ai_points", "height_points"})
         self.assertEqual(props["method"]["enum"], ["ai", "photo", "trace"])
         self.assertEqual(props["method"]["default"], "ai")
         self.assertIn("tighter", props["min_dist_mm"]["description"])
@@ -424,6 +424,22 @@ class TestTools(ToolCase):
                          {"z_mm": 11.9, "shrink_pct": 2.61, "from": "measured"})
         err, (msg,), _ = call(self.s, "ptoo_run", ai_points=[[1, 2, 7]])
         self.assertTrue((err, msg.startswith("bad_params")))
+
+    def test_run_height_points(self):
+        # F8.4: na tela (o referencial do ptoo_view), como os cliques da IA
+        self.open()
+        _, (doc,), _ = call(self.s, "ptoo_run", height_points=[[35.0, -25.0, 7.5]])
+        self.assertNotIn("params", doc)                  # fora dos parâmetros mudados
+        self.assertEqual(self.s.session.state()["height_points"], [[35.0, -25.0, 7.5]])
+        # com a câmera, o resumo da paralaxe traz cada ponto com a face que ele pegou
+        st = self.s.session.state()
+        st["parallax"] = {"scale": 1.0, "z_mm": 0.0, "source": "points", "height_mm": 410.0,
+                          "focal": "exif", "points": [{"at": [35.0, -25.0], "z_mm": 7.5,
+                                                       "edge_mm": 28.04}]}
+        self.assertEqual(M.summary(st)["parallax"]["points"], [[35.0, -25.0, 7.5, 28.0]])
+        err, (msg,), _ = call(self.s, "ptoo_run", height_points=[[1, 2, 0]])
+        self.assertTrue(err)
+        self.assertTrue(msg.startswith("bad_params"))
 
     def test_save_is_explicit(self):
         self.open()
@@ -558,6 +574,19 @@ class TestView(ToolCase):
             self.assertTrue(np.all(np.abs(near - bgr) < 60, axis=2).any(), (x, y))
         info, _ = self.view(what="photo")
         self.assertNotIn("ai_points", info)
+
+    def test_height_points_are_drawn(self):
+        self.open()
+        call(self.s, "ptoo_run", height_points=[[35.0, -25.0, 7.5]])
+        img, info = M.render_view(self.s.session, "check", [0.0, -50.0, 40.0, -5.0],
+                                  show_nodes=False, grid=False)
+        self.assertEqual(info["height_points"], 1)
+        self.assertIn("height point", info["legend"])
+        m = re.match(MAPPING, info["mapping"])
+        ax, ppm, ay = float(m[1]), float(m[2]), float(m[3])
+        c, r = round((35.0 - ax) * ppm - 0.5), round((ay + 25.0) * ppm - 0.5)
+        near = img[r - 5:r + 6, c - 5:c + 6].astype(int)
+        self.assertTrue(np.all(np.abs(near - M.HEIGHT_BGR) < 60, axis=2).any())
 
     def test_the_mapping_text_matches_the_drawing(self):
         """O texto diz onde cada mm cai na imagem; o ciano tem de estar lá (zoom 8×)."""

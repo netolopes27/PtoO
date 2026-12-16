@@ -38,19 +38,19 @@ pontas dos conectores lidas na foto.
 
 ## Próximo passo
 
-**F8.4 — medir a paralaxe contra o desenho do Pi.** A F8.3 fechou (ver o
-[design](design.md#câmera-e-base-impressa-f83)): pose da câmera pela base + EXIF, escala da
-base impressa (`base_span_mm`), folga do pocket (`clearance_mm`, 0,2 mm por lado) e o estágio
-`parallax` (z pela medida total da peça, ou `widest_z_mm`). No multímetro o pocket foi de
-medida +2,9/+2,6 para +0,5/+0,8 mm (z = 11,9 mm). A F9.4 (borda da IA ao meio-contraste, ver
-o [design](design.md#segmentação-por-ia)) fechou: banco 10 de 10, com o medidor de raios.
-Ela deixou o multímetro mais folgado (+0,88/+1,45): a parede lateral vista em perspectiva entra
-na borda e a escala única da paralaxe não a tira — mais um caso para a F8.4.
+**F8.7 — a escala da foto.** A F8.4 fechou (pontos de altura; ver o
+[design](design.md#câmera-e-base-impressa-f83)) e mostrou o limite seguinte: a escala da foto
+erra ~1 %, do tamanho da própria paralaxe. No Pi a foto já bate com o paquímetro (+0,07/−0,04
+mm) e os furos de fixação saem 0,4 % pequenos, quando a paralaxe da placa devia aumentá-los
+0,8 %; no multímetro a largura pede z ≈ 15,6 mm e o comprimento 12,7 (pocket +0,94/+1,48 da
+medida 89,60 × 69,88). Suspeitos: a distorção da lente (um k1 baixa a reprojeção de 2,3 para
+1,7 px, não corrigida) e a escala da folha impressa (`base_span_mm`, nunca usado nas amostras).
+Primeiro passo: o usuário mede o vão da base (`base_span_mm`) da folha dessas fotos; depois,
+medir a distorção com um objeto de medida conhecida em pontos diferentes da folha (o medidor de
+raios serve).
 
-O que falta é a peça de **alturas misturadas**: o Pi (placa a ~3 mm, USB a ~19 mm) não cabe numa
-escala só — a correção pela seção mais alta cortaria a placa. Caminho provável: corrigir por
-trecho da borda, com o z de cada um (as pontas no banco já têm `z_board_mm`), ou aceitar a
-escala da seção mais baixa. Medições e contas em `scratch/f83/`.
+Hoje, com a medida total da peça, o pocket fica certo sem pontos de altura (a medida manda);
+os pontos servem para uma peça sem medida, e aí valem o quanto a escala vale.
 
 ## Depois
 

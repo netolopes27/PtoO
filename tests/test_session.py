@@ -130,6 +130,30 @@ class TestOpenAndRun(SessionCase):
         self.assertIsNot(other._pipeline, self.s._pipeline)
 
 
+class TestHeightPoints(SessionCase):
+    """F8.4: os pontos de altura entram como o usuário os vê (após nível e giro) e são
+    guardados no referencial da segmentação, como os cliques da IA."""
+
+    def test_screen_points_are_stored_in_segmentation_coordinates(self):
+        self.s.rotate(5.0)
+        seg_pt = (35.0, -25.0)
+        screen = self.s.result.segment_to_display_mm(seg_pt)
+        st = self.s.set_height_points([[screen[0], screen[1], 7.5]])
+        (stored,) = st["params"]["height_points"]
+        np.testing.assert_allclose(stored[:2], seg_pt, atol=1e-3)
+        self.assertEqual(stored[2], 7.5)
+        np.testing.assert_allclose(st["height_points"][0][:2], screen, atol=1e-3)
+        self.assertEqual(st["edits"]["rot_deg"], 5.0)
+        self.assertEqual(st["params"]["method"], "photo")       # não troca o método
+        st = self.s.set_height_points([])
+        self.assertEqual((st["params"]["height_points"], st["height_points"]), ([], []))
+
+    def test_bad_points_are_session_errors(self):
+        for bad in ([[1, 2]], [[1, 2, 0]], [["a", 2, 3]], "x"):
+            with self.subTest(points=bad):
+                self.assertError("bad_params", self.s.set_height_points, bad)
+
+
 class TestEdit(SessionCase):
     def test_move_pins_node_and_retraces_through_it(self):
         xy = [self.st["cubics"][0][0][0] + 1.0, self.st["cubics"][0][0][1] - 0.5]

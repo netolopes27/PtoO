@@ -15,8 +15,8 @@
     },
     "multitester": {
       "image": "samples/multitester.jpg",
-      "params": {"part_length_mm": 89.65, "part_width_mm": 69.77, "part_height_mm": 27.6, "shape": "rect", "corner_radius_mm": 6.0},
-      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.65 x 69.77 x 27.6 by caliper, 6 mm on the 4 corners by radius gauge (2026-12-16); case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
+      "params": {"part_length_mm": 89.60, "part_width_mm": 69.88, "part_height_mm": 27.6, "shape": "rect", "corner_radius_mm": 6.0},
+      "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.60 x 69.88 x 27.6 by caliper (re-measured 2026-12-16; first 89.65 x 69.77), 6 mm on the 4 corners by radius gauge (2026-12-16); case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
       "refs": [
         {"label": "corner top-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -28.3]},
         {"label": "corner top-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -28.3]},
@@ -59,8 +59,8 @@
     },
     "pi": {
       "image": "samples/pi.jpg",
-      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5},
-      "source": "Raspberry Pi 2 B, components up, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~1.3 deg off nadir). Board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes (circle fit to the gold rings on the rectified photo; rigid fit, residuals <= 0.22 mm; spacing 57.77 x 48.85 against 58 x 49; tol 0.7); connector tips read on the rectified photo, ~1 mm inside the edge; connector heights above the board (z_board_mm) from the same drawing",
+      "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5, "part_length_mm": 89.05, "part_width_mm": 58.42},
+      "source": "Raspberry Pi 2 B, components up, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~1.3 deg off nadir). Board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes (circle fit to the gold rings on the rectified photo; rigid fit, residuals <= 0.22 mm; spacing 57.77 x 48.85 against 58 x 49; tol 0.7); connector tips read on the rectified photo, ~1 mm inside the edge; connector heights above the board (z_board_mm) from the same drawing. Caliper (2026-12-16): 89.05 x 58.42 overall, connectors included, at the widest section; the board alone 84.99 x 56.05. The photo is already at the caliper size (+0.07 / -0.04 mm): its scale is ~1 % small at the board (the holes too), which cancels the connectors' parallax",
       "refs": [
         {"label": "board", "kind": "rrect", "center": [117.53, -69.75], "size": [85.0, 56.0], "angle_deg": -1.10, "r": 3.0, "tol": 0.7},
         {"label": "USB top tip", "kind": "point", "at": [160.4, -49.8], "z_board_mm": 16.0},

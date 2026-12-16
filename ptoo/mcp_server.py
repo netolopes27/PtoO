@@ -49,6 +49,7 @@ GRID_STEPS_MM = (1, 2, 5, 10, 20, 50)
 JPEG_QUALITY = 88
 AI_POS_BGR = (60, 220, 60)      # clique da IA "é peça" (verde)
 AI_NEG_BGR = (230, 60, 230)     # clique "não é peça" (magenta; o vermelho é a segmentação)
+HEIGHT_BGR = (0, 150, 255)      # ponto de altura (F8.4; laranja)
 
 # JSON-RPC
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = (
@@ -98,7 +99,10 @@ short side); the pocket keeps clearance_mm (default 0.2) per side, so expect abo
 clearance. The photo is a clue, not the truth: parallax magnifies raised edges away from the \
 point under the camera. With the camera from the EXIF, a measured length/width shrinks the \
 outline to match it (summary `parallax`); without one, widest_z_mm (height of the widest \
-section) does. Measure the whole part, not a sub-part (a board without its connectors).
+section) does. Measure the whole part, not a sub-part (a board without its connectors). \
+Mixed heights (a board with tall connectors) do not fit one correction: ptoo_run \
+height_points [x, y, z] ON the edge of each raised part (its outer face) with its height \
+above the paper pull back only that face; the rest keeps the measured correction.
 
 Loop: ptoo_open -> ptoo_view -> ptoo_run (params, rot_deg, ai_points) / ptoo_edit (nodes) -> \
 ptoo_view -> ptoo_save. Nothing is written before ptoo_save. A new image runs the AI with no \
@@ -151,7 +155,8 @@ def _changed_params(params_json):
     """Só os parâmetros diferentes dos defaults. Os cliques da IA ficam fora: vão no bloco
     `ai`, já no referencial da tela."""
     base = Params().to_json()
-    return {k: v for k, v in params_json.items() if k != "ai_points" and base.get(k) != v}
+    return {k: v for k, v in params_json.items()
+            if k not in ("ai_points", "height_points") and base.get(k) != v}
 
 
 def outline_bbox(state):
@@ -220,6 +225,10 @@ def summary(state, nodes=False, hinted=None):
     if px:                                    # F8.3: a correção aplicada
         doc["parallax"] = {"z_mm": _r(px["z_mm"], 1), "shrink_pct": _r(100 * (1 - px["scale"]), 2),
                            "from": px["source"]}
+        if px.get("points"):                  # F8.4: [x, y, z, face em mm] na tela
+            doc["parallax"]["points"] = [
+                [*_r(q[:2], 2), q[2], _r(r["edge_mm"], 1)]
+                for q, r in zip(state.get("height_points") or [], px["points"])]
     warnings = []
     for n in state["notices"]:
         w = {"code": n["code"], "message": n["message"]}
@@ -354,6 +363,25 @@ def _draw_nodes(out, pts, pinned):
     return drawn, labelled
 
 
+def _draw_height_points(out, pts):
+    """Os pontos de altura (F8.4): losango laranja com a altura ao lado."""
+    h, w = out.shape[:2]
+    n = 0
+    for (x, y), z in pts:
+        if not (0 <= x < w and 0 <= y < h):
+            continue
+        n += 1
+        c = (round(x), round(y))
+        cv2.drawMarker(out, c, (0, 0, 0), cv2.MARKER_DIAMOND, 18, 5, cv2.LINE_AA)
+        cv2.drawMarker(out, c, HEIGHT_BGR, cv2.MARKER_DIAMOND, 16, 2, cv2.LINE_AA)
+        t = f"z{z:g}"
+        cv2.putText(out, t, (c[0] + 10, c[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, (0, 0, 0), 3,
+                    cv2.LINE_AA)
+        cv2.putText(out, t, (c[0] + 10, c[1] - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.45, HEIGHT_BGR, 1,
+                    cv2.LINE_AA)
+    return n
+
+
 def _draw_ai_points(out, pts):
     """Os cliques da IA: + verde (peça) e × magenta (não é peça), sobre halo escuro."""
     h, w = out.shape[:2]
@@ -444,6 +472,9 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
     ai_drawn = None
     if what == "check" and st.get("ai_points"):
         ai_drawn = _draw_ai_points(out, [(to_out(q[:2]), q[2]) for q in st["ai_points"]])
+    hp_drawn = None
+    if what == "check" and st.get("height_points"):
+        hp_drawn = _draw_height_points(out, [(to_out(q[:2]), q[2]) for q in st["height_points"]])
     ppm = s / mmpp
     info = {"what": what,         # [x0, y0, x1, y1] com y0 < y1, a ordem do bbox_mm
             "region_mm": _r([px0 * mmpp, -py1 * mmpp, px1 * mmpp, -py0 * mmpp], 2),
@@ -454,6 +485,8 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
             "grid_mm": step, "nodes": nodes_info}
     if ai_drawn is not None:
         info["ai_points"] = ai_drawn
+    if hp_drawn is not None:
+        info["height_points"] = hp_drawn
     if what == "check":
         info["legend"] = ("cyan = outline to be saved; thin red = segmentation; orange = "
                           "unsupported stretch; blue circle + cross = screw hole; numbered "
@@ -461,7 +494,9 @@ def render_view(ses, what="check", region=None, max_px=VIEW_MAX_PX, show_nodes=T
                           "dot without a number had no room: zoom in); grey grid with mm "
                           "values on the top and left edges"
                           + ("; green + / magenta x = AI click on part / not part"
-                             if ai_drawn is not None else ""))
+                             if ai_drawn is not None else "")
+                          + ("; orange diamond zN = height point (N mm above the paper)"
+                             if hp_drawn is not None else ""))
     return out, info
 
 
@@ -546,6 +581,9 @@ TOOLS = [
      "description": "Re-run the open image. All optional: params (partial), rot_deg (absolute "
                     "manual rotation, + = counter-clockwise), ai_points ([x, y, 1 part | 0 not "
                     "part] in the ptoo_view frame; switches to method ai; [] = automatic), "
+                    "height_points ([x, y, z] in the ptoo_view frame: a point ON the edge of a "
+                    "raised part and its height above the paper; only that face of the edge "
+                    "is pulled back by its own parallax; [] = none), "
                     "clear_pins (drop pins and fixed lines). Pins and fixed lines are kept "
                     "otherwise; free node edits are lost. No arguments = the current summary.",
      "inputSchema": {"type": "object", "properties": {
@@ -553,6 +591,9 @@ TOOLS = [
          "rot_deg": {"type": "number"},
          "ai_points": {"type": "array", "items": {"type": "array", "items": {"type": "number"},
                                                   "minItems": 2, "maxItems": 3}},
+         "height_points": {"type": "array", "items": {"type": "array",
+                                                      "items": {"type": "number"},
+                                                      "minItems": 3, "maxItems": 3}},
          "clear_pins": {"type": "boolean"}},
          "additionalProperties": False},
      "annotations": {**_RO, "openWorldHint": True}},
@@ -706,12 +747,16 @@ class McpServer:
         ses = self.session
         ses._need_result()
         changes, pts = _obj(args, "params"), args.get("ai_points")
+        hps = args.get("height_points")
         st = None
         if pts is not None:
             if not isinstance(pts, list):
                 raise ToolError("ai_points must be a list of [x_mm, y_mm, label]")
             st = ses.set_ai_points(pts, ses.result.params.replace(**changes))
-        elif changes:
+        if hps is not None:
+            st = ses.set_height_points(hps, None if pts is not None
+                                       else ses.result.params.replace(**changes))
+        elif changes and pts is None:
             st = ses.run(ses.result.params.replace(**changes))
         if args.get("clear_pins"):
             st = ses.clear_constraints()

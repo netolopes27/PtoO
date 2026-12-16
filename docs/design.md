@@ -129,6 +129,31 @@ do módulo.
   placa, não da peça (os conectores passam da borda em alturas diferentes): saiu dos projetos
   — uma escala só para alturas misturadas cortaria o que está mais baixo. `Result.parallax` =
   `{scale, z_mm, source, height_mm, focal}`; o resumo do MCP mostra `parallax`.
+- **Pontos de altura** (F8.4, `Params.height_points` [(x, y, z)] no referencial da segmentação;
+  `parallax.py`): alturas misturadas. Cada clique marca uma **face** da borda — o ponto da
+  borda mais perto (até 3 mm) e os vizinhos enquanto a normal vira menos de 60° — e, na IA,
+  só enquanto ela encosta (1 mm) na parte que o modelo recorta de um ponto 1,5 mm para dentro
+  do clique (se o modelo pega mais da metade da peça, vale só a face). A face recua pela
+  componente normal de (z/H)·(p − nadir); o resto pela altura base (a da medida, resolvida
+  depois dos pontos pelo lado que encolhe menos; `widest_z_mm`; ou 0). Sem pontos, o caminho
+  da F8.3 fica como está. Por que as duas regras (2026-12-16, Pi com z do desenho + 3,5 mm de
+  placa, chutado): só a região do modelo levava junto a borda da placa que aparece além do
+  lado de cima do USB (placa cortada em 2,7 mm), e clicar a placa não separa nada (o modelo
+  devolve o Pi inteiro); só a face juntava o lado direito inteiro (54 mm) e a alavanca do
+  multímetro com a parede (91 mm). Com as duas: faces de 6 a 18 mm, uma por conector, placa a
+  0,31 mm (tolerância 0,7), corte 0,09. A interseção S ∩ s·S (exata para um prisma em
+  qualquer lugar da foto) foi medida e não muda nada nas amostras: o nadir cai dentro da peça
+  em todas. No multímetro a folga da largura (+1,75) não é da alavanca: para bater com a
+  medida, a largura pede z ≈ 15,6 mm e o comprimento 12,7 (com a medida refeita, 89,60 ×
+  69,88: +0,94/+1,48).
+- **A medida manda** (`parallax.fit_heights_to_measure`): com medida e pontos de altura, se os
+  pontos levam a peça abaixo da medida, as alturas encolhem juntas até ela caber (aviso
+  `height_points_reduced`). Medido no Pi (paquímetro, 2026-12-16: 89,05 × 58,42 com os
+  conectores, placa 84,99 × 56,05): a foto já está no tamanho do paquímetro (+0,07/−0,04 mm),
+  e as alturas do desenho deixavam o comprimento 0,18 mm abaixo dele. A escala da foto está
+  ~1 % pequena no plano da placa (os furos: 57,77 × 48,85 contra 58 × 49) e anula a paralaxe
+  dos conectores — erro de escala e paralaxe são do mesmo tamanho. Com a medida, o Pi sai
+  +0,56/+0,33 (≈ 2 × folga) sem correção nenhuma.
 
 ### Segmentação por IA
 

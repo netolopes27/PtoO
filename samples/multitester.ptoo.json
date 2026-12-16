@@ -26,11 +26,12 @@
   "arc_tol_mm": 0.3,
   "shape": "rect",
   "corner_radius_mm": 6.0,
-  "part_length_mm": 89.65,
-  "part_width_mm": 69.77,
+  "part_length_mm": 89.6,
+  "part_width_mm": 69.88,
   "part_height_mm": 27.6,
   "parallax": "auto",
-  "widest_z_mm": 0.0
+  "widest_z_mm": 0.0,
+  "height_points": []
  },
  "edits": {
   "rot_deg": 0.0,
@@ -43,28 +44,28 @@
   "beziers": 8,
   "obj_mm": [
    70.5,
-   89.75
+   89.625
   ],
   "contain": 1.0,
   "pocket_mm": [
-   71.44472684326809,
-   90.69079065430674
+   71.58418473840926,
+   90.70320099205452
   ],
   "clearance_mm": [
-   0.9447268432680858,
-   0.9407906543067384
+   1.084184738409263,
+   1.0782009920545192
   ],
   "max_cut_mm": 0.0,
   "max_cut_at_mm": null,
   "vs_measured_mm": [
-   0.8754211425781193,
-   1.4549069213867227
+   0.9370559692382869,
+   1.4838305664062545
   ],
   "measured_need_mm": 0.4,
   "shape": {
    "shape": "rect",
    "r": 6.2,
-   "infl": 0.2404013855135929
+   "infl": 0.30876133083534185
   }
  }
 }

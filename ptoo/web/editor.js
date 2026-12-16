@@ -180,6 +180,15 @@ export function createEditor(host) {
         el("circle", { cx: q[0], cy: q[1], r: 5 * k, class: `ai-pt ${p[2] ? "pos" : "neg"}` });
       }
     }
+    // pontos de altura (F8.4): losango laranja com a altura
+    for (const p of s.height_points || []) {
+      const q = toPx(p), r = 6 * k;
+      el("path", { d: `M${q[0]},${q[1] - r}L${q[0] + r},${q[1]}L${q[0]},${q[1] + r}` +
+                      `L${q[0] - r},${q[1]}Z`, class: "height-pt" });
+      const t = el("text", { x: q[0] + 9 * k, y: q[1] - 7 * k, class: "height-label",
+                             "font-size": 12 * k });
+      t.textContent = `z ${p[2]}`;
+    }
     drawMeasure();
     host.status(statusText(curve));
   }
@@ -210,6 +219,12 @@ export function createEditor(host) {
       return `Holes: click a hole on the photo to add one (Ø ${host.holeDiameter()} mm, ` +
              `snaps to the circle) · drag to move · click a hole to remove it · ` +
              `${n} hole${n === 1 ? "" : "s"}`;
+    }
+    if (ed.tool === "height") {
+      const n = (s.height_points || []).length;
+      return `Heights: click ON the edge of a raised part (its outer face) and give its ` +
+             `height above the paper · click a diamond to remove it · ${n} point` +
+             `${n === 1 ? "" : "s"}` + (s.camera ? "" : " · no camera pose: heights do nothing");
     }
     if (ed.tool === "ai") {
       const n = (s.ai_points || []).length;
@@ -294,7 +309,23 @@ export function createEditor(host) {
     host.aiPoints(pts);
   }
 
+  function heightClick(mm) {
+    // clique perto de um ponto existente o remove; senão pergunta a altura e acrescenta
+    const pts = (st().height_points || []).map((p) => [...p]);
+    const i = pts.findIndex((p) => screenDistMm(p, mm) <= HIT_PX);
+    if (i >= 0) { pts.splice(i, 1); host.heightPoints(pts); return; }
+    const z = host.askHeight();
+    if (z === null) return;
+    pts.push([mm[0], mm[1], z]);
+    host.heightPoints(pts);
+  }
+
   function pointerDown(e) {
+    if (ed.tool === "height") {
+      if (!st() || e.button !== 0 || ed.space) return false;
+      ed.drag = { kind: "height", mm: eventMm(e) };
+      return true;
+    }
     if (ed.tool === "ai") {
       if (!st() || e.button !== 0 || ed.space) return false;
       ed.drag = { kind: "ai", mm: eventMm(e), exclude: e.altKey };
@@ -363,7 +394,7 @@ export function createEditor(host) {
   function pointerMove(e) {
     const d = ed.drag;
     if (!d) return false;
-    if (d.kind === "ai") return true;
+    if (d.kind === "ai" || d.kind === "height") return true;
     const mm = eventMm(e);
     if (d.kind === "hole") {
       if (d.k === undefined) return true;
@@ -424,6 +455,7 @@ export function createEditor(host) {
     if (!d) return false;
     ed.drag = null;
     if (d.kind === "ai") { aiClick(d.mm, d.exclude); return true; }
+    if (d.kind === "height") { heightClick(d.mm); return true; }
     if (d.kind === "hole") { holeUp(d); return true; }
     if (d.kind === "measure") { draw(); return true; }
     if (d.kind === "rect") {
@@ -554,6 +586,7 @@ export function createEditor(host) {
       case "p": cmd.tool("insert"); return true;
       case "m": cmd.tool("measure"); return true;
       case "h": cmd.tool("hole"); return true;
+      case "z": cmd.tool("height"); return true;
       case "a":
         if (st() && st().params.method === "ai") { cmd.tool("ai"); return true; }
         return false;

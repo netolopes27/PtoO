@@ -24,6 +24,7 @@ import numpy as np
 from ptoo import contour as C
 from ptoo import geom as G
 from ptoo import maskops as M
+from ptoo import parallax as PX
 from ptoo import pipeline as PL
 from ptoo.fit import anchored as F
 from ptoo.imageio import load_image
@@ -836,6 +837,158 @@ class TestParallax(unittest.TestCase):
         with self.assertRaises(ValueError):
             Params(widest_z_mm=-1)
 
+
+
+class TestHeightPoints(unittest.TestCase):
+    """F8.4: peça de alturas misturadas (o Pi: placa a ~4 mm, USB a ~20; o multímetro e a
+    alavanca do ZIF). Uma escala só não acerta: cada PONTO DE ALTURA (x, y, z) marca um trecho
+    da borda — o ponto da borda mais perto do clique e os vizinhos enquanto a borda não vira
+    mais que HEIGHT_TURN_DEG (uma face) — e diz a altura dele; o trecho recua para o nadir por
+    essa altura (pela componente normal), o resto pela altura base (da medida, `widest_z_mm`
+    ou 0). A face, e não a parte clicada: no Pi a placa aparece além do lado de cima do USB, e
+    a região do USB levava junto a borda da placa (corte de 2,7 mm). Decisão do usuário,
+    2026-12-16."""
+
+    H = 400.0
+
+    def cam(self, nadir=(25.0, -25.0)):
+        return {"height_mm": self.H, "nadir_mm": list(nadir), "tilt_deg": 0.5,
+                "focal_px": 2658.0, "focal_from": "exif"}
+
+    def run_(self, camera, pl=None, **kw):
+        rect = synthetic_rect_scene()                 # peça 20 × 30 mm: x 15..35, y −10..−40
+        with fake_rectify(rect, camera=camera):
+            pl = pl or Pipeline(rect)
+            return pl, pl.run(Params(method="photo", mask_smooth_mm=0.0, **kw))
+
+    @staticmethod
+    def side_x(r, y0, pick=max):
+        pts = G.resample_uniform(r.silhouette, 0.05, closed=True)
+        return pick(x for x, y in pts if abs(y - y0) < 0.1)
+
+    @staticmethod
+    def top_y(r, x0):
+        pts = G.resample_uniform(r.silhouette, 0.05, closed=True)
+        return max(y for x, y in pts if abs(x - x0) < 0.1)
+
+    def test_only_the_clicked_face_moves(self):
+        _, plain = self.run_(None)
+        _, r = self.run_(self.cam(), height_points=[(35.5, -25.0, 20.0)])   # na face direita
+        # a 10 mm do nadir, 20 mm de altura: 10 · 20 / 400 = 0,5 mm para dentro, a face toda
+        for y in (-14.0, -25.0, -36.0):
+            self.assertAlmostEqual(self.side_x(r, y), self.side_x(plain, y) - 0.5, delta=0.15)
+        # o lado de cima (a borda vira 90° no canto) e o esquerdo ficam
+        self.assertAlmostEqual(self.top_y(r, 25.0), self.top_y(plain, 25.0), delta=0.05)
+        self.assertAlmostEqual(self.side_x(r, -25.0, min), self.side_x(plain, -25.0, min),
+                               delta=0.05)
+        self.assertEqual(r.parallax["z_mm"], 0.0)
+        (pt,) = r.parallax["points"]
+        self.assertEqual(pt["z_mm"], 20.0)
+        self.assertAlmostEqual(pt["edge_mm"], 28.0, delta=3.0)
+
+    def test_a_point_far_from_the_edge_is_reported(self):
+        _, plain = self.run_(None)
+        _, r = self.run_(self.cam(), height_points=[(25.0, -25.0, 20.0)])    # no meio
+        self.assertEqual(r.cubics, plain.cubics)
+        (n,) = [n for n in r.notices if n.code == "height_point_off_edge"]
+        self.assertEqual(r.parallax["points"][0]["edge_mm"], 0.0)
+
+    def test_the_measurement_sets_the_base_height_after_the_points(self):
+        _, r = self.run_(self.cam(), part_length_mm=29.1, part_width_mm=19.4,
+                         height_points=[(35.5, -25.0, 10.0)])
+        self.assertEqual(r.parallax["source"], "measured")
+        long_, short = C.extent(r.silhouette)
+        self.assertAlmostEqual(long_, 29.1, delta=0.2)
+        self.assertGreaterEqual(short, 19.4 - 0.1)          # o lado que encolhe menos
+        self.assertAlmostEqual(r.parallax["z_mm"], 12.0, delta=2.0)
+
+    def test_the_measurement_wins_over_heights_that_would_shrink_past_it(self):
+        # o Pi (2026-12-16): com as alturas do desenho, o comprimento ficava 0,18 mm abaixo do
+        # paquímetro — a escala da foto erra ~1 % e anula a paralaxe. As alturas encolhem
+        # juntas até a peça voltar à medida, e o aviso diz quanto
+        _, r = self.run_(self.cam(), part_length_mm=30.0, part_width_mm=19.8,
+                         height_points=[(35.5, -25.0, 40.0)])          # 40 mm pediria 1 mm
+        long_, short = C.extent(r.silhouette)
+        self.assertGreaterEqual(short, 19.8 - 0.1)
+        self.assertLess(short, 19.8 + 0.15)
+        (pt,) = r.parallax["points"]
+        self.assertEqual(pt["z_mm"], 40.0)
+        self.assertAlmostEqual(pt["z_applied_mm"], 8.0, delta=2.0)     # 0,2 mm = 8 mm
+        (n,) = [n for n in r.notices if n.code == "height_points_reduced"]
+        self.assertAlmostEqual(n.data["factor"], 0.2, delta=0.05)
+
+    def test_changing_the_points_does_not_segment_again(self):
+        pl, _ = self.run_(self.cam(), height_points=[(35.5, -25.0, 20.0)])
+        before = dict(pl.runs)
+        self.run_(self.cam(), pl=pl, height_points=[(35.5, -25.0, 10.0)])
+        self.assertEqual(pl.runs["segment"], before["segment"])
+        self.assertEqual(pl.runs["parallax"], before["parallax"] + 1)
+
+    def test_params(self):
+        p = Params(height_points=[[1, -2, 3.5]])
+        self.assertEqual(p.height_points, ((1.0, -2.0, 3.5),))
+        self.assertEqual(p.to_json()["height_points"], [[1.0, -2.0, 3.5]])
+        self.assertEqual(Params.from_json(p.to_json()), p)
+        for bad in ([[1, 2]], [[1, 2, 0]], [[1, 2, -1]], "x"):
+            with self.subTest(points=bad), self.assertRaises(ValueError):
+                Params(height_points=bad)
+        self.assertIsNotNone(PL.parallax_key(Params(height_points=[(1, 2, 3)]), self.cam()))
+        self.assertIsNone(PL.parallax_key(Params(method="trace", height_points=[(1, 2, 3)]),
+                                          self.cam()))
+
+
+class TestHeightStretch(unittest.TestCase):
+    """`parallax.shrink_edges` direto: o trecho de cada clique e o recuo pela normal."""
+
+    PPMM = 8.0
+
+    def setUp(self):
+        # um quadrado de 25 mm com um ressalto de 4 mm na direita (o USB além da placa)
+        self.mask = np.zeros((400, 420), np.uint8)
+        cv2.rectangle(self.mask, (100, 100), (300, 300), 255, -1)
+        cv2.rectangle(self.mask, (300, 150), (332, 200), 255, -1)
+
+    def test_the_face_of_the_bump_and_not_the_wall_behind_it(self):
+        out, lens = PX.shrink_edges(self.mask, [(333.0, 175.0, 40.0)], (200.0, 200.0), 400.0,
+                                    0.0, self.PPMM)
+        # a face do ressalto (132 px do nadir, z/H = 0,1) recua 13 px; a parede atrás, não
+        self.assertAlmostEqual(np.nonzero(out[175])[0].max(), 332 - 13, delta=1.5)
+        self.assertEqual(np.nonzero(out[250])[0].max(), 300)
+        self.assertEqual(np.nonzero(out[:, 200])[0].min(), 100)
+        self.assertAlmostEqual(lens[0], 50 / self.PPMM, delta=1.0)
+        self.assertFalse(np.any((out > 0) & (self.mask == 0)))   # nunca cresce
+
+    def test_the_region_of_the_click_limits_the_face(self):
+        # a alavanca do multímetro: ressalto suave numa parede reta — a face sozinha seria a
+        # parede inteira; a região que o modelo recorta do clique (o ressalto) a limita
+        bump = np.zeros_like(self.mask)
+        cv2.rectangle(bump, (250, 150), (332, 200), 255, -1)
+        plain = np.zeros_like(self.mask)
+        cv2.rectangle(plain, (100, 100), (300, 300), 255, -1)
+        out, lens = PX.shrink_edges(plain, [(301.0, 175.0, 40.0)], (200.0, 200.0), 400.0, 0.0,
+                                    self.PPMM, regions=[bump])
+        # o ressalto (50 px) e o contato de HEIGHT_TOUCH_MM de cada lado
+        self.assertAlmostEqual(lens[0], 50 / self.PPMM + 2 * PX.HEIGHT_TOUCH_MM, delta=0.5)
+        self.assertEqual(np.nonzero(out[250])[0].max(), 300)
+        self.assertAlmostEqual(np.nonzero(out[175])[0].max(), 300 - 10, delta=1.5)
+
+    def test_the_region_of_the_model(self):
+        sub = np.zeros_like(self.mask)
+        cv2.rectangle(sub, (300, 150), (332, 200), 255, -1)
+        (reg,) = PX.height_regions(self.mask, [(331.0, 175.0)], self.PPMM,
+                                   predict=lambda pt: (sub, 0.99))
+        self.assertTrue(np.array_equal(reg > 0, sub > 0))
+        for predict in (None, lambda pt: (self.mask, 0.99), lambda pt: (sub, 0.3)):
+            self.assertEqual(PX.height_regions(self.mask, [(331.0, 175.0)], self.PPMM,
+                                               predict=predict), [None])
+
+    def test_the_base_height_moves_the_rest_and_a_far_click_touches_nothing(self):
+        out, lens = PX.shrink_edges(self.mask, [(200.0, 200.0, 40.0)], (200.0, 200.0), 400.0,
+                                    20.0, self.PPMM)
+        self.assertEqual(lens, [0.0])
+        cols = np.nonzero(out[250])[0]                       # z/H = 0,05 a 100 px: 5 px
+        self.assertAlmostEqual(cols.min(), 100 + 5, delta=1)
+        self.assertAlmostEqual(cols.max(), 300 - 5, delta=1)
 
 if __name__ == "__main__":
     unittest.main()

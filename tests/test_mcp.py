@@ -272,12 +272,17 @@ class TestTools(ToolCase):
     def test_measurements_show_pocket_minus_part(self):
         doc = self.open(params={"part_length_mm": 30.0, "part_width_mm": 20.0})
         self.assertEqual(doc["params"], {"part_length_mm": 30.0, "part_width_mm": 20.0})
-        self.assertLess(max(map(abs, doc["vs_measured_mm"])), 0.3)
+        self.assertLess(max(abs(d - 0.4) for d in doc["vs_measured_mm"]), 0.3)   # + folga
         self.assertTrue(doc["ok"])
+        # cabe, mas sem a folga (0,2 por lado): não está ok
+        long_ = max(doc["pocket_mm"])
+        _, (doc,), _ = call(self.s, "ptoo_run", params={"part_length_mm": round(long_ - 0.05, 2)})
+        self.assertFalse(doc["ok"])
+        (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_smaller_than_measured"]
+        self.assertIn("clearance", w["message"])
+        self.assertIn("ai_points", w["hint"])
         _, (doc,), _ = call(self.s, "ptoo_run", params={"part_length_mm": 33.0})
         self.assertFalse(doc["ok"])                     # o pocket não cabe a peça medida
-        (w,) = [w for w in doc["warnings"] if w["code"] == "pocket_smaller_than_measured"]
-        self.assertIn("ai_points", w["hint"])
         # a curva editada também é julgada contra a medida
         _, (doc,), _ = call(self.s, "ptoo_edit", op="move", i=0, xy=[25.0, -25.0])
         self.assertTrue(any(w["code"] == "pocket_smaller_than_measured"

@@ -75,6 +75,10 @@ GROUPS = [
         {"key": "smooth_mm", "label": "Outline smoothing", "kind": "number", "unit": "mm",
          "min": 0.5, "max": 12, "step": 0.5,
          "help": "Low-pass window of the outline before anchoring."},
+        {"key": "clearance_mm", "label": "Clearance", "kind": "number", "unit": "mm",
+         "min": 0.05, "max": 3, "step": 0.05,
+         "help": "Gap between the part and the pocket wall, per side (always positive), so "
+                 "the part goes in and out: 0.2 mm is the usual minimum for 3D printing."},
         {"key": "pocket_eps_mm", "label": "Allowed penetration", "kind": "number",
          "unit": "mm", "min": 0, "max": 1, "step": 0.05,
          "help": "How far the pocket may cut into the part (0 = never)."},

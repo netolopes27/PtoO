@@ -33,15 +33,15 @@
     70.875
    ],
    "pocket_mm": [
-    67.722508,
-    70.918734
+    68.102126,
+    71.294678
    ],
    "clearance_mm": [
-    0.097508,
-    0.043734
+    0.477126,
+    0.419678
    ],
-   "contain": 0.999936,
-   "svg_d_sha256": "18ccd6c0fef6e466ab3f95f0bd2d38b7ec050d9965ca68591479b448458796bc"
+   "contain": 1.0,
+   "svg_d_sha256": "8d17c08965c01a6454d73424e2b76f5d4f0673334901ba36aaa1d9ebe32cbca2"
   },
   "thermpro_traced": {
    "image": "tests/fixtures/thermpro_traced.jpg",
@@ -72,15 +72,15 @@
     73.0
    ],
    "pocket_mm": [
-    70.146115,
-    73.186912
+    70.39167,
+    73.469992
    ],
    "clearance_mm": [
-    0.771115,
-    0.186912
+    1.01667,
+    0.469992
    ],
-   "contain": 0.999849,
-   "svg_d_sha256": "bec5a1d5ef85c2edaf92eef253aaa6b1191bb49b640b3b23d61b161eac20c75f"
+   "contain": 0.999986,
+   "svg_d_sha256": "039add97f3d518f03ba451e197b596db736379aa96d0b28b18266b9541eb3a68"
   },
   "case_usb": {
    "image": "samples/case_usb.jpg",
@@ -105,21 +105,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 14,
+   "beziers": 12,
    "obj_mm": [
     123.0,
     78.125
    ],
    "pocket_mm": [
-    123.068441,
-    78.234786
+    123.506969,
+    78.666749
    ],
    "clearance_mm": [
-    0.068441,
-    0.109786
+    0.506969,
+    0.541749
    ],
    "contain": 1.0,
-   "svg_d_sha256": "290aee2881ff9671dde5850bf0dfa21bcb00a144582ab86fa1e5a28dd161d30c"
+   "svg_d_sha256": "b66747454796cb571b5de0f462a06b1a4cb13a622834e66f38134e167b192c96"
   },
   "case_usb_rect": {
    "image": "samples/case_usb.jpg",
@@ -150,15 +150,15 @@
     78.0
    ],
    "pocket_mm": [
-    123.098995,
-    78.516219
+    123.477192,
+    78.894465
    ],
    "clearance_mm": [
-    0.098995,
-    0.516219
+    0.477192,
+    0.894465
    ],
-   "contain": 0.999972,
-   "svg_d_sha256": "31d48304ae90b1a55a6f574d76acbad6de5bd41f59bf1d281441506e8ced605a"
+   "contain": 1.0,
+   "svg_d_sha256": "e00638187369c56d463c171768719265ed6ff97518eed43a5101fde5beb5eb7a"
   },
   "pi_down": {
    "image": "samples/pi_down.jpg",
@@ -185,21 +185,21 @@
     "part_length_mm": 85.0,
     "part_width_mm": 56.0
    },
-   "beziers": 98,
+   "beziers": 93,
    "obj_mm": [
     86.875,
     58.75
    ],
    "pocket_mm": [
-    86.891977,
-    58.941489
+    87.267481,
+    59.3029
    ],
    "clearance_mm": [
-    0.016977,
-    0.191489
+    0.392481,
+    0.5529
    ],
-   "contain": 0.999808,
-   "svg_d_sha256": "a42b24d0a7f1002a1608c24aadf92c7cf7a0c4863f5afe7ea5e9b381446c9953"
+   "contain": 0.998566,
+   "svg_d_sha256": "fa3803532e5ed7de70e828c99059d3fb74d2ac07cf9301c1881add7a920848cf"
   },
   "zoerax": {
    "image": "samples/zoerax.jpg",
@@ -224,21 +224,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 64,
+   "beziers": 65,
    "obj_mm": [
     77.125,
     142.25
    ],
    "pocket_mm": [
-    77.370685,
-    142.306292
+    77.734931,
+    142.726326
    ],
    "clearance_mm": [
-    0.245685,
-    0.056292
+    0.609931,
+    0.476326
    ],
-   "contain": 0.999985,
-   "svg_d_sha256": "52f7f023612f01ce7434cd0f7cad18dc0d9415a0420a4b31fca28fb66f15d5de"
+   "contain": 1.0,
+   "svg_d_sha256": "cfd927b3042ee0053863485b7581e941c34664ef875fefd5afd84454e113ca08"
   },
   "one_blade": {
    "image": "samples/one_blade.jpg",
@@ -263,21 +263,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 27,
+   "beziers": 29,
    "obj_mm": [
     160.0,
     31.875
    ],
    "pocket_mm": [
-    160.160913,
-    31.988732
+    160.575402,
+    32.405449
    ],
    "clearance_mm": [
-    0.160913,
-    0.113732
+    0.575402,
+    0.530449
    ],
-   "contain": 0.999981,
-   "svg_d_sha256": "e3d7acf5f2944b4bf7f0e53c7c703df9b75057f3a6f1d9e500b4e90ee1102f65"
+   "contain": 1.0,
+   "svg_d_sha256": "3e0a2c884bb7881b65e68deb544c2c6e4b71889902ad15a6a53e0fdf77ba2f42"
   },
   "trena": {
    "image": "samples/trena.jpg",
@@ -308,15 +308,15 @@
     35.25
    ],
    "pocket_mm": [
-    25.064127,
-    34.141372
+    25.573716,
+    34.615853
    ],
    "clearance_mm": [
-    -0.310873,
-    -1.108628
+    0.198716,
+    -0.634147
    ],
-   "contain": 0.995003,
-   "svg_d_sha256": "eb2cf656de4d56912d2d509504636dca2d8325c3857a454f6658172c4bf28ab1"
+   "contain": 0.998616,
+   "svg_d_sha256": "8bc435313fdbc2649dedaf634a3a9f51b5fc1402de7a5b4c940bf01b74c6871c"
   },
   "one_blade_edited": {
    "image": "samples/one_blade.jpg",
@@ -2093,21 +2093,21 @@
      }
     ]
    },
-   "beziers": 65,
+   "beziers": 66,
    "obj_mm": [
     77.375,
     140.062768
    ],
    "pocket_mm": [
-    77.66941,
+    78.042981,
     140.062768
    ],
    "clearance_mm": [
-    0.29441,
+    0.667981,
     0.0
    ],
    "contain": 1.0,
-   "svg_d_sha256": "c591a833a2363faf7beefd376737438777c825e145fde16f0731cd4cadeb0c9b"
+   "svg_d_sha256": "f572ce87ee3a202d4d256cfc565b36fbe46bdce54a557b193454d075c19befb8"
   }
  }
 }

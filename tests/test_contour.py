@@ -121,5 +121,29 @@ class TestMaxCut(unittest.TestCase):
         self.assertLess(depth, 0.15)
 
 
+class TestOffsetOutline(unittest.TestCase):
+    """Folga do pocket: a silhueta da peça cresce `d` mm para fora (a parede fica a `d` de
+    toda a borda), com precisão abaixo do pixel da máscara (8 px/mm)."""
+
+    def test_square_grows_by_the_clearance_on_every_side(self):
+        out = C.offset_outline(rectangle(20, 10), 0.2)
+        x0, y0, x1, y1 = G.bbox(out)
+        self.assertAlmostEqual(x1 - x0, 20.4, delta=0.04)
+        self.assertAlmostEqual(y1 - y0, 10.4, delta=0.04)
+        self.assertAlmostEqual((x0 + x1) / 2, 0.0, delta=0.03)
+        depth, _ = C.max_cut(out, rectangle(20, 10))
+        self.assertEqual(depth, 0.0)
+
+    def test_circle_radius_grows(self):
+        out = C.offset_outline(regular_polygon(180, 5.0), 0.5)
+        r = [math.hypot(x, y) for x, y in out]
+        self.assertAlmostEqual(min(r), 5.5, delta=0.05)
+        self.assertAlmostEqual(max(r), 5.5, delta=0.05)
+
+    def test_zero_is_the_same_outline(self):
+        poly = rectangle(20, 10)
+        self.assertEqual(C.offset_outline(poly, 0.0), poly)
+
+
 if __name__ == "__main__":
     unittest.main()

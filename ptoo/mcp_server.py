@@ -98,7 +98,7 @@ Loop: ptoo_open -> ptoo_view -> ptoo_run (params, rot_deg, ai_points) / ptoo_edi
 ptoo_view -> ptoo_save. Nothing is written before ptoo_save. A new image runs the AI with no \
 clicks (photo segmentation with an ai_fallback warning when the model is unavailable).
 
-Judge by `ok` (contains >= 0.99, max_cut_mm <= 0.3, pocket not smaller than the measured part) \
+Judge by `ok` (contains >= 0.99, max_cut_mm <= 0.3, pocket >= measured part + clearance) \
 and look before saving: the numbers are \
 measured against the segmentation, blind to what it missed (shiny connector, light side, thin \
 tab) or a shadow it took. cyan = outline saved, thin red = segmentation, orange = unsupported \
@@ -159,9 +159,10 @@ def outline_bbox(state):
 
 def metrics_doc(m):
     """As métricas que decidem, curtas: `ok` = contém ≥ 0,99, corte ≤ 0,3 mm e, com a peça
-    medida (F8.2), o pocket não menor que ela (mais de 0,3 mm)."""
+    medida (F8.2), o pocket não menor que medida + 2 × folga (mais de 0,3 mm)."""
     vs = m.get("vs_measured_mm")
-    fits = all(d is None or d >= -MAX_CUT_WARN_MM for d in (vs or ()))
+    need = m.get("measured_need_mm", 0.0)          # medida + folga dos dois lados
+    fits = all(d is None or d >= need - MAX_CUT_WARN_MM for d in (vs or ()))
     doc = {"ok": bool(m["contain"] >= CONTAIN_COVERAGE
                       and m.get("max_cut_mm", 0.0) <= MAX_CUT_WARN_MM and fits),
            "contains": _r(m["contain"], 4), "max_cut_mm": _r(m.get("max_cut_mm"), 2),

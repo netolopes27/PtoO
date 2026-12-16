@@ -509,7 +509,8 @@ class TestEndToEndTraced(unittest.TestCase):
 # =============================================================================
 # F8.1 — CORTE MÁXIMO (o quanto o pocket corta a peça, em mm)
 # =============================================================================
-TIGHT = dict(method="photo", min_dist_mm=4.0)    # foto justa (sem keep_bumps come o degrau)
+# foto justa (sem keep_bumps come o degrau); folga mínima: os cortes medidos são de antes dela
+TIGHT = dict(method="photo", min_dist_mm=4.0, clearance_mm=0.05)
 
 
 class TestMaxCut(unittest.TestCase):
@@ -629,13 +630,23 @@ class TestMeasurements(unittest.TestCase):
         long_, short = sorted(r.metrics["pocket_mm"], reverse=True)
         self.assertAlmostEqual(dl, long_ - 30.0, delta=0.05)
         self.assertAlmostEqual(dw, short - 20.0, delta=0.05)
-        self.assertLess(max(abs(dl), abs(dw)), 0.3)
+        # a folga (0,2 mm por lado) está no pocket: medida + 0,4
+        self.assertLess(max(abs(dl - 0.4), abs(dw - 0.4)), 0.3)
+        self.assertEqual(r.metrics["measured_need_mm"], 0.4)
         self.assertEqual(self.codes(r), [])
 
     def test_one_side_only(self):
         dl, dw = self.run_(part_width_mm=20.0).metrics["vs_measured_mm"]
         self.assertIsNone(dl)
-        self.assertLess(abs(dw), 0.3)
+        self.assertLess(abs(dw - 0.4), 0.3)
+
+    def test_a_pocket_without_room_for_the_clearance_warns(self):
+        # a peça cabe, mas sem a folga: medida 0,35 mm abaixo do pocket (precisa de 0,4)
+        long_ = max(self.run_().metrics["pocket_mm"])
+        r = self.run_(part_length_mm=round(long_ - 0.05, 3))
+        (w,) = self.codes(r)
+        self.assertEqual(w.data["axis"], "length")
+        self.assertIn("clearance", w.message)
 
     def test_a_pocket_smaller_than_the_part_warns(self):
         r = self.run_(part_length_mm=33.0, part_width_mm=20.0)
@@ -647,7 +658,7 @@ class TestMeasurements(unittest.TestCase):
 
     def test_rotation_does_not_change_the_comparison(self):
         r = self.run_(rot=30.0, part_length_mm=30.0, part_width_mm=20.0)
-        self.assertLess(max(map(abs, r.metrics["vs_measured_mm"])), 0.3)
+        self.assertLess(max(abs(d - 0.4) for d in r.metrics["vs_measured_mm"]), 0.3)
 
     def test_measurements_rerun_no_stage(self):
         self.run_()
@@ -682,6 +693,41 @@ class TestCameraAndBase(unittest.TestCase):
             pl.run(Params(method="photo", base_span_mm=119.78))
             self.assertEqual(fake.call_args.kwargs["base_span_mm"], 119.78)
             self.assertEqual(pl.runs["rectify"], 2)          # outra escala, outra retificação
+
+
+class TestClearance(unittest.TestCase):
+    """A folga do pocket (decisão do usuário, 2026-12-16): a parede fica `clearance_mm` (padrão
+    0,2) fora da peça em todo lado — impressora 3D, impressora de papel e paquímetro têm
+    tolerância, e a peça tem de entrar e sair. Sempre positiva; entra no SVG."""
+
+    def setUp(self):
+        self.rect = synthetic_rect_scene()                     # peça de 20 × 30 mm
+        self.patch = fake_rectify(self.rect)
+        self.patch.start()
+        self.pl = Pipeline(self.rect)
+
+    def tearDown(self):
+        self.patch.stop()
+
+    def test_default_and_validation(self):
+        self.assertEqual(Params().clearance_mm, 0.2)
+        for bad in (0, -0.1, 3.5):
+            with self.assertRaisesRegex(ValueError, "clearance_mm"):
+                Params(clearance_mm=bad)
+
+    def test_the_pocket_keeps_the_clearance_on_every_side(self):
+        for c in (0.2, 0.6):
+            m = self.pl.run(Params(method="photo", clearance_mm=c)).metrics
+            for got in m["clearance_mm"]:                       # pocket − peça, por eixo
+                self.assertAlmostEqual(got, 2 * c, delta=0.15)
+            self.assertEqual(m["max_cut_mm"], 0.0)
+
+    def test_changing_it_refits_without_segmenting_again(self):
+        self.pl.run(Params(method="photo"))
+        before = dict(self.pl.runs)
+        self.pl.run(Params(method="photo", clearance_mm=0.5))
+        self.assertEqual(self.pl.runs["mask"], before["mask"])
+        self.assertEqual(self.pl.runs["outline"], before["outline"] + 1)
 
 
 if __name__ == "__main__":

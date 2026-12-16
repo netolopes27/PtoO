@@ -32,7 +32,7 @@ from ptoo import diag
 from ptoo.constraints import (adjust_rot_affine, apply_pins, apply_segments, emit_lone_pins,
                               splice_fixed_cubics)
 from ptoo.contour import (CONTAIN_COVERAGE, CONTAIN_TOL_MM, MAX_CUT_WARN_MM, coverage,
-                          extent, extract_outline, max_cut)
+                          extent, extract_outline, max_cut, offset_outline)
 from ptoo.fit.anchored import fit_closed_beziers_anchored
 from ptoo.fit.anchors import ANCHOR_MIN_DIST_MM
 from ptoo.fit.primitives import ARC_TOL_MM, CORNER_RADIUS_MM, LINE_TOL_MM
@@ -46,6 +46,8 @@ from ptoo.segment_photo import SEG_VAL_FRAC, normalize_illumination, segment_too
 from ptoo.segment_trace import TRACE_SMOOTH_MM, segment_trace
 from ptoo.svg import _svg_from_cubics, render_overlay
 
+CLEARANCE_MM = 0.2          # folga por lado: o mínimo usual da impressão 3D (usuário)
+CLEARANCE_MAX_MM = 3.0
 METHODS = ("ai", "photo", "trace")
 SHADOWS = ("off", "remove", "texture")
 LEVELS = ("off", "auto")
@@ -72,7 +74,11 @@ class Params:
     contorno, só as métricas (pocket − medida) e o aviso de pocket menor que a peça.
 
     `base_span_mm` = o vão da base impressa medido no paquímetro (F8.3; 0 = confiar na
-    impressão): corrige a escala da folha que a impressora encolheu ou esticou."""
+    impressão): corrige a escala da folha que a impressora encolheu ou esticou.
+
+    `clearance_mm` = a folga do pocket, por lado (sempre positiva; 0,2 mm = o mínimo usual da
+    impressão 3D): a silhueta cresce isso antes do fit, e as medidas da peça são conferidas
+    contra medida + 2 × folga."""
     method: str = "ai"
     dict_name: str = DICT_NAME
     base_span_mm: float = 0.0
@@ -94,6 +100,7 @@ class Params:
     smooth_mm: float = 2.5
     min_dist_mm: float = ANCHOR_MIN_DIST_MM
     pocket_eps_mm: float = 0.0
+    clearance_mm: float = CLEARANCE_MM
     line_tol_mm: float = LINE_TOL_MM
     arc_tol_mm: float = ARC_TOL_MM
     shape: str = "off"
@@ -126,6 +133,10 @@ class Params:
             v = getattr(self, name)
             if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
                 raise ValueError(f"{name} must be a number >= 0 (got {v!r})")
+        if not (isinstance(self.clearance_mm, (int, float)) and not isinstance(
+                self.clearance_mm, bool) and 0 < self.clearance_mm <= CLEARANCE_MAX_MM):
+            raise ValueError(f"clearance_mm must be > 0 and <= {CLEARANCE_MAX_MM:g} mm: a pocket "
+                             f"needs room for the part (got {self.clearance_mm!r})")
         v = self.base_span_mm
         if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0:
             raise ValueError(f"base_span_mm must be a number >= 0 (got {v!r})")
@@ -410,23 +421,25 @@ def _warn_edge_contact(mask, mmpp):
                   f"the part on the base and take the photo again.", sides=sides)
 
 
-def _stage_outline(st, mmpp, edits):
-    """Máscara → silhueta em mm; pins e segmentos fixos valem para a silhueta E para a
-    referência do `contém` (o usuário DECLAROU a borda ali)."""
+def _stage_outline(st, mmpp, edits, clearance_mm=0.0):
+    """Máscara → silhueta em mm; a que alimenta o fit cresce a folga (`clearance_mm`); pins e
+    segmentos fixos valem para a silhueta E para a referência do `contém` (o usuário DECLAROU
+    a borda do pocket ali)."""
     segs = edits.segments_for_constraints()
 
-    def constrained(m):
-        sil = extract_outline(m, mmpp, mmpp)
+    def constrained(m, grow=0.0):
+        sil = offset_outline(extract_outline(m, mmpp, mmpp), grow)
         if edits.pins:
             sil = apply_pins(sil, edits.pins)
         if segs:
             sil = apply_segments(sil, segs)
         return sil
     _warn_edge_contact(st["mask"], mmpp)
-    sil = constrained(st["mask"])
-    sil_ref = sil if st["raw_mask"] is st["mask"] else constrained(st["raw_mask"])
+    part = constrained(st["mask"])
+    sil = constrained(st["mask"], clearance_mm) if clearance_mm > 0 else part
+    sil_ref = part if st["raw_mask"] is st["mask"] else constrained(st["raw_mask"])
     sil_seen = sil_ref if st["seen_mask"] is st["raw_mask"] else constrained(st["seen_mask"])
-    return {"sil": sil, "sil_ref": sil_ref, "sil_seen": sil_seen}
+    return {"sil": sil, "sil_part": part, "sil_ref": sil_ref, "sil_seen": sil_seen}
 
 
 def _stage_fit(sil, p, edits):
@@ -463,6 +476,7 @@ def compute_metrics(cubics, sil, sil_ref, p, fit_report, humble_report, sil_seen
             long_, short = extent(flat)
             m["vs_measured_mm"] = [long_ - p.part_length_mm if p.part_length_mm else None,
                                    short - p.part_width_mm if p.part_width_mm else None]
+            m["measured_need_mm"] = round(2 * p.clearance_mm, 6)   # medida + folga dos 2 lados
     else:
         m["contain"] = 0.0
     if p.shape != "off":
@@ -499,19 +513,27 @@ def cut_warning(metrics, symmetry):
 
 def measure_warnings(metrics, p):
     """F8.2: avisos `pocket_smaller_than_measured` — [(mensagem, dados)] — por lado em que o
-    pocket fica mais de MAX_CUT_WARN_MM abaixo da medida da peça. É o que as outras métricas
-    não veem: elas medem contra a segmentação, e a peça que ela perdeu some delas."""
+    pocket não deixa a folga: mais de MAX_CUT_WARN_MM abaixo de medida + 2 × folga. É o que as
+    outras métricas não veem: elas medem contra a segmentação, e a peça que ela perdeu some
+    delas."""
     out = []
     vs = metrics.get("vs_measured_mm") or [None, None]
+    need = metrics.get("measured_need_mm", 0.0)
     for axis, d, meas in (("length", vs[0], p.part_length_mm),
                           ("width", vs[1], p.part_width_mm)):
-        if d is None or d >= -MAX_CUT_WARN_MM:
+        if d is None or d >= need - MAX_CUT_WARN_MM:
             continue
-        out.append((f"The pocket is {-d:.1f} mm {'shorter' if axis == 'length' else 'narrower'}"
-                    f" than the measured part ({meas:g} mm): the part will not fit. The "
-                    f"segmentation probably missed a piece of it; check the photo there.",
-                    {"axis": axis, "measured_mm": meas, "pocket_mm": round(meas + d, 2),
-                     "diff_mm": round(d, 2)}))
+        side = "longer" if axis == "length" else "wider"
+        if d < 0:
+            msg = (f"The pocket is {-d:.1f} mm {'shorter' if axis == 'length' else 'narrower'}"
+                   f" than the measured part ({meas:g} mm): the part will not fit. The "
+                   f"segmentation probably missed a piece of it; check the photo there.")
+        else:
+            msg = (f"The pocket is only {d:.2f} mm {side} than the measured part ({meas:g} mm):"
+                   f" no room for the clearance ({need / 2:g} mm per side). Check the photo "
+                   f"there, or the measurement.")
+        out.append((msg, {"axis": axis, "measured_mm": meas, "pocket_mm": round(meas + d, 2),
+                          "diff_mm": round(d, 2), "need_mm": need}))
     return out
 
 
@@ -567,15 +589,16 @@ class Pipeline:
                              lambda: _stage_mask(r["rect"], s["flat"], s["mask"], mmpp, p))
             k_orient = (k_mask, e.key("rot"))
             st = self._stage("orient", k_orient, lambda: _stage_orient(ms, mmpp, e))
-            k_outline = (k_orient, e.key("shape"))
-            ol = self._stage("outline", k_outline, lambda: _stage_outline(st, mmpp, e))
+            k_outline = (k_orient, e.key("shape"), round(p.clearance_mm, 9))
+            ol = self._stage("outline", k_outline,
+                             lambda: _stage_outline(st, mmpp, e, p.clearance_mm))
             fit_slice = (round(p.smooth_mm, 9), round(p.min_dist_mm, 9),
                          round(p.pocket_eps_mm, 9), round(p.line_tol_mm, 9),
                          round(p.arc_tol_mm, 9), p.shape, round(p.corner_radius_mm, 9),
                          p.symmetry)
             k_fit = (k_outline, fit_slice)
             ft = self._stage("fit", k_fit, lambda: _stage_fit(ol["sil"], p, e))
-            metrics = compute_metrics(ft["cubics"], ol["sil"], ol["sil_ref"], p,
+            metrics = compute_metrics(ft["cubics"], ol["sil_part"], ol["sil_ref"], p,
                                       ft["report"], st["humble_report"], ol["sil_seen"])
             if metrics["contain"] < CONTAIN_COVERAGE:
                 diag.warn("pocket_undercontained",
@@ -594,7 +617,7 @@ class Pipeline:
                           f"({f['at_mm'][0]:.0f}, {f['at_mm'][1]:.0f}) mm — review it.",
                           **f)
         return Result(params=p, edits=e, rectified=st["rect"], mm_per_px=mmpp,
-                      mask=st["mask"], silhouette=ol["sil"], silhouette_ref=ol["sil_ref"],
+                      mask=st["mask"], silhouette=ol["sil_part"], silhouette_ref=ol["sil_ref"],
                       silhouette_seen=ol["sil_seen"],
                       cubics=ft["cubics"], fit_report=ft["report"],
                       humble_report=st["humble_report"], level_deg=st["level_deg"],

@@ -26,6 +26,9 @@ FORMAT = "ptoo-project"
 VERSION = 1
 SUFFIX = ".ptoo.json"
 REMOVED_PARAMS = ("faithful", "simplify_mm")      # projetos antigos ainda os trazem
+# F8.7: projeto sem `base_refs` é de antes da régua da folha e do anel — os pins, furos e a
+# curva dele foram feitos no quadro só dos marcadores, que ele mantém
+LEGACY_DEFAULTS = {"base_refs": "off"}
 
 
 class ProjectError(Exception):
@@ -99,8 +102,9 @@ class Project:
             image = doc["image"]
             if not isinstance(image, str) or not image:
                 raise ValueError("image path is missing")
-            params = Params.from_json({k: v for k, v in (doc.get("params") or {}).items()
-                                       if k not in REMOVED_PARAMS})
+            raw = {k: v for k, v in (doc.get("params") or {}).items()
+                   if k not in REMOVED_PARAMS}
+            params = Params.from_json({**LEGACY_DEFAULTS, **raw})
             edits = Edits.from_json(doc.get("edits"))
             curve = doc.get("curve")
             if curve is not None:

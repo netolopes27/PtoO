@@ -6,10 +6,15 @@
  "params": {
   "method": "photo",
   "dict_name": "DICT_4X4_50",
+  "base_span_mm": 0.0,
+  "base_refs": "off",
   "shadow": "remove",
   "val_frac": 0.3,
   "humble": "auto",
   "trace_smooth_mm": 0.5,
+  "ai_points": [],
+  "ai_band_mm": 1.5,
+  "ai_edge_mm": 1.5,
   "level": null,
   "symmetry": "none",
   "mask_smooth_mm": 2.0,
@@ -17,10 +22,17 @@
   "smooth_mm": 2.0,
   "min_dist_mm": 2.0,
   "pocket_eps_mm": 0.0,
+  "clearance_mm": 0.0,
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
-  "corner_radius_mm": 0.0
+  "corner_radius_mm": 0.0,
+  "part_length_mm": 0.0,
+  "part_width_mm": 0.0,
+  "part_height_mm": 0.0,
+  "parallax": "auto",
+  "widest_z_mm": 0.0,
+  "height_points": []
  },
  "edits": {
   "rot_deg": 1.7,
@@ -1203,7 +1215,9 @@
    0.0,
    0.0
   ],
-  "firm_frac": 0.36814659124447224,
+  "max_cut_mm": 0.0,
+  "max_cut_at_mm": null,
+  "firm_frac": 0.37102263151377135,
   "flags": [],
   "edited": true
  }

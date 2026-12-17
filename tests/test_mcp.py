@@ -270,8 +270,9 @@ class TestTools(ToolCase):
         self.assertTrue(err)
 
     def test_measurements_show_pocket_minus_part(self):
-        doc = self.open(params={"part_length_mm": 30.0, "part_width_mm": 20.0})
-        self.assertEqual(doc["params"], {"part_length_mm": 30.0, "part_width_mm": 20.0})
+        meas = {"part_length_mm": 30.0, "part_width_mm": 20.0, "clearance_mm": 0.2}
+        doc = self.open(params=meas)
+        self.assertEqual(doc["params"], meas)
         self.assertLess(max(abs(d - 0.4) for d in doc["vs_measured_mm"]), 0.3)   # + folga
         self.assertTrue(doc["ok"])
         # cabe, mas sem a folga (0,2 por lado): não está ok

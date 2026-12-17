@@ -16,7 +16,9 @@
 #              "angle_deg": a, "r": raio}                 uma região (ex.: a placa do Pi)
 #           cada uma com "label" e, opcional, "tol" (mm; padrão = o limite do aviso de
 #           corte, 0,3 mm). Pontos anotados na foto ficam ~1 mm para dentro da borda.
-#   size    faixas aceitas do pocket: {"w": [min, max], "h": [min, max]} (opcional)
+#   size    faixas aceitas do pocket SEM a folga (pocket − 2 × folga: a peça como o pocket
+#           a vê; a folga sai da precisão de cada foto): {"w": [min, max], "h": [min, max]}
+#           (opcional)
 #   expect  "pass" ou "fail" (falha conhecida; "note" diz por quê)
 #
 # Uso (venv, a partir da raiz):
@@ -167,16 +169,18 @@ def _range_miss(v, rng):
     return max(0.0, lo - v, v - hi)
 
 
-def score(case, pocket):
+def score(case, pocket, clearance_mm=0.0):
     """Pontua o pocket (polígono em mm, referencial da segmentação) contra as referências.
-    Devolve {items, size_mm, worst, ok}; `worst` é o item mais longe do seu limite."""
+    Devolve {items, size_mm, worst, ok}; `worst` é o item mais longe do seu limite. As faixas
+    de tamanho valem para o pocket menos a folga dos dois lados."""
     items = []
     for ref in case.refs:
         miss = _ref_miss(pocket, ref)
         items.append({"label": ref.label, "kind": ref.kind, "miss_mm": round(miss, 3),
                       "tol": ref.tol, "ok": miss <= ref.tol})
     xs, ys = [p[0] for p in pocket], [p[1] for p in pocket]
-    size = [round(max(xs) - min(xs), 3), round(max(ys) - min(ys), 3)]
+    size = [round(max(xs) - min(xs) - 2 * clearance_mm, 3),
+            round(max(ys) - min(ys) - 2 * clearance_mm, 3)]
     for key, label, v in (("w", "width", size[0]), ("h", "height", size[1])):
         rng = (case.size or {}).get(key)
         if rng:
@@ -203,7 +207,7 @@ def pocket_in_segment_frame(result):
 def run_case(case):
     r = Pipeline(*load_photo(case.image)).run(params_for(case))
     pocket = pocket_in_segment_frame(r)
-    return r, pocket, score(with_parallax(case, r), pocket)
+    return r, pocket, score(with_parallax(case, r), pocket, r.precision["clearance_mm"])
 
 
 def view(case, result, pocket, s, out_dir=OUT_DIR):

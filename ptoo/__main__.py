@@ -161,6 +161,10 @@ def cmd_run(args):
     if project:
         print(f"    project {project}")
     print(f"    {format_metrics(state['metrics'])}")
+    pr = state.get("precision")
+    if pr:
+        print(f"    clearance {pr['clearance_mm']:.2f} mm per side ({pr['source']}): edge "
+              f"{pr['edge_mm']:.2f}, ring {pr['frame_mm']:.2f}, scale {pr['scale_mm']:.2f} mm")
     return 0
 
 

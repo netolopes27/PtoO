@@ -352,6 +352,8 @@ class Session:
                           {**r.camera, "nadir_mm": list(r.segment_to_display_mm(
                               r.camera["nadir_mm"]))}),
                "parallax": r.parallax,
+               "base_refs": r.base_refs,
+               "precision": r.precision,
                "ai_points": [[*r.segment_to_display_mm(q[:2]), q[2]]
                              for q in r.params.ai_points] if r.params.method == "ai" else [],
                "height_points": [[*r.segment_to_display_mm(q[:2]), q[2]]

@@ -16,6 +16,7 @@ import os
 import cv2
 import numpy as np
 
+from ptoo import baseref as BR
 from ptoo import diag
 from ptoo import target as CT
 from ptoo.imageio import write_image
@@ -24,6 +25,7 @@ PX_PER_MM = 8.0            # resolução do canvas métrico retificado (px/mm)
 DICT_NAME = "DICT_4X4_50"  # dicionário ArUco da base; DEVE casar com a impressa
 MIN_MARKERS = 8            # mínimo de marcadores detectados p/ homografia confiável
 TILT_WARN_DEG = 5.0        # avisa se a câmera passou disto do nadir (paralaxe cresce)
+BASE_REFS = ("auto", "off")  # F8.7: a folha A4 e o anel-guia corrigem a escala (auto) ou não
 
 
 class GridDetectionError(RuntimeError):
@@ -124,7 +126,7 @@ def camera_pose(img_pts, mm_pts, image_shape, camera=None):
 
 
 def rectify_photo(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None,
-                  camera=None, base_span_mm=0.0):
+                  camera=None, base_span_mm=0.0, base_refs="auto"):
     """Estágio 1: detecta a moldura ArUco da base, resolve a homografia imagem→mm
     e RETIFICA recortando o MIOLO BRANCO (onde está o objeto) para um canvas
     métrico de escala UNIFORME `ppmm` px/mm. Os marcadores e o anel-guia ficam de
@@ -135,9 +137,18 @@ def rectify_photo(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_d
     REAL (o referencial escala por s em torno da origem dele). `camera` = o EXIF
     (`imageio.read_camera`) para a pose (F8.3), que também dá o aviso de inclinação.
 
-    Devolve {"rect", "mmpp", "confidence", "camera"}: `camera` = a pose com `nadir_mm` no
-    referencial da segmentação (mm, Y para cima), ou None. Levanta `GridDetectionError` se
-    faltarem marcadores p/ uma homografia confiável."""
+    `base_refs` (F8.7) = 'auto': sem `base_span_mm`, as bordas da folha A4 dão a escala da
+    impressora por eixo; o anel-guia dá a escala local do miolo (`baseref`). 'off' = só os
+    marcadores.
+
+    Devolve {"rect", "mmpp", "confidence", "camera", "base_refs", "H", "origin_mm"} (`H` =
+    foto → mm reais; o canvas começa em `origin_mm`): `camera` = a pose com
+    `nadir_mm` no referencial da segmentação (mm, Y para cima), ou None; `base_refs` =
+    {"sheet": {"x_pct", "y_pct"} | None, "ring": {"scale_pct", "rms_mm", "points"} | None}, ou
+    None com 'off'. Levanta `GridDetectionError` se faltarem marcadores p/ uma homografia
+    confiável."""
+    if base_refs not in BASE_REFS:
+        raise ValueError(f"base_refs must be one of {', '.join(BASE_REFS)} (got {base_refs!r})")
     if layout is None:
         layout = CT.target_layout(dict_name=dict_name)
     s = base_scale(layout, base_span_mm)
@@ -149,15 +160,34 @@ def rectify_photo(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_d
         raise GridDetectionError(
             f"only {n} ArUco markers detected (minimum {MIN_MARKERS}) — check the printed "
             f"base (base.svg), focus and lighting")
-    mm_pts = mm_pts * np.float32(s)
-    H, _m = cv2.findHomography(img_pts, mm_pts, cv2.RANSAC, 3.0)   # imagem → mm reais
-    if H is None:
+    H0, _m = cv2.findHomography(img_pts, mm_pts, cv2.RANSAC, 3.0)   # imagem → mm nominais
+    if H0 is None:
         raise GridDetectionError("ArUco homography failed (degenerate markers)")
+    # F8.7: escala da impressora (paquímetro > folha A4 > 100 %) e escala local do anel
+    pxy, refs = (s, s), None
+    if base_refs == "auto":
+        sheet = None if base_span_mm else BR.sheet_scale(img, H0)
+        if sheet:
+            ax = sheet.get("x_pct", sheet.get("y_pct"))
+            ay = sheet.get("y_pct", sheet.get("x_pct"))
+            pxy = (1.0 + ax / 100.0, 1.0 + ay / 100.0)
+        ring = BR.ring_fit(img, H0, layout["ring"]) if "ring" in layout else None
+        refs = {"sheet": sheet,
+                "ring": None if ring is None else {k: ring[k] for k in
+                                                   ("scale_pct", "rms_mm", "points")}}
+        A = BR.correction(pxy, ring)
+    else:
+        A = BR.correction(pxy, None)
+    H = A @ H0                                                        # imagem → mm reais
+    mm_pts = mm_pts * np.float32(pxy)
 
-    x0, y0, x1, y1 = (v * s for v in layout["inner_rect"])
+    x0, y0, x1, y1 = (layout["inner_rect"][0] * pxy[0], layout["inner_rect"][1] * pxy[1],
+                      layout["inner_rect"][2] * pxy[0], layout["inner_rect"][3] * pxy[1])
     pose = camera_pose(img_pts, mm_pts, gray.shape, camera)
     if pose is not None:
-        cx, cy = pose["nadir_mm"]
+        nx, ny = pose["nadir_mm"]                         # mm reais da folha → do anel
+        q = A @ np.array([nx / pxy[0], ny / pxy[1], 1.0])
+        cx, cy = q[0], q[1]
         pose["nadir_mm"] = [cx - x0, -(cy - y0)]          # → referencial da segmentação
         tilt = pose["tilt_deg"]
         if tilt > TILT_WARN_DEG:
@@ -177,7 +207,7 @@ def rectify_photo(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_d
         os.makedirs(debug_dir, exist_ok=True)
         write_image(os.path.join(debug_dir, "01_rectified.png"), rect)
     return {"rect": rect, "mmpp": 1.0 / ppmm, "confidence": n / len(layout["markers"]),
-            "camera": pose}
+            "camera": pose, "base_refs": refs, "H": H, "origin_mm": (x0, y0)}
 
 
 def rectify(img, dict_name=DICT_NAME, ppmm=PX_PER_MM, layout=None, debug_dir=None):

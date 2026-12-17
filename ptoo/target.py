@@ -93,7 +93,7 @@ def target_layout(page=A4_LANDSCAPE, page_margin=10.0, marker_mm=16.0,
     min_gap      vão mínimo entre marcadores numa borda (default 0.6*marker_mm).
     dict_name    dicionário ArUco predefinido.
 
-    Retorna dict com: page, page_margin, marker_mm, dict, capacity,
+    Retorna dict com: page, page_margin, marker_mm, dict, capacity, ring (anel-guia),
     inner_rect (x0,y0,x1,y1) = retângulo branco do objeto, e markers = lista de
     Marker com IDs únicos sequenciais. Marcadores formam uma moldura de UMA
     espessura; o miolo (inner_rect) fica livre de marcadores.
@@ -139,6 +139,13 @@ def target_layout(page=A4_LANDSCAPE, page_margin=10.0, marker_mm=16.0,
             f"page {W}x{H} mm is too small for {s} mm markers: the white center "
             f"would vanish (marker rows would collide). Reduce the marker size or margins.")
 
+    # Anel-guia (F8.7): círculo cinza fino no miolo, com ticks radiais nos 4 pontos cardeais e
+    # cruz no centro. Impresso pela mesma impressora e perto da peça, é a régua LOCAL do miolo
+    # (rectify/baseref): a folha que levanta na periferia engana os marcadores, não o anel.
+    ring = {"cx": (inner[0] + inner[2]) / 2.0, "cy": (inner[1] + inner[3]) / 2.0,
+            "r": min(inner[2] - inner[0], inner[3] - inner[1]) / 2.0 - 5.0,
+            "tick": 4.0, "cross": 12.0, "stroke": 0.3}
+
     return {
         "page": (W, H),
         "page_margin": page_margin,
@@ -147,6 +154,7 @@ def target_layout(page=A4_LANDSCAPE, page_margin=10.0, marker_mm=16.0,
         "capacity": DICT_CAPACITY[dict_name],
         "modules": DICT_MODULES[dict_name],
         "inner_rect": inner,
+        "ring": ring,
         "markers": markers,
     }
 

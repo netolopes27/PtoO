@@ -81,6 +81,7 @@ AI_BOX_STABLE_MM = 1.0       # caixa que mudou menos que isto em cada lado = est
 AI_BAND_MM = 1.5             # até onde a segmentação clássica pode crescer a borda do modelo
 AI_EDGE_MM = 1.5             # F9.4: até onde a borda avança, pela normal, ao meio-contraste
 AI_EDGE_MIN_CONTRAST = 25.0  # F9.4: peça − papel (distância Lab) abaixo disto: fica a do modelo
+AI_EDGE_LEVEL = 0.5          # F8.7: onde, na rampa papel (0) → peça (1), a borda é cortada
 AI_EDGE_SMOOTH_MM = 0.5      # F9.4: mediana do deslocamento ao longo da borda (±); 0,25 e 0,125
                              # não salvaram a ponta do dente (medidor: 0,37 mm)
 AI_LOW_SCORE = 0.85          # confiança prevista pelo modelo abaixo disto → aviso
@@ -272,9 +273,10 @@ def grow_with_classic(ai_mask, classic_mask, ppmm, band_mm=AI_BAND_MM):
     return clean_mask(cv2.bitwise_or(ai_mask, near))
 
 
-def refine_edge(mask, dist, ppmm, band_mm=AI_EDGE_MM, min_contrast=AI_EDGE_MIN_CONTRAST):
-    """F9.4: leva a borda da máscara ao MEIO-CONTRASTE entre peça e papel, pela normal de cada
-    ponto, e só para FORA. `dist` = distância de cor ao papel (`paper_distance`). Em cada ponto,
+def refine_edge(mask, dist, ppmm, band_mm=AI_EDGE_MM, min_contrast=AI_EDGE_MIN_CONTRAST,
+                level=None):
+    """F9.4: leva a borda da máscara ao NÍVEL `level` (padrão `AI_EDGE_LEVEL`; 0 = papel,
+    1 = peça) entre peça e papel, pela normal de cada ponto, e só para FORA. `dist` = distância de cor ao papel (`paper_distance`). Em cada ponto,
     o perfil de `dist` vai de −`band_mm` a +`band_mm`; a peça é a mediana da metade de dentro
     mais funda (de −band a −band/2), o papel a da metade de fora mais longe; a borda é o
     cruzamento do meio dos dois mais perto do ponto. Onde peça e papel diferem menos que
@@ -306,7 +308,8 @@ def refine_edge(mask, dist, ppmm, band_mm=AI_EDGE_MM, min_contrast=AI_EDGE_MIN_C
                      cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
     din = np.median(prof[:, s <= -B / 2], 1)
     dout = np.median(prof[:, s >= B / 2], 1)
-    half = (din + dout) / 2
+    lv = AI_EDGE_LEVEL if level is None else level
+    half = dout + lv * (din - dout)
     above = prof >= half[:, None]
     zero = int(np.argmin(np.abs(s)))
     shift = np.zeros(n, np.float32)

@@ -7,6 +7,7 @@
   "method": "ai",
   "dict_name": "DICT_4X4_50",
   "base_span_mm": 0.0,
+  "base_refs": "auto",
   "shadow": "remove",
   "val_frac": 0.3,
   "humble": "auto",
@@ -21,7 +22,7 @@
   "smooth_mm": 2.0,
   "min_dist_mm": 10.0,
   "pocket_eps_mm": 0.0,
-  "clearance_mm": 0.2,
+  "clearance_mm": 0.0,
   "line_tol_mm": 0.3,
   "arc_tol_mm": 0.3,
   "shape": "off",
@@ -30,7 +31,8 @@
   "part_width_mm": 0.0,
   "part_height_mm": 0.0,
   "parallax": "auto",
-  "widest_z_mm": 0.0
+  "widest_z_mm": 0.0,
+  "height_points": []
  },
  "edits": {
   "rot_deg": 0.0,
@@ -41,19 +43,22 @@
  "metrics": {
   "beziers": 55,
   "obj_mm": [
-   90.5,
-   58.625
+   91.375,
+   59.125
   ],
   "contain": 1.0,
   "pocket_mm": [
-   91.0224800652424,
-   59.12587771269689
+   91.72448917698718,
+   59.37705198718041
   ],
   "clearance_mm": [
-   0.5224800652424051,
-   0.5008777126968909
+   0.3494891769871771,
+   0.25205198718040833
   ],
-  "max_cut_mm": 0.0,
-  "max_cut_at_mm": null
+  "max_cut_mm": 0.0883883461356163,
+  "max_cut_at_mm": [
+   82.33493992321893,
+   -107.26061187046308
+  ]
  }
 }

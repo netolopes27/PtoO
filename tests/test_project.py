@@ -9,6 +9,8 @@
 import json
 import os
 import shutil
+import tempfile
+import unittest
 
 from ptoo import project as PR
 from ptoo.pipeline import Edits, Params
@@ -77,6 +79,19 @@ class TestProjectFile(SessionCase):
         doc["curve"] = {"nodes": [[0, 0]] * 3, "tan": [[1, 0]] * 3,
                         "cubics": [[[0, 0]] * 4] * 2}
         err("bad_project", json.dumps(doc))
+
+
+class TestOlderProjects(unittest.TestCase):
+    def test_a_project_from_before_the_sheet_and_ring_keeps_the_marker_frame(self):
+        """F8.7: os pins, furos e a curva de um projeto antigo foram feitos no quadro dos
+        marcadores; sem `base_refs` nos parâmetros, ele abre com 'off'. Um projeto novo grava
+        o valor e abre com ele."""
+        tmp = tempfile.mkdtemp()
+        doc = {"format": PR.FORMAT, "version": 1, "image": "a.png",
+               "params": {"min_dist_mm": 8.0}}
+        self.assertEqual(PR.Project.from_json(doc, tmp).params.base_refs, "off")
+        doc["params"]["base_refs"] = "auto"
+        self.assertEqual(PR.Project.from_json(doc, tmp).params.base_refs, "auto")
 
 
 class TestSessionProject(SessionCase):

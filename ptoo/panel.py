@@ -82,9 +82,10 @@ GROUPS = [
          "min": 0.5, "max": 12, "step": 0.5,
          "help": "Low-pass window of the outline before anchoring."},
         {"key": "clearance_mm", "label": "Clearance", "kind": "number", "unit": "mm",
-         "min": 0.05, "max": 3, "step": 0.05,
-         "help": "Gap between the part and the pocket wall, per side (always positive), so "
-                 "the part goes in and out: 0.2 mm is the usual minimum for 3D printing."},
+         "min": 0, "max": 3, "step": 0.05,
+         "help": "Gap between the part and the pocket wall, per side. 0 = from the photo's "
+                 "precision (how soft the part's edge is, the guide ring fit, how well the "
+                 "sheet gives the scale); a value above 0 is used as it is."},
         {"key": "pocket_eps_mm", "label": "Allowed penetration", "kind": "number",
          "unit": "mm", "min": 0, "max": 1, "step": 0.05,
          "help": "How far the pocket may cut into the part (0 = never)."},
@@ -118,6 +119,11 @@ GROUPS = [
          "help": "Caliper distance over the first 5 markers of the top row of the printed "
                  "base, outer edge to outer edge (nominal 120.4 mm). Corrects a printer that "
                  "shrank or stretched the base (0 = trust the print)."},
+        {"key": "base_refs", "label": "Sheet and ring scale", "kind": "choice",
+         "choices": [["auto", "Use"], ["off", "Markers only"]],
+         "help": "Use the A4 sheet edges (the printer scale, when the base was not measured) "
+                 "and the printed guide ring around the part (the scale where the part lies; "
+                 "a sheet that lifts at the edges fools the markers)."},
     ]},
     {"id": "advanced", "label": "Advanced", "advanced": True, "fields": [
         {"key": "line_tol_mm", "label": "Straight-run tolerance", "kind": "number",

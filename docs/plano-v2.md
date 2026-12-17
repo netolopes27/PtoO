@@ -38,16 +38,21 @@ pontas dos conectores lidas na foto.
 
 ## Próximo passo
 
-**F8.7 — a escala da foto.** A F8.4 fechou (pontos de altura; ver o
-[design](design.md#câmera-e-base-impressa-f83)) e mostrou o limite seguinte: a escala da foto
-erra ~1 %, do tamanho da própria paralaxe. No Pi a foto já bate com o paquímetro (+0,07/−0,04
-mm) e os furos de fixação saem 0,4 % pequenos, quando a paralaxe da placa devia aumentá-los
-0,8 %; no multímetro a largura pede z ≈ 15,6 mm e o comprimento 12,7 (pocket +0,94/+1,48 da
-medida 89,60 × 69,88). Suspeitos: a distorção da lente (um k1 baixa a reprojeção de 2,3 para
-1,7 px, não corrigida) e a escala da folha impressa (`base_span_mm`, nunca usado nas amostras).
-Primeiro passo: o usuário mede o vão da base (`base_span_mm`) da folha dessas fotos; depois,
-medir a distorção com um objeto de medida conhecida em pontos diferentes da folha (o medidor de
-raios serve).
+**F8.7 — a escala da foto (em andamento).** Feito (ver o
+[design](design.md#câmera-e-base-impressa-f83)): a folha A4 dá a escala da impressora e o
+anel-guia a escala do miolo (`base_refs`). O medidor de raios (paquímetro 93,10 × ~25,4 na
+ponta 7|8) ficou assim, silhueta da IA: 93,37 sem paralaxe, 92,75 com a altura de 2 mm — a
+verdade entre os dois, a −0,35 mm da paralaxe. Abertos:
+
+- [ ] **A escala da folha:** a borda do A4 que levanta parece mais para fora e puxa a escala da
+  impressora para baixo (−0,52 % no lado de 210, só numa foto). Conferir com o paquímetro no
+  vão da base (`base_span_mm`) dessa mesma folha: se ele der −0,3 %, a folha só vale no lado
+  de 297 (ou com o vão medido).
+- [ ] **A forma do medidor:** contra o STL sobra ±0,26 mm (95 %) longe das pontas, com
+  padrão (entalhes "fundos e estreitos" de 9 a 12). Separar impressão × imagem com a peça
+  girada 90° e 180° na mesma folha: o que gira junto é da peça.
+- [ ] **Pontas de dente:** a borda da IA arredonda os dentes do medidor (3 pontas a 0,33–0,35
+  mm fora do pocket; o banco marca como falha conhecida).
 
 Hoje, com a medida total da peça, o pocket fica certo sem pontos de altura (a medida manda);
 os pontos servem para uma peça sem medida, e aí valem o quanto a escala vale.
@@ -59,6 +64,22 @@ os pontos servem para uma peça sem medida, e aí valem o quanto a escala vale.
   só depois da F8.3.
 - [ ] **F6.2** Mais pares foto + scan do traço como referência (hoje só o thermpro); servem
   também para variantes da segmentação do traço (linha central, traço aberto).
+
+Ideias da pesquisa de fotogrametria (2026-12-17; fontes: OpenCV *Calibration with ArUco and
+ChArUco*, modelo de Brown, Criminisi *Single View Metrology*):
+
+- [ ] **F8.8** Calibrar a câmera do usuário uma vez: várias fotos de um tabuleiro **ChArUco**
+  (os cantos do xadrez são mais precisos que os dos marcadores; aceita vista parcial) em
+  ângulos e distâncias diferentes → focal, ponto principal e k1/k2 (Brown) guardados por
+  câmera. Ataca o suspeito da F8.7 (a distorção que a moldura não mede no centro) e tira o
+  EXIF e o chute `1,2 · lado` das fotos recortadas. Cuidado: o autofoco muda a focal entre
+  fotos; fotografar a peça na mesma distância de foco da calibração (ou travar o foco).
+- [ ] **F8.9** Focal × altura perto do nadir: com a câmera calibrada (F8.8) deixa de ser
+  problema; sem ela, uma segunda foto inclinada da mesma base separa as duas.
+- [ ] **F8.10** Alturas por duas fotos (estéreo): duas fotos da peça de pontos diferentes, as
+  duas retificadas pela base, dão a altura de cada trecho da borda pelo deslocamento entre
+  elas (paralaxe estéreo) — os pontos de altura (F8.4) sairiam sozinhos, inclusive em alturas
+  misturadas (os conectores do Pi). Depende da F8.8 para a precisão.
 
 ## Decisões em aberto
 

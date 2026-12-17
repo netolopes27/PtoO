@@ -95,9 +95,10 @@ PtoO: photo (or pen-trace scan) of a part on the printed ArUco base -> SVG pocke
 Before the hard work on a new part, ask the user: manufactured? symmetric (which axis)? equal \
 corner radii? overall caliper length/width/height (or a drawing)? Put them in params \
 part_length_mm, part_width_mm, part_height_mm: vs_measured_mm = pocket - measurement (long, \
-short side); the pocket keeps clearance_mm (default 0.2) per side, so expect about 2 x \
-clearance. The photo is a clue, not the truth: parallax magnifies raised edges away from the \
-point under the camera. With the camera from the EXIF, a measured length/width shrinks the \
+short side); the pocket keeps a clearance per side, from the photo's precision by default \
+(summary `precision_mm`; clearance_mm > 0 sets it), so expect about 2 x clearance. The \
+photo is a clue, not the truth: parallax magnifies raised edges away from the point under the \
+camera. With the camera from the EXIF, a measured length/width shrinks the \
 outline to match it (summary `parallax`); without one, widest_z_mm (height of the widest \
 section) does. Measure the whole part, not a sub-part (a board without its connectors). \
 Mixed heights (a board with tall connectors) do not fit one correction: ptoo_run \
@@ -221,6 +222,18 @@ def summary(state, nodes=False, hinted=None):
     if cam:                                   # F8.3: de onde veio a foto (a paralaxe)
         doc["camera"] = {"height_mm": round(cam["height_mm"]), "tilt_deg": _r(cam["tilt_deg"], 1),
                          "focal": cam["focal_from"]}
+    br = state.get("base_refs")
+    if br and (br.get("sheet") or br.get("ring")):   # F8.7: as réguas da folha que valeram
+        doc["base_scale"] = {}
+        if br.get("sheet"):
+            doc["base_scale"]["sheet_pct"] = {k[0]: _r(v, 2) for k, v in br["sheet"].items()}
+        if br.get("ring"):
+            doc["base_scale"]["ring_pct"] = _r(br["ring"]["scale_pct"], 2)
+    pr = state.get("precision")
+    if pr:                                    # a precisão da foto, por lado, e a folga que deu
+        doc["precision_mm"] = {"clearance": pr["clearance_mm"], "from": pr["source"],
+                               "edge": _r(pr["edge_mm"], 2), "ring": _r(pr["frame_mm"], 2),
+                               "scale": _r(pr["scale_mm"], 2)}
     px = state.get("parallax")
     if px:                                    # F8.3: a correção aplicada
         doc["parallax"] = {"z_mm": _r(px["z_mm"], 1), "shrink_pct": _r(100 * (1 - px["scale"]), 2),

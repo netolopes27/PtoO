@@ -74,7 +74,7 @@ Um `Pipeline` por imagem; cada estágio é **memoizado** pela fatia de parâmetr
 chave do anterior (mudar `min_dist_mm` refaz só `fit` + `metrics` — é o que dá a prévia ao vivo):
 
 ```
-rectify(img, dict, base_span)  ← 1× por imagem; a pose da câmera sai daqui
+rectify(img, dict, base_span, base_refs)  ← 1× por imagem; a pose e as réguas da folha saem daqui
   → embed                     ← só na IA: o codificador do modelo, 1× por foto
   → segment(method)           ← ai | photo | trace
   → parallax(medidas | widest_z)  ← só com câmera; encolhe a máscara para o nadir
@@ -104,14 +104,45 @@ do módulo.
   4:3, `f = f35 · lado maior · 1,25 / 43,27`). Arquivo com outro tamanho que o quadro =
   recortado → chute `1,2 · lado maior` (`focal_from: "guess"`). Medido: o EXIF bate com a
   altura tirada do passo do GPIO contra os furos do Pi (H ≈ 418 mm; 420–510 pela placa).
-- **Escala da base:** a impressora encolhe ou estica a folha (a do usuário: −0,5 %).
+- **Escala da base:** a impressora encolhe ou estica a folha (a do usuário: −0,3 a −0,5 %).
   `base_span_mm` = o vão medido do 1º ao 5º marcador da fileira de cima, bordas de fora
   (nominal 120,4 mm; cabe num paquímetro de 150): as posições dos marcadores viram s × o
   nominal e o referencial da segmentação escala por s em torno da origem. 0 = confiar na
   impressão; mais de ±10 % do nominal é recusado.
+- **Folha A4 e anel-guia** (F8.7, `baseref.py`, `Params.base_refs` = `auto` | `off`): a
+  homografia dos marcadores erra a escala da peça de dois jeitos, medidos no medidor de raios
+  (paquímetro 93,10 mm) e confirmados nas 9 fotos das amostras:
+  - **a impressora:** sem `base_span_mm`, as bordas da folha (o corte do papel, 297 × 210)
+    medidas nas unidades dos marcadores dão a escala por eixo (perfis a cada 1 mm, os 15 mm
+    dos cantos de fora, borda papel × mesa ≥ 12 de L, mediana; cada eixo precisa das duas
+    bordas opostas; um eixo só vale para os dois; além de ±1,5 % não é A4). Nas amostras:
+    −0,27 a −0,33 % no lado de 297, −0,52 % no de 210 (só o medidor mostra as duas bordas
+    compridas). Mesa branca, folha recortada ou fora do quadro: sem régua, fica a dos
+    marcadores. O paquímetro (`base_span_mm`) manda;
+  - **a periferia da folha:** o anel-guia impresso (r 68, sempre esteve no `base.svg`; a
+    geometria agora mora no layout, `target_layout()["ring"]`) sai na foto 0,5–0,9 % **menor**
+    que os marcadores dizem, em todas as amostras (rms da elipse 0,04–0,07 mm) — a folha que
+    levanta na borda, ou a distorção da lente, que a moldura não separa da escala. O anel fica
+    a poucos cm da peça: a elipse que ele faz (perfis radiais a cada 0,25°, o centro do traço
+    pela parábola do mínimo, fora os ticks cardeais e o que a peça cobre; precisa de 40 % dos
+    ângulos em 7 de 8 octantes e rms ≤ 0,12 mm) vira o círculo impresso (raio × a escala da
+    impressora), por uma afim sem giro em torno do centro dele. Peça por cima do anel: fica a
+    dos marcadores.
+
+  As duas entram numa afim depois da homografia (`baseref.correction`); o canvas cobre o miolo
+  na escala da impressora e o nadir passa pela mesma afim. `Result.base_refs` = `{sheet:
+  {x_pct, y_pct}, ring: {scale_pct, rms_mm, points}}` (o resumo do MCP: `base_scale`).
+  Projeto salvo antes da F8.7 (sem `base_refs`) abre com `off`: os pins, furos e a curva dele
+  foram feitos no quadro dos marcadores (one_blade e zoerax ficam assim no golden).
+  Medido no medidor de raios (2026-12-17; paquímetro 93,10, ~25,4 na ponta 7|8, 24,8 nas
+  pontas comuns), silhueta da IA: marcadores 93,14 / 25,16 / 24,50; com folha + anel 93,37 /
+  25,26 / 24,69; com a paralaxe da altura (2 mm) 92,75 / 25,03 / 24,38. O elo mais fraco é
+  a folha: a borda que levanta parece mais para fora e puxa a escala da impressora para baixo.
+  O nível do corte da borda da IA (`AI_EDGE_LEVEL`, 0,5) quase não muda o comprimento (0,5 →
+  0,7: −0,1 mm): a borda do modelo manda; ficou 0,5.
 - **Distorção da lente:** um k1 pelos cantos baixa a reprojeção de 2,3 para 1,7 px nas fotos
-  do M54, mas a moldura só vê a borda: a escala no centro fica com ~0,5–1 % de incerteza. Não
-  corrigida (ainda).
+  do M54, mas a moldura só vê a borda. Não corrigida: no miolo o anel mede o efeito somado
+  (lente + folha levantada) e o corrige.
 - **Paralaxe** (estágio `parallax`, entre `segment` e `mask`): a borda a z mm do papel sai
   H/(H − z) maior, empurrada para fora do nadir; a máscara (e a foto que o humilde consulta)
   encolhem para o nadir por s = (H − z)/H. A foto exibida não muda: o pocket fica dentro da
@@ -231,9 +262,33 @@ suavizada). Retas e arcos detectados viram primitivas. Detalhes no cabeçalho de
   `part_height_mm` não dá o z: no multímetro (27,6 mm de altura) a borda que a foto vê está a
   ~12 mm do papel, não no topo — corrigir pela altura total encolheria o pocket ~4 mm e
   cortaria a caixa; ela só limita o z que a medida pode pedir.
-- **Folga** (`clearance_mm`, padrão 0,2 mm **por lado**, sempre positiva, até 3; decisão do
-  usuário 2026-12-16): impressora 3D, impressora de papel e paquímetro têm tolerância, e a
-  peça tem de entrar e sair. A silhueta que alimenta o fit cresce a folga no `outline`
+- **Folga** (`clearance_mm`, **por lado**, até 3; 0 = padrão = **a precisão da foto**;
+  decisão do usuário 2026-12-17: sem folga fixa — a de 0,2 mm era só um exemplo). A folga é
+  o quanto a borda da peça pode estar FORA do contorno pelo que a foto mostra
+  (`precision.py`, estágio `precision`, memoizado com a segmentação). Quatro termos, por lado,
+  em quadratura, arredondados para cima a 0,01 mm:
+  - **borda:** a borda da foto é uma rampa peça → papel; o contorno corta no meio (50 %) e a
+    peça pode ir até onde a rampa cai a 25 % do contraste. Mediana dessa largura ao longo da
+    segmentação ANTES da paralaxe (a borda que a foto mostra), na distância ao papel da foto
+    achatada; precisa de contraste ≥ 12 em 20 % da borda, senão 0,3 mm. O 25 % saiu do
+    medidor de raios: as larguras ficaram 0,05–0,07 mm/lado para dentro do paquímetro, a rampa
+    50 → 25 % mede 0,15;
+  - **quadro:** o rms da elipse do anel-guia (0,04–0,05 mm nas amostras); sem anel, 0;
+  - **escala:** a incerteza da escala (%) × meia maior dimensão da peça. A impressora: 0 com o
+    vão medido (`base_span_mm`); com as duas bordas da folha, metade do desacordo entre elas;
+    com uma, 0,15 %; sem folha, 0,3 % (a do usuário mediu −0,27 a −0,52 %). Sem o anel, soma
+    0,7 % da periferia (0,5–0,9 % nas 9 fotos), em quadratura;
+  - **pixel:** mm/px ÷ √12 (0,036 mm).
+
+  `Result.precision` = os termos + `clearance_mm` usada + `source` (`photo` | `set`, quando
+  `clearance_mm` > 0 manda); o MCP mostra `precision_mm`, a CLI uma linha `clearance`. Nas
+  amostras (2026-12-17): 0,13 (HD) a 0,21 mm (case_usb, sem folha); a lâmina e o zoerax, sem
+  anel (a peça cruza o anel, ou projeto antigo em `off`), 0,56–0,65. Medidor de raios: 0,17
+  (borda 0,15, anel 0,05, escala 0,05) e o pocket fica acima do paquímetro nas três medidas
+  (+0,26 / +0,18 / +0,06 mm por lado). O banco (`bench/parts.json`) mede as faixas de tamanho
+  sem a folga (pocket − 2 × folga). Um projeto salvo com folga > 0 a mantém.
+
+  A silhueta que alimenta o fit cresce a folga no `outline`
   (`contour.offset_outline`: raster a 32 px/mm, curva de nível da distância; cantos convexos
   arredondados com raio da folga, sem laços nos côncavos); a referência do `contém` e do corte
   é a peça sem folga, então `clearance_mm` das métricas ≈ 2 × folga e o corte ≈ 0. Mudar a

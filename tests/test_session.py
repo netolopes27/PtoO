@@ -422,7 +422,9 @@ class TestRunCli(unittest.TestCase):
         svg = os.path.join(self.tmp, "thermpro.svg")
         self.assertTrue(os.path.exists(svg))
         self.assertTrue(os.path.exists(os.path.join(self.tmp, "_overlay_thermpro.png")))
-        line = out.strip().splitlines()[-1]
+        line = [ln for ln in out.splitlines() if "POCKET" in ln][-1]
+        self.assertRegex(out.strip().splitlines()[-1],
+                         r"clearance [\d.]+ mm per side \(photo\): edge [\d.]+, ring")
         self.assertRegex(line, r"POCKET \d+ beziers \| obj [\d.]+x[\d.]+ \| pocket "
                                r"[\d.]+x[\d.]+ \(clearance [+-][\d.]+/[+-][\d.]+\) \| "
                                r"contains [\d.]+ \| max cut [\d.]+ mm \| firm \d+%")

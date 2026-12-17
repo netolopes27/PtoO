@@ -1,5 +1,5 @@
 {
- "about": "Regression reference of the pipeline: each case runs `image` with the full `params` (and `edits`, when given) and must give exactly these metrics and this SVG path. Regenerate with `python -m tests.test_golden --write` only for a deliberate algorithm change, with the measurement in the commit.",
+ "about": "Regression reference of the pipeline: each case runs `image` with the full `params` (and `edits`, when given) and must give exactly these metrics and this SVG path. Regenerate with `python -m tests.test_golden --write` only for a deliberate algorithm change, with the measurement in the commit. F8.7: one_blade and zoerax (and their _edited cases) keep base_refs 'off': their edits were made on the marker frame.",
  "generated_with": {
   "opencv": "5.1.0"
  },
@@ -27,21 +27,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 26,
+   "beziers": 24,
    "obj_mm": [
     67.625,
-    70.875
+    71.0
    ],
    "pocket_mm": [
-    68.102126,
-    71.294678
+    68.309821,
+    71.505099
    ],
    "clearance_mm": [
-    0.477126,
-    0.419678
+    0.684821,
+    0.505099
    ],
    "contain": 1.0,
-   "svg_d_sha256": "05c7687ad16c6bd8f7b9a820dc1fa147b7c42ba72a1d7d6b619c26a602be37f4"
+   "svg_d_sha256": "27d7d05fedc1112cde96fe7795fcf8ad20b199841916bea94c1fb5693b14b80e"
   },
   "thermpro_traced": {
    "image": "tests/fixtures/thermpro_traced.jpg",
@@ -66,21 +66,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 26,
+   "beziers": 28,
    "obj_mm": [
     69.375,
     73.0
    ],
    "pocket_mm": [
-    70.39167,
-    73.469992
+    70.837157,
+    74.114442
    ],
    "clearance_mm": [
-    1.01667,
-    0.469992
+    1.462157,
+    1.114442
    ],
-   "contain": 0.999986,
-   "svg_d_sha256": "1e577b7c5a93fd93e66e6159965a30a992835a17066338400f6da35c54b8f71d"
+   "contain": 1.0,
+   "svg_d_sha256": "ea3c8131ed068f21225cc9f72e3b7bb152d0fc23f92f07d2606f904d2d29ae45"
   },
   "case_usb": {
    "image": "samples/case_usb.jpg",
@@ -105,21 +105,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 12,
+   "beziers": 10,
    "obj_mm": [
-    123.0,
-    78.125
+    123.75,
+    78.75
    ],
    "pocket_mm": [
-    123.506969,
-    78.666749
+    124.16154,
+    79.178114
    ],
    "clearance_mm": [
-    0.506969,
-    0.541749
+    0.41154,
+    0.428114
    ],
    "contain": 1.0,
-   "svg_d_sha256": "b66747454796cb571b5de0f462a06b1a4cb13a622834e66f38134e167b192c96"
+   "svg_d_sha256": "a8cd3984d2517221428556f0e68587e6e7490a9694a2bc77e9cf8abe69beacef"
   },
   "case_usb_rect": {
    "image": "samples/case_usb.jpg",
@@ -146,19 +146,19 @@
    },
    "beziers": 8,
    "obj_mm": [
-    123.0,
-    78.0
+    123.5,
+    78.5
    ],
    "pocket_mm": [
-    123.474993,
-    78.892266
+    123.975166,
+    79.179009
    ],
    "clearance_mm": [
-    0.474993,
-    0.892266
+    0.475166,
+    0.679009
    ],
    "contain": 1.0,
-   "svg_d_sha256": "ffd6d9a0494e738aa6fe3ac3ede09d67f2e45eba6aba0f04fbbe0fee9e3c79d0"
+   "svg_d_sha256": "008d90e3945c338757a59d4df9c93c035cc4fc0dad441d2e04b3b6596f3a65a4"
   },
   "pi_down": {
    "image": "samples/pi_down.jpg",
@@ -183,21 +183,21 @@
     "shape": "off",
     "corner_radius_mm": 3.0
    },
-   "beziers": 107,
+   "beziers": 103,
    "obj_mm": [
-    86.875,
-    58.75
+    87.75,
+    59.375
    ],
    "pocket_mm": [
-    87.267481,
-    59.309168
+    88.052688,
+    59.703717
    ],
    "clearance_mm": [
-    0.392481,
-    0.559168
+    0.302688,
+    0.328717
    ],
-   "contain": 0.999009,
-   "svg_d_sha256": "c2fe2739090bf835052e04c7735baebf296942b37ad35508aba61d5ac913fb33"
+   "contain": 1.0,
+   "svg_d_sha256": "cd35afee315e56ed71509a1e201676b8c4c6779a9059999a2c5991e74b0fd1a9"
   },
   "zoerax": {
    "image": "samples/zoerax.jpg",
@@ -220,7 +220,8 @@
     "line_tol_mm": 0.3,
     "arc_tol_mm": 0.3,
     "shape": "off",
-    "corner_radius_mm": 0.0
+    "corner_radius_mm": 0.0,
+    "base_refs": "off"
    },
    "beziers": 67,
    "obj_mm": [
@@ -228,15 +229,15 @@
     142.25
    ],
    "pocket_mm": [
-    77.734931,
-    142.726326
+    78.394095,
+    143.388373
    ],
    "clearance_mm": [
-    0.609931,
-    0.476326
+    1.269095,
+    1.138373
    ],
    "contain": 1.0,
-   "svg_d_sha256": "1ec381e8379b0098b3276d5b574916d6b28b23b8e40f63977e21c9b17b84ca3f"
+   "svg_d_sha256": "1703af34567a1f0c2949c96849205c1c450a4b972787d3f8da78e6393c76d697"
   },
   "one_blade": {
    "image": "samples/one_blade.jpg",
@@ -259,23 +260,24 @@
     "line_tol_mm": 0.3,
     "arc_tol_mm": 0.3,
     "shape": "off",
-    "corner_radius_mm": 0.0
+    "corner_radius_mm": 0.0,
+    "base_refs": "off"
    },
-   "beziers": 29,
+   "beziers": 30,
    "obj_mm": [
     160.0,
     31.875
    ],
    "pocket_mm": [
-    160.575402,
-    32.405449
+    161.551567,
+    33.245218
    ],
    "clearance_mm": [
-    0.575402,
-    0.530449
+    1.551567,
+    1.370218
    ],
    "contain": 1.0,
-   "svg_d_sha256": "3e0a2c884bb7881b65e68deb544c2c6e4b71889902ad15a6a53e0fdf77ba2f42"
+   "svg_d_sha256": "3a1cbf85c400a91be39af34be8a420b06db7517aa000a3076be34179a9620574"
   },
   "trena": {
    "image": "samples/trena.jpg",
@@ -300,21 +302,21 @@
     "shape": "off",
     "corner_radius_mm": 0.0
    },
-   "beziers": 26,
+   "beziers": 23,
    "obj_mm": [
-    25.375,
-    35.25
+    25.625,
+    35.5
    ],
    "pocket_mm": [
-    25.573716,
-    34.615853
+    25.622598,
+    34.959438
    ],
    "clearance_mm": [
-    0.198716,
-    -0.634147
+    -0.002402,
+    -0.540562
    ],
-   "contain": 0.998616,
-   "svg_d_sha256": "8bc435313fdbc2649dedaf634a3a9f51b5fc1402de7a5b4c940bf01b74c6871c"
+   "contain": 0.999313,
+   "svg_d_sha256": "a57c294ab16f8995014e3a9200eef0eb1fcbf38387dfb94e114cf0671ecbc934"
   },
   "one_blade_edited": {
    "image": "samples/one_blade.jpg",
@@ -337,7 +339,8 @@
     "line_tol_mm": 0.3,
     "arc_tol_mm": 0.3,
     "shape": "off",
-    "corner_radius_mm": 0.0
+    "corner_radius_mm": 0.0,
+    "base_refs": "off"
    },
    "edits": {
     "rot_deg": 1.7,
@@ -1542,7 +1545,8 @@
     "line_tol_mm": 0.3,
     "arc_tol_mm": 0.3,
     "shape": "off",
-    "corner_radius_mm": 0.0
+    "corner_radius_mm": 0.0,
+    "base_refs": "off"
    },
    "edits": {
     "rot_deg": -1.9,
@@ -2097,15 +2101,15 @@
     140.062768
    ],
    "pocket_mm": [
-    78.042981,
+    78.6806,
     140.062768
    ],
    "clearance_mm": [
-    0.667981,
+    1.3056,
     0.0
    ],
    "contain": 1.0,
-   "svg_d_sha256": "f572ce87ee3a202d4d256cfc565b36fbe46bdce54a557b193454d075c19befb8"
+   "svg_d_sha256": "849a98cca84798f1b7f5bcf8f32d54b9b8da1f23c19913e7ac1f72d005615ede"
   }
  }
 }

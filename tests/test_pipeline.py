@@ -53,9 +53,10 @@ def synthetic_rect_scene():
     return img
 
 
-def fake_rectify(rect, camera=None):
+def fake_rectify(rect, camera=None, base_refs=None):
     return mock.patch.object(PL, "rectify_photo", return_value={
-        "rect": rect, "mmpp": 0.125, "confidence": 1.0, "camera": camera})
+        "rect": rect, "mmpp": 0.125, "confidence": 1.0, "camera": camera,
+        "base_refs": base_refs})
 
 
 # =============================================================================
@@ -162,7 +163,8 @@ class TestStageCache(unittest.TestCase):
         self.pl.run(Params(smooth_mm=2.0))
         before = dict(self.pl.runs)
         self.pl.run(Params(smooth_mm=2.0, val_frac=0.5))
-        self.assertEqual(self.reran(before), {"segment", "mask", "orient", "outline", "fit"})
+        self.assertEqual(self.reran(before),
+                         {"segment", "precision", "mask", "orient", "outline", "fit"})
 
     def test_trace_only_param_does_not_touch_photo_segmentation(self):
         # trace_smooth_mm não entra na chave do segmento da FOTO.
@@ -613,6 +615,7 @@ class TestMeasurements(unittest.TestCase):
 
     def run_(self, rot=0.0, **kw):
         e = Edits(rot_deg=rot, center=(25.0, -25.0)) if rot else None
+        kw.setdefault("clearance_mm", 0.2)       # a regra da medida, com uma folga conhecida
         return self.pl.run(Params(method="photo", **kw), e)
 
     def codes(self, r):
@@ -696,11 +699,28 @@ class TestCameraAndBase(unittest.TestCase):
             self.assertEqual(fake.call_args.kwargs["base_span_mm"], 119.78)
             self.assertEqual(pl.runs["rectify"], 2)          # outra escala, outra retificação
 
+    def test_base_refs_default_validation_and_cache_key(self):
+        """F8.7: a folha A4 e o anel-guia corrigem a escala por padrão; 'off' = só os
+        marcadores. O relatório da retificação chega ao Result."""
+        self.assertEqual(Params().base_refs, "auto")
+        with self.assertRaisesRegex(ValueError, "base_refs"):
+            Params(base_refs="maybe")
+        rect = synthetic_rect_scene()
+        refs = {"sheet": {"x_pct": -0.32}, "ring": None}
+        with fake_rectify(rect, base_refs=refs) as fake:
+            pl = Pipeline(rect)
+            r = pl.run(Params(method="photo"))
+            self.assertEqual(fake.call_args.kwargs["base_refs"], "auto")
+            self.assertEqual(r.base_refs, refs)
+            pl.run(Params(method="photo", base_refs="off"))
+            self.assertEqual(fake.call_args.kwargs["base_refs"], "off")
+            self.assertEqual(pl.runs["rectify"], 2)
+
 
 class TestClearance(unittest.TestCase):
-    """A folga do pocket (decisão do usuário, 2026-12-16): a parede fica `clearance_mm` (padrão
-    0,2) fora da peça em todo lado — impressora 3D, impressora de papel e paquímetro têm
-    tolerância, e a peça tem de entrar e sair. Sempre positiva; entra no SVG."""
+    """A folga do pocket: a parede fica `clearance_mm` fora da peça em todo lado. Padrão 0 =
+    a precisão que a própria foto dá (precision.py; decisão do usuário, 2026-12-17: sem folga
+    fixa); um valor > 0 manda. Entra no SVG."""
 
     def setUp(self):
         self.rect = synthetic_rect_scene()                     # peça de 20 × 30 mm
@@ -712,10 +732,24 @@ class TestClearance(unittest.TestCase):
         self.patch.stop()
 
     def test_default_and_validation(self):
-        self.assertEqual(Params().clearance_mm, 0.2)
-        for bad in (0, -0.1, 3.5):
+        self.assertEqual(Params().clearance_mm, 0.0)               # 0 = da foto
+        for bad in (-0.1, 3.5, True):
             with self.assertRaisesRegex(ValueError, "clearance_mm"):
                 Params(clearance_mm=bad)
+
+    def test_by_default_the_clearance_is_the_photo_precision(self):
+        r = self.pl.run(Params(method="photo"))
+        c = r.precision["clearance_mm"]
+        self.assertEqual(r.precision["source"], "photo")
+        self.assertGreater(c, 0.0)
+        for got in r.metrics["clearance_mm"]:
+            self.assertAlmostEqual(got, 2 * c, delta=0.15)
+
+    def test_a_set_clearance_wins_over_the_photo(self):
+        r = self.pl.run(Params(method="photo", clearance_mm=0.6))
+        self.assertEqual(r.precision["source"], "set")
+        self.assertEqual(r.precision["clearance_mm"], 0.6)
+        self.assertIn("edge_mm", r.precision)                     # a precisão segue informada
 
     def test_the_pocket_keeps_the_clearance_on_every_side(self):
         for c in (0.2, 0.6):
@@ -792,8 +826,10 @@ class TestParallax(unittest.TestCase):
         self.assertAlmostEqual(r.parallax["scale"], 0.97, delta=0.005)
         self.assertAlmostEqual(r.parallax["z_mm"], 12.0, delta=2.0)
         dl, dw = r.metrics["vs_measured_mm"]                 # medida + 2 × folga
-        self.assertAlmostEqual(dl, 0.4, delta=0.2)
-        self.assertAlmostEqual(dw, 0.4, delta=0.2)
+        need = r.metrics["measured_need_mm"]
+        self.assertAlmostEqual(need, 2 * r.precision["clearance_mm"])
+        self.assertAlmostEqual(dl, need, delta=0.2)
+        self.assertAlmostEqual(dw, need, delta=0.2)
         self.assertEqual(self.codes(r, "pocket_smaller_than_measured"), [])
 
     def test_the_side_that_shrinks_less_wins(self):

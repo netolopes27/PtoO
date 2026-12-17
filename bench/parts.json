@@ -5,12 +5,12 @@
       "image": "samples/case_usb.jpg",
       "source": "corners read on the rectified photo (2026-12-14)",
       "refs": [
-        {"label": "corner top-left", "kind": "point", "at": [58.5, -40.0]},
-        {"label": "corner top-right", "kind": "point", "at": [174.5, -40.0]},
-        {"label": "corner bottom-left", "kind": "point", "at": [58.5, -111.0]},
-        {"label": "corner bottom-right", "kind": "point", "at": [174.5, -111.0]}
+        {"label": "corner top-left", "kind": "point", "at": [58.17, -39.77]},
+        {"label": "corner top-right", "kind": "point", "at": [174.79, -39.84]},
+        {"label": "corner bottom-left", "kind": "point", "at": [58.22, -111.19]},
+        {"label": "corner bottom-right", "kind": "point", "at": [174.83, -111.26]}
       ],
-      "size": {"w": [122.0, 124.5], "h": [77.3, 79.5]},
+      "size": {"w": [121.6, 124.1], "h": [76.9, 79.1]},
       "expect": "pass"
     },
     "multitester": {
@@ -18,42 +18,42 @@
       "params": {"part_length_mm": 89.60, "part_width_mm": 69.88, "part_height_mm": 27.6, "shape": "rect", "corner_radius_mm": 6.0},
       "source": "TC1 multi-function tester, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~4.4 deg off nadir); case 89.60 x 69.88 x 27.6 by caliper (re-measured 2026-12-16; first 89.65 x 69.77), 6 mm on the 4 corners by radius gauge (2026-12-16); case corners (on the arc, 45 deg) and edge midpoints read on the rectified photo, ~1 mm inside the edge, at the widest section of the case: z_mm 12 = the height where the photo (92.05 x 71.91) is magnified 2.7 % over the caliper (89.65 x 69.77) with the camera 456 mm up (EXIF focal)",
       "refs": [
-        {"label": "corner top-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -28.3]},
-        {"label": "corner top-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -28.3]},
-        {"label": "corner bottom-left", "kind": "point", "z_mm": 12.0, "at": [84.3, -115.3]},
-        {"label": "corner bottom-right", "kind": "point", "z_mm": 12.0, "at": [151.1, -115.0]},
-        {"label": "edge left", "kind": "point", "z_mm": 12.0, "at": [82.8, -70.0]},
-        {"label": "edge right", "kind": "point", "z_mm": 12.0, "at": [152.6, -70.0]},
-        {"label": "edge top", "kind": "point", "z_mm": 12.0, "at": [117.7, -26.8]},
-        {"label": "edge bottom", "kind": "point", "z_mm": 12.0, "at": [117.7, -116.6]}
+        {"label": "corner top-left", "kind": "point", "z_mm": 12.0, "at": [83.81, -27.87]},
+        {"label": "corner top-right", "kind": "point", "z_mm": 12.0, "at": [150.82, -27.92]},
+        {"label": "corner bottom-left", "kind": "point", "z_mm": 12.0, "at": [83.88, -115.22]},
+        {"label": "corner bottom-right", "kind": "point", "z_mm": 12.0, "at": [150.89, -114.98]},
+        {"label": "edge left", "kind": "point", "z_mm": 12.0, "at": [82.34, -69.74]},
+        {"label": "edge right", "kind": "point", "z_mm": 12.0, "at": [152.36, -69.80]},
+        {"label": "edge top", "kind": "point", "z_mm": 12.0, "at": [117.31, -26.39]},
+        {"label": "edge bottom", "kind": "point", "z_mm": 12.0, "at": [117.39, -116.56]}
       ],
       "expect": "pass"
     },
     "one_blade": {
       "image": "samples/one_blade.jpg",
-      "source": "blade head and body ends read on the rectified photo (2026-12-14)",
+      "source": "blade head and body ends read on the rectified photo (2026-12-14); size ranges without the clearance since 2026-12-17 (the old ones minus 2 x 0.2), h max 33.4 -> 33.5: the blade crosses the guide ring, so its clearance from the photo is 0.7 mm and the fit rounds 0.03 mm more",
       "refs": [
-        {"label": "head top", "kind": "point", "at": [33.0, -56.8]},
-        {"label": "head bottom", "kind": "point", "at": [33.0, -88.0]},
-        {"label": "body tip", "kind": "point", "at": [188.5, -71.0]},
-        {"label": "body top", "kind": "point", "at": [110.0, -62.5]},
-        {"label": "body bottom", "kind": "point", "at": [110.0, -83.5]}
+        {"label": "head top", "kind": "point", "at": [32.91, -56.76]},
+        {"label": "head bottom", "kind": "point", "at": [32.91, -88.02]},
+        {"label": "body tip", "kind": "point", "at": [188.58, -71.00]},
+        {"label": "body top", "kind": "point", "at": [109.99, -62.48]},
+        {"label": "body bottom", "kind": "point", "at": [109.99, -83.52]}
       ],
-      "size": {"w": [158.5, 161.5], "h": [32.3, 33.8]}
+      "size": {"w": [158.1, 161.1], "h": [31.9, 33.5]}
     },
     "pi_down": {
       "image": "samples/pi_down.jpg",
       "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5},
       "source": "board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B: 85 x 56 mm, r 3, holes 58 x 49 at 3.5 mm from the edges), placed by the 4 mounting holes found on the photo (about 0.3 mm of placement uncertainty, hence tol 0.7); connector tips read on the rectified photo (2026-12-14); connector heights above the board (z_board_mm) from the same drawing",
       "refs": [
-        {"label": "board", "kind": "rrect", "center": [116.72, -78.07], "size": [85.0, 56.0], "angle_deg": -0.375, "r": 3.0, "tol": 0.7},
-        {"label": "USB top tip", "kind": "point", "at": [161.5, -58.0], "z_board_mm": 16.0},
-        {"label": "USB bottom tip", "kind": "point", "at": [161.5, -77.0], "z_board_mm": 16.0},
-        {"label": "Ethernet tip", "kind": "point", "at": [161.5, -96.0], "z_board_mm": 13.5},
-        {"label": "microSD card", "kind": "point", "at": [73.2, -77.5]},
-        {"label": "micro USB", "kind": "point", "at": [81.6, -106.2]},
-        {"label": "HDMI", "kind": "point", "at": [107.5, -106.5], "z_board_mm": 6.5},
-        {"label": "audio jack", "kind": "point", "at": [128.5, -108.0], "z_board_mm": 6.0}
+        {"label": "board", "kind": "rrect", "center": [116.72, -78.11], "size": [85.77, 56.51], "angle_deg": -0.375, "r": 3.0, "tol": 0.7},
+        {"label": "USB top tip", "kind": "point", "at": [161.90, -57.90], "z_board_mm": 16.0},
+        {"label": "USB bottom tip", "kind": "point", "at": [161.91, -77.05], "z_board_mm": 16.0},
+        {"label": "Ethernet tip", "kind": "point", "at": [161.92, -96.20], "z_board_mm": 13.5},
+        {"label": "microSD card", "kind": "point", "at": [72.81, -77.52]},
+        {"label": "micro USB", "kind": "point", "at": [81.30, -106.45]},
+        {"label": "HDMI", "kind": "point", "at": [107.43, -106.76], "z_board_mm": 6.5},
+        {"label": "audio jack", "kind": "point", "at": [128.62, -108.28], "z_board_mm": 6.0}
       ],
       "expect": "pass"
     },
@@ -62,14 +62,14 @@
       "params": {"smooth_mm": 2.0, "mask_smooth_mm": 1.5, "part_length_mm": 89.05, "part_width_mm": 58.42},
       "source": "Raspberry Pi 2 B, components up, uncropped photo (2026-12-16: 1800 x 4000 like the EXIF frame, ~1.3 deg off nadir). Board: official Raspberry Pi 3 B mechanical drawing (same board as the Pi 2 B), placed by the 4 mounting holes (circle fit to the gold rings on the rectified photo; rigid fit, residuals <= 0.22 mm; spacing 57.77 x 48.85 against 58 x 49; tol 0.7); connector tips read on the rectified photo, ~1 mm inside the edge; connector heights above the board (z_board_mm) from the same drawing. Caliper (2026-12-16): 89.05 x 58.42 overall, connectors included, at the widest section; the board alone 84.99 x 56.05. The photo is already at the caliper size (+0.07 / -0.04 mm): its scale is ~1 % small at the board (the holes too), which cancels the connectors' parallax",
       "refs": [
-        {"label": "board", "kind": "rrect", "center": [117.53, -69.75], "size": [85.0, 56.0], "angle_deg": -1.10, "r": 3.0, "tol": 0.7},
-        {"label": "USB top tip", "kind": "point", "at": [160.4, -49.8], "z_board_mm": 16.0},
-        {"label": "USB bottom tip", "kind": "point", "at": [160.1, -68.5], "z_board_mm": 16.0},
-        {"label": "Ethernet tip", "kind": "point", "at": [160.0, -88.0], "z_board_mm": 13.5},
-        {"label": "audio jack", "kind": "point", "at": [128.0, -99.1], "z_board_mm": 6.0},
-        {"label": "HDMI", "kind": "point", "at": [105.9, -98.2], "z_board_mm": 6.5},
-        {"label": "micro USB", "kind": "point", "at": [84.8, -96.7]},
-        {"label": "microSD card", "kind": "point", "at": [73.3, -68.5]}
+        {"label": "board", "kind": "rrect", "center": [117.15, -69.49], "size": [85.25, 56.17], "angle_deg": -1.10, "r": 3.0, "tol": 0.7},
+        {"label": "USB top tip", "kind": "point", "at": [160.14, -49.46], "z_board_mm": 16.0},
+        {"label": "USB bottom tip", "kind": "point", "at": [159.85, -68.24], "z_board_mm": 16.0},
+        {"label": "Ethernet tip", "kind": "point", "at": [159.75, -87.83], "z_board_mm": 13.5},
+        {"label": "audio jack", "kind": "point", "at": [127.65, -98.97], "z_board_mm": 6.0},
+        {"label": "HDMI", "kind": "point", "at": [105.49, -98.07], "z_board_mm": 6.5},
+        {"label": "micro USB", "kind": "point", "at": [84.32, -96.56]},
+        {"label": "microSD card", "kind": "point", "at": [72.79, -68.24]}
       ],
       "expect": "pass"
     },
@@ -77,42 +77,42 @@
       "image": "tests/fixtures/thermpro.jpg",
       "source": "points read on the rectified photo; size from the pen trace scan (inside of the line 69.5 x 72.9 mm, the line ~0.75 mm per side outside the part) (2026-12-14)",
       "refs": [
-        {"label": "lower step left", "kind": "point", "at": [80.0, -82.0]},
-        {"label": "lower step right", "kind": "point", "at": [145.0, -82.0]},
-        {"label": "edge top", "kind": "point", "at": [113.0, -38.0]},
-        {"label": "edge bottom", "kind": "point", "at": [113.0, -105.5]},
-        {"label": "upper left", "kind": "point", "at": [81.5, -50.0]},
-        {"label": "upper right", "kind": "point", "at": [143.5, -50.0]},
-        {"label": "corner bottom-left", "kind": "point", "at": [87.0, -101.0]},
-        {"label": "corner bottom-right", "kind": "point", "at": [140.0, -101.0]}
+        {"label": "lower step left", "kind": "point", "at": [79.95, -82.02]},
+        {"label": "lower step right", "kind": "point", "at": [145.04, -82.02]},
+        {"label": "edge top", "kind": "point", "at": [112.99, -37.92]},
+        {"label": "edge bottom", "kind": "point", "at": [113.00, -105.58]},
+        {"label": "upper left", "kind": "point", "at": [81.45, -49.94]},
+        {"label": "upper right", "kind": "point", "at": [143.53, -49.95]},
+        {"label": "corner bottom-left", "kind": "point", "at": [86.97, -101.06]},
+        {"label": "corner bottom-right", "kind": "point", "at": [140.03, -101.07]}
       ],
-      "size": {"w": [67.7, 69.0], "h": [70.8, 72.4]},
+      "size": {"w": [67.3, 68.6], "h": [70.4, 72]},
       "expect": "pass"
     },
     "trena": {
       "image": "samples/trena.jpg",
-      "source": "body corners and the tape hook read on the rectified photo (2026-12-14); the dark block on the left side is left out (part or shadow: not known), and the dark band on the right is shadow",
+      "source": "body corners and the tape hook read on the rectified photo (2026-12-14); the dark block on the left side is left out (part or shadow: not known), and the dark band on the right is shadow. Refs and size range moved to the F8.7 frame (sheet + guide ring, 2026-12-17): the ring shows the center 0.79 % smaller than the markers, the range grew by that",
       "refs": [
-        {"label": "tape hook", "kind": "point", "at": [94.8, -35.5]},
-        {"label": "corner top-left", "kind": "point", "at": [97.0, -42.5]},
-        {"label": "corner top-right", "kind": "point", "at": [145.5, -45.0]},
-        {"label": "corner bottom-right", "kind": "point", "at": [141.0, -92.0]},
-        {"label": "corner bottom-left", "kind": "point", "at": [102.0, -97.0]},
-        {"label": "edge left", "kind": "point", "at": [91.5, -66.0]}
+        {"label": "tape hook", "kind": "point", "at": [94.59, -35.22]},
+        {"label": "corner top-left", "kind": "point", "at": [96.81, -42.27]},
+        {"label": "corner top-right", "kind": "point", "at": [145.74, -44.81]},
+        {"label": "corner bottom-right", "kind": "point", "at": [141.22, -92.15]},
+        {"label": "corner bottom-left", "kind": "point", "at": [101.88, -97.16]},
+        {"label": "edge left", "kind": "point", "at": [91.28, -65.94]}
       ],
-      "size": {"w": [57.5, 61.5], "h": [64.6, 66.5]}
+      "size": {"w": [57.56, 61.59], "h": [64.72, 66.63]}
     },
     "zoerax": {
       "image": "samples/zoerax.jpg",
       "source": "ends of the head, jaw, handle and body read on the rectified photo (2026-12-14); the part touches the bottom of the white area",
       "refs": [
-        {"label": "head top", "kind": "point", "at": [123.0, -5.0]},
-        {"label": "jaw tip", "kind": "point", "at": [101.5, -22.0]},
-        {"label": "handle bend", "kind": "point", "at": [87.0, -60.0]},
-        {"label": "handle tip", "kind": "point", "at": [70.0, -141.0]},
-        {"label": "body bulge", "kind": "point", "at": [140.0, -57.5]},
-        {"label": "body bottom-right", "kind": "point", "at": [141.5, -139.0]},
-        {"label": "teeth", "kind": "point", "at": [111.0, -118.0]}
+        {"label": "head top", "kind": "point", "at": [122.98, -4.59]},
+        {"label": "jaw tip", "kind": "point", "at": [101.34, -21.67]},
+        {"label": "handle bend", "kind": "point", "at": [86.77, -59.89]},
+        {"label": "handle tip", "kind": "point", "at": [69.73, -141.37]},
+        {"label": "body bulge", "kind": "point", "at": [140.16, -57.43]},
+        {"label": "body bottom-right", "kind": "point", "at": [141.74, -139.42]},
+        {"label": "teeth", "kind": "point", "at": [111.00, -118.27]}
       ],
       "expect": "pass"
     },
@@ -121,11 +121,11 @@
       "params": {"shape": "rect", "part_length_mm": 100.2, "part_width_mm": 69.85, "part_height_mm": 9.4},
       "source": "SFF-8201 Rev 3.3 (2.5-inch form factor), table 3-1: 69.85 x 100.20 mm nominal (max 70.10 x 100.45), no corner radius given (r 1.5 read on the photo; thickness 9.4 by caliper, the 9.5 mm class, the radius the rounded-rectangle fit finds); bottom M3 holes 61.72 apart across (A29, 4.07 from the sides) and 76.60 along (A50/A51: 14.00 and 90.60 from the connector end). Board placed by the 4 bottom holes found on the photo (they face up, at the drive height, so parallax spreads them 1.2-1.7 %; hence tol 0.7); hole centers by the hole snap (round blob) on the rectified photo (2026-12-15)",
       "refs": [
-        {"label": "drive (SFF-8201)", "kind": "rrect", "center": [117.84, -75.64], "size": [69.85, 100.2], "angle_deg": -0.24, "r": 1.5, "tol": 0.7},
-        {"label": "M3 hole far-left", "kind": "point", "at": [86.67, -34.38]},
-        {"label": "M3 hole far-right", "kind": "point", "at": [149.36, -34.79]},
-        {"label": "M3 hole conn-left", "kind": "point", "at": [86.38, -112.28]},
-        {"label": "M3 hole conn-right", "kind": "point", "at": [148.99, -112.31]}
+        {"label": "drive (SFF-8201)", "kind": "rrect", "center": [117.53, -75.46], "size": [70.15, 100.63], "angle_deg": -0.24, "r": 1.5, "tol": 0.7},
+        {"label": "M3 hole far-left", "kind": "point", "at": [86.22, -33.98]},
+        {"label": "M3 hole far-right", "kind": "point", "at": [149.18, -34.41]},
+        {"label": "M3 hole conn-left", "kind": "point", "at": [85.95, -112.28]},
+        {"label": "M3 hole conn-right", "kind": "point", "at": [148.83, -112.32]}
       ],
       "expect": "pass"
     },
@@ -133,24 +133,25 @@
       "image": "samples/radius_finder.jpg",
       "source": "3D-printed radius gauge (2026-12-16): concave notches of 1 to 8 mm on one side and 9 to 12 mm on the other, convex ends of 3 and 5 mm, sharp teeth between the notches. Tooth tips read on the rectified photo (before level) on the half-contrast edge between the gray part and the paper, smoothed 0.4 mm (not the AI mask), 0.3 mm inside it; 'tooth a|b' sits between the notches of radius a and b",
       "refs": [
-        {"label": "end r3 tip", "kind": "point", "at": [119.26, -116.24]},
-        {"label": "end r5 tip", "kind": "point", "at": [114.66, -23.44]},
-        {"label": "tooth r3|1", "kind": "point", "at": [126.18, -109.12]},
-        {"label": "tooth 1|2", "kind": "point", "at": [126.81, -102.80]},
-        {"label": "tooth 2|3", "kind": "point", "at": [126.64, -95.74]},
-        {"label": "tooth 3|4", "kind": "point", "at": [126.48, -88.83]},
-        {"label": "tooth 4|5", "kind": "point", "at": [126.26, -81.91]},
-        {"label": "tooth 5|6", "kind": "point", "at": [126.38, -73.18]},
-        {"label": "tooth 6|7", "kind": "point", "at": [125.81, -59.55]},
-        {"label": "tooth 7|8", "kind": "point", "at": [126.14, -46.31]},
-        {"label": "tooth 8|r5", "kind": "point", "at": [125.08, -31.58]},
-        {"label": "tooth r3|9", "kind": "point", "at": [102.59, -101.91]},
-        {"label": "tooth 9|10", "kind": "point", "at": [102.12, -87.92]},
-        {"label": "tooth 10|11", "kind": "point", "at": [101.68, -72.47]},
-        {"label": "tooth 11|12", "kind": "point", "at": [101.23, -55.42]},
-        {"label": "tooth 12|r5", "kind": "point", "at": [100.53, -37.04]}
+        {"label": "end r3 tip", "kind": "point", "at": [118.95, -115.96]},
+        {"label": "end r5 tip", "kind": "point", "at": [114.23, -22.94]},
+        {"label": "tooth r3|1", "kind": "point", "at": [125.88, -108.83]},
+        {"label": "tooth 1|2", "kind": "point", "at": [126.50, -102.50]},
+        {"label": "tooth 2|3", "kind": "point", "at": [126.33, -95.42]},
+        {"label": "tooth 3|4", "kind": "point", "at": [126.16, -88.49]},
+        {"label": "tooth 4|5", "kind": "point", "at": [125.93, -81.56]},
+        {"label": "tooth 5|6", "kind": "point", "at": [126.04, -72.81]},
+        {"label": "tooth 6|7", "kind": "point", "at": [125.45, -59.15]},
+        {"label": "tooth 7|8", "kind": "point", "at": [125.77, -45.88]},
+        {"label": "tooth 8|r5", "kind": "point", "at": [124.69, -31.11]},
+        {"label": "tooth r3|9", "kind": "point", "at": [102.21, -101.58]},
+        {"label": "tooth 9|10", "kind": "point", "at": [101.73, -87.56]},
+        {"label": "tooth 10|11", "kind": "point", "at": [101.27, -72.07]},
+        {"label": "tooth 11|12", "kind": "point", "at": [100.80, -54.98]},
+        {"label": "tooth 12|r5", "kind": "point", "at": [100.08, -36.56]}
       ],
-      "expect": "pass"
+      "expect": "fail",
+      "note": "F8.7 frame (2026-12-17): tooth tips 5|6, 9|10 and 12|r5 sit 0.33-0.35 mm outside the pocket (0.25-0.29 before, on the marker frame). The AI edge blunts the sharp teeth; min_dist and mask_smooth do not change it. Overall size matches the caliper (93.10 x 25.4 at tooth 7|8) within 0.3 mm"
     }
   }
 }

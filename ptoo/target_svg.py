@@ -96,12 +96,11 @@ def render_svg(layout):
     # visiveis ao redor para o olho julgar a roundeza. Cinza bem claro e fino:
     # fica acima de qualquer limiar de binarizacao, entao a segmentacao do
     # objeto escuro sobre branco o ignora.
-    cx = (x0 + x1) / 2.0
-    cy = (y0 + y1) / 2.0
-    ring_r = min(x1 - x0, y1 - y0) / 2.0 - 5.0
-    cross = 12.0   # braco da cruz central
-    tick = 4.0     # ticks radiais nos 4 pontos cardeais do anel
-    parts.append('  <g fill="none" stroke="#cccccc" stroke-width="0.3">')
+    ring = layout["ring"]
+    cx, cy, ring_r = ring["cx"], ring["cy"], ring["r"]
+    cross = ring["cross"]   # braco da cruz central
+    tick = ring["tick"]     # ticks radiais nos 4 pontos cardeais do anel
+    parts.append(f'  <g fill="none" stroke="#cccccc" stroke-width="{_fmt(ring["stroke"])}">')
     parts.append(f'    <circle cx="{_fmt(cx)}" cy="{_fmt(cy)}" r="{_fmt(ring_r)}"/>')
     parts.append(
         f'    <path d="M {_fmt(cx - cross)} {_fmt(cy)} L {_fmt(cx + cross)} {_fmt(cy)} '

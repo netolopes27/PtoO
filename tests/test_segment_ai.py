@@ -271,6 +271,18 @@ class TestEdgeRefine(unittest.TestCase):
         got = self.refine(img, mask)
         self.assertTrue(np.array_equal(got, mask))
 
+    def test_the_level_sets_where_on_the_ramp_the_edge_sits(self):
+        """F8.7: o nível do corte é a fração da distância de cor ao papel (0 = papel, 1 = peça).
+        Numa borda larga (borrão de 2,5 px), o nível mais perto da peça dá um raio menor, e a
+        diferença é a do degrau borrado entre os dois níveis."""
+        img, c = _edge_scene(blur_px=2.5)
+        mask = _disc(img.shape[:2], c, 36)
+        r50 = _radius_px(self.refine(img, mask, level=0.5))
+        r70 = _radius_px(self.refine(img, mask, level=0.7))
+        self.assertAlmostEqual(r50, 40.0, delta=0.6)
+        # degrau borrado (σ 2,5 px): o nível 0,7 fica 0,52 σ para dentro do meio
+        self.assertAlmostEqual(r50 - r70, 0.524 * 2.5, delta=0.4)
+
     def test_zero_band_is_the_model_edge(self):
         img, c = _edge_scene()
         mask = _disc(img.shape[:2], c, 36)

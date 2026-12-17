@@ -27,13 +27,13 @@ where it is kept.
 .venv/Scripts/python -m ptoo target --out base.svg
 ```
 
-Print `base.svg` on A4 at **100% scale** (no "fit to page"). The part goes on the white center;
-keep every marker of the frame visible in the photo.
+Print `base.svg` on A4 at **100% scale** (no "fit to page"). The part goes on the white center,
+inside the grey guide ring when it fits; keep every marker of the frame visible in the photo.
 
 ## 2. Photograph the part
 
-Shoot from straight above, with even light and the whole sheet in frame, and **do not crop**
-the photo. Perspective makes edges that stand above the paper look **bigger** (more on the side
+Shoot from straight above, with even light and the whole sheet in frame on a darker table (its
+edges give the printer scale), and **do not crop** the photo. Perspective makes edges that stand above the paper look **bigger** (more on the side
 away from the camera), so the taller the part, the more this matters. For the most accurate
 outline, trace around the part with a pen and scan the sheet (method `trace`): a scan has no
 shadow and no parallax. With a photo, PtoO reads the camera from the EXIF and the printed base;
@@ -41,8 +41,9 @@ give the overall length and width of the part (or the height of its widest secti
 `widest_z_mm`) and it shrinks the outline back to the real size. A part with mixed heights (a
 board with tall connectors) does not fit one correction: with the **Heights** tool, click on the
 edge of each raised part (its outer face) and give its height above the paper; only that face is
-pulled back by its own parallax. The pocket then keeps a clearance of 0.2 mm per side
-(`clearance_mm`).
+pulled back by its own parallax. The pocket then keeps a clearance per side that comes from the
+photo's own precision (how soft the part's edge is, the guide ring fit, how well the sheet
+gives the scale): typically 0.13–0.21 mm, more when the part hides the guide ring.
 
 ## 3. Get the outline
 
@@ -105,7 +106,8 @@ Writes `photo.svg`, `_overlay_photo.png` (look at it before trusting the SVG) an
 `photo.ptoo.json`, and prints one line of metrics:
 
 ```
-POCKET 24 beziers | obj 67.62x70.88 | pocket 68.10x71.29 (clearance +0.48/+0.42) | contains 1.0000 | max cut 0.00 mm | firm 95%
+POCKET 58 beziers | obj 25.25x93.38 | pocket 25.87x93.63 (clearance +0.62/+0.26) | contains 0.9999 | max cut 0.19 mm
+clearance 0.17 mm per side (photo): edge 0.15, ring 0.05, scale 0.05 mm
 ```
 
 Every parameter is a flag (`--help` lists them with their defaults); `--json` prints the full
@@ -178,8 +180,9 @@ The same in the app panel, the CLI (`--key-with-dashes`) and the MCP (`ptoo_run`
 | `part_height_mm` | 0 | measured height above the paper: a parallax correction that needs an edge higher than this is refused |
 | `widest_z_mm` | 0 | without a measured length/width: height above the paper of the part's widest section; the camera sees it magnified and the outline shrinks to match (0 = unknown) |
 | `parallax` | `auto` | `auto` corrects raised edges when there is a camera and a measurement or `widest_z_mm`; `off` keeps the photo as seen |
-| `clearance_mm` | 0.2 | gap between the part and the pocket wall, per side (> 0): the part goes in and out. 0.2 mm is the usual minimum for 3D printing |
+| `clearance_mm` | 0 | gap between the part and the pocket wall, per side. 0 = from the photo's precision: the edge ramp (part to paper), the guide ring fit, the scale uncertainty times half the part, and the pixel, added in quadrature (CLI: the `clearance` line; MCP: `precision_mm`). A value above 0 is used as it is |
 | `base_span_mm` | 0 | caliper distance over the first 5 markers of the top row of the printed base, outer edge to outer edge (nominal 120.4 mm): corrects a printer that shrank or stretched the base (0 = trust the print) |
+| `base_refs` | `auto` | `auto`: the A4 sheet edges give the printer scale (when `base_span_mm` is 0; the whole sheet on a darker table) and the printed guide ring gives the scale where the part lies (a sheet that lifts at the edges fools the markers by ~0.7 %). Keep the ring visible around the part. `off` = markers only (projects saved before this option open with it) |
 
 | Symptom | What to do |
 |---|---|
